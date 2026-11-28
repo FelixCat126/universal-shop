@@ -308,10 +308,15 @@
                     >
                       {{ t('order.goPay') }}
                     </button>
+                    <!--
+                      触控热区（第 66 轮）：`py-1` 的小按钮在手机上只有 **28px** 高，
+                      低于 40px 的可点下限 → 拇指按不准。
+                      改成 `min-h-[40px]`（内容垂直居中，视觉不变）。
+                    -->
                     <button
                       type="button"
                       @click="viewOrderDetail(order.id)"
-                      class="rounded border border-gray-300 px-3 py-1 text-xs hover:bg-gray-50"
+                      class="rounded border border-gray-300 px-3 py-1 text-xs min-h-[40px] inline-flex items-center hover:bg-gray-50"
                     >
                       {{ t('profile.viewDetails') }}
                     </button>
@@ -320,7 +325,7 @@
                       type="button"
                       :disabled="reorderingId === order.id"
                       @click="reorder(order)"
-                      class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                      class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-700 min-h-[40px] inline-flex items-center hover:bg-blue-50 disabled:opacity-50"
                     >
                       {{ reorderingId === order.id ? t('order.reordering') : t('order.reorder') }}
                     </button>

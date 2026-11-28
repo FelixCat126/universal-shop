@@ -924,6 +924,12 @@ export default {
     tip: 'Tip: export the CSV first to get your current data as a template, edit in Excel, then import it back.',
   },
   products: {
+    contentDetail: {
+      noNameTh: 'no Thai name {count}',
+      blankNameTh: 'blank Thai name {count}',
+      noDescription: 'no description {count}',
+      blankDescription: 'blank description {count}',
+    },
     contentSummaryTotal: '{count} products in total',
     contentFilter: 'Content completeness',
     contentFilterPlaceholder: 'All content',

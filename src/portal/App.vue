@@ -238,6 +238,12 @@
 
       <!-- 链接加 min-h-[44px] 扩大触控热区（移动端易点），视觉尺寸不变 -->
       <div class="flex justify-center gap-1 sm:gap-4">
+        <!--
+          「全部商品」入口（第 68 轮）：列表页是可分享、可被抓取的 URL，
+          光有首页那一个入口，对搜索引擎和对"把某个分类发给别人"的运营都不够。
+        -->
+        <router-link to="/products" class="inline-flex items-center min-h-[44px] px-2 hover:text-blue-600">{{ t('nav.allProducts') }}</router-link>
+        <span aria-hidden="true" class="self-center">·</span>
         <router-link to="/terms" class="inline-flex items-center min-h-[44px] px-2 hover:text-blue-600">{{ t('legal.termsLink') }}</router-link>
         <span aria-hidden="true" class="self-center">·</span>
         <router-link to="/privacy" class="inline-flex items-center min-h-[44px] px-2 hover:text-blue-600">{{ t('legal.privacyLink') }}</router-link>

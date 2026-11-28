@@ -923,6 +923,12 @@ export default {
     tip: '建议先「导出 CSV」拿到当前数据作为模板，在 Excel 里改完再导回来。',
   },
   products: {
+    contentDetail: {
+      noNameTh: '无泰文名 {count}',
+      blankNameTh: '泰文名为空串 {count}',
+      noDescription: '无描述 {count}',
+      blankDescription: '描述为空串 {count}',
+    },
     contentSummaryTotal: '共 {count} 个商品',
     contentFilter: '内容完整度',
     contentFilterPlaceholder: '全部内容',

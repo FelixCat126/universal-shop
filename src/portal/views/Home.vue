@@ -799,6 +799,28 @@ const syncCategoryToUrl = (id) => {
   router.replace({ query }).catch(() => {})
 }
 
+/**
+ * 列表模式（第 68 轮）：`/portal/products`。
+ *
+ * 与首页的区别只有两点：
+ *   1. 标题不同（App.vue 的 updatePageTitle 已认 'Products' 这个路由名）
+ *   2. **搜索词同步到 URL**（?q=）—— 列表页是要被分享/抓取的，
+ *      搜索状态必须在 URL 里，否则"搜出来的结果"没法分享。
+ *
+ * 首页**不同步**搜索词：首页是"随便逛逛"的地方，
+ * 每敲一个字就改一次 URL 会让浏览器地址栏乱跳，也影响返回时的滚动位置。
+ */
+const isListMode = computed(() => route.name === 'Products')
+
+const syncKeywordToUrl = (keyword) => {
+  if (!isListMode.value) return
+  const query = { ...route.query }
+  const q = String(keyword || '').trim()
+  if (!q) delete query.q
+  else query.q = q
+  router.replace({ query }).catch(() => {})
+}
+
 const selectCategory = async (id) => {
   // null = 「全部」（不带分类过滤）；其余是具体分类 id
   const n = id == null ? null : Number(id)
@@ -1110,6 +1132,8 @@ watch(
     // 词还在变 → 上一轮的请求没有意义了，直接中止（服务端也少算一次）
     abortSearch()
     searching.value = true
+    // 列表模式：搜索状态进 URL（可分享、可被抓取）；首页不同步（第 68 轮）
+    syncKeywordToUrl(searchQuery.value)
     searchDebounceTimer = setTimeout(async () => {
       currentPage.value = 1
       await loadProducts({ append: false })
@@ -1143,6 +1167,7 @@ function searchNow () {
 function clearSearch () {
   clearTimeout(searchDebounceTimer)
   searchQuery.value = ''
+  syncKeywordToUrl('')
   searching.value = false
   currentPage.value = 1
   loadProducts({ append: false }).then(async () => {
@@ -1192,6 +1217,13 @@ onMounted(async () => {
    *
    * 分类 id 是否有效由 loadCategories 校验（无效会置空并重新加载商品）。
    */
+  // 列表模式：先从 URL 读搜索词（?q=），再读分类
+  if (route.name === 'Products') {
+    const qParam = route.query.q
+    const q = String(Array.isArray(qParam) ? qParam[0] : qParam || '').trim()
+    if (q) searchQuery.value = q
+  }
+
   const catParam = route.query.category
   if (catParam != null && catParam !== '') {
     const n = Number(catParam)

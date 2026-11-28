@@ -112,7 +112,17 @@ router.get('/sitemap.xml', async (req, res) => {
       priority: '0.3'
     }))
 
-    // 3) 分类（前端暂无独立分类路由 → 指向首页；列表页路由落地后改成 /portal/products?category_id=）
+    // 3) 全部商品列表页（第 68 轮）
+    //
+    // 之前门户只有一个"首页"URL 可被抓取（分类只是首页里的一个筛选状态），
+    // 爬虫能发现的入口太窄。现在有独立的列表页 → 搜索/分类状态都能进 URL。
+    entries.push(urlEntry({
+      loc: `${SITE_URL}/portal/products`,
+      changefreq: 'daily',
+      priority: '0.9'
+    }))
+
+    // 4) 分类（第 68 轮：改指到列表页的 category 参数）
     const categories = await ProductCategory.findAll({
       attributes: ['id', 'name', 'updated_at'],
       order: [['sort_order', 'ASC'], ['id', 'ASC']],
@@ -121,13 +131,13 @@ router.get('/sitemap.xml', async (req, res) => {
     })
     for (const c of categories) {
       entries.push(urlEntry({
-        loc: `${SITE_URL}/portal/?category=${c.id}`,
+        loc: `${SITE_URL}/portal/products?category=${c.id}`,
         changefreq: 'weekly',
         priority: '0.6'
       }))
     }
 
-    // 4) 商品详情
+    // 5) 商品详情
     const products = await Product.findAll({
       where: {
         status: 'active',

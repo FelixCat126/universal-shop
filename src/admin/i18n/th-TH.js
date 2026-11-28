@@ -924,6 +924,12 @@ export default {
     tip: 'แนะนำให้กด「ส่งออก CSV」เพื่อดูข้อมูลปัจจุบันเป็นแม่แบบ แก้ไขใน Excel แล้วนำเข้ากลับมา',
   },
   products: {
+    contentDetail: {
+      noNameTh: 'ไม่มีชื่อไทย {count}',
+      blankNameTh: 'ชื่อไทยว่างเปล่า {count}',
+      noDescription: 'ไม่มีคำอธิบาย {count}',
+      blankDescription: 'คำอธิบายว่างเปล่า {count}',
+    },
     contentSummaryTotal: 'ทั้งหมด {count} รายการ',
     contentFilter: 'ความครบถ้วนของเนื้อหา',
     contentFilterPlaceholder: 'ทั้งหมด',

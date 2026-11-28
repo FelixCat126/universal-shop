@@ -17,6 +17,23 @@ const router = createRouter({
       meta: { title: '商城首页', keepScroll: true }
     },
     {
+      /**
+       * 商品列表页（第 68 轮）。
+       *
+       * 为什么首页之外还要一个"全部商品"页：
+       *   · 首页的分类/搜索只存在于**组件内部 state**（分类虽然会同步到 URL，
+       *     但搜索词不会），搜索引擎能发现的只有首页那一个 URL；
+       *   · 列表页是**可分享、可收藏、可被抓取**的入口 ——
+       *     配合 sitemap 里的 /portal/products，爬虫能顺着它找到所有商品。
+       *
+       * 复用首页组件（同一套卡片/搜索/分类），差别只有标题与 URL 同步。
+       */
+      path: '/products',
+      name: 'Products',
+      component: () => import('../views/Home.vue'),
+      meta: { title: '全部商品', keepScroll: true, listMode: true }
+    },
+    {
       path: '/products/:id',
       name: 'ProductDetail',
       component: () => import('../views/product/ProductDetail.vue'),

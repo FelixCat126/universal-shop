@@ -100,6 +100,46 @@
         <span class="content-chip__label">{{ t('products.contentOptions.missingDescription') }}</span>
         <span class="content-chip__count">{{ contentSummary.missingDescription }}</span>
       </button>
+      <!--
+        第 67 轮：把"缺"拆成两种 —— **连这一列都没有**（NULL）与
+        **有这一列但是空的**（''）。两者的修法不一样：
+        前者要补写，后者要么补写要么清掉（免得看着像填过）。
+        点下面这两个数字可以直接筛出对应的那一批。
+      -->
+      <span class="content-summary-bar__detail">
+        <button
+          type="button"
+          class="content-detail-link"
+          :class="{ 'is-active': searchForm.content === 'no_name_th' }"
+          @click="toggleContentFilter('no_name_th')"
+        >
+          {{ t('products.contentDetail.noNameTh', { count: noNameThCount }) }}
+        </button>
+        <button
+          type="button"
+          class="content-detail-link"
+          :class="{ 'is-active': searchForm.content === 'blank_name_th' }"
+          @click="toggleContentFilter('blank_name_th')"
+        >
+          {{ t('products.contentDetail.blankNameTh', { count: blankNameThCount }) }}
+        </button>
+        <button
+          type="button"
+          class="content-detail-link"
+          :class="{ 'is-active': searchForm.content === 'no_description' }"
+          @click="toggleContentFilter('no_description')"
+        >
+          {{ t('products.contentDetail.noDescription', { count: noDescriptionCount }) }}
+        </button>
+        <button
+          type="button"
+          class="content-detail-link"
+          :class="{ 'is-active': searchForm.content === 'blank_description' }"
+          @click="toggleContentFilter('blank_description')"
+        >
+          {{ t('products.contentDetail.blankDescription', { count: blankDescriptionCount }) }}
+        </button>
+      </span>
     </div>
 
     <div class="admin-module-toolbar">
@@ -638,6 +678,19 @@ export default {
      * 用 searchForm 走**持久化筛选**：运营离开再回来，筛选还在
      * （usePersistentFilters 负责存取）。
      */
+    /**
+     * 汇总里的四种"缺"（第 67 轮）：
+     * 缺 = 连这一列都没有（NULL）或有这一列但是空的（''）。
+     * 汇总接口给的是"缺"的总数（两者之和），这里按差值推：
+     * 空串数 = 缺的总 − 没有值的数。
+     */
+    const noNameThCount = computed(() =>
+      Math.max(0, (contentSummary.value?.missingNameTh || 0) - (contentSummary.value?.blankNameTh || 0)))
+    const noDescriptionCount = computed(() =>
+      Math.max(0, (contentSummary.value?.missingDescription || 0) - (contentSummary.value?.blankDescription || 0)))
+    const blankNameThCount = computed(() => contentSummary.value?.blankNameTh || 0)
+    const blankDescriptionCount = computed(() => contentSummary.value?.blankDescription || 0)
+
     const toggleContentFilter = (value) => {
       searchForm.content = searchForm.content === value ? '' : value
       currentPage.value = 1
@@ -1546,6 +1599,41 @@ export default {
 .content-chip.is-active {
   color: #fff;
   background: #409eff;
+}
+
+.content-summary-bar__detail {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: 4px;
+  padding-left: 12px;
+  border-left: 1px solid #ebeef5;
+  font-size: 12px;
+  color: #909399;
+}
+
+.content-detail-link {
+  background: none;
+  border: none;
+  /* 高度下限 24px：与 admin-desktop-layout 的 AD-4 门禁一致 */
+  min-height: 24px;
+  padding: 2px 0;
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  color: #909399;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+}
+
+.content-detail-link:hover {
+  color: #409eff;
+}
+
+.content-detail-link.is-active {
+  color: #409eff;
+  font-weight: 600;
 }
 
 .content-chip__count {

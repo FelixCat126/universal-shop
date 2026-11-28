@@ -99,17 +99,41 @@
           </div>
 
           <!--
-            产品描述：**有内容才显示这一段**。
+            产品描述（第 66 轮：**长描述折叠**）。
 
-            生产上 18 个商品里 17 个描述是空的（第 54 轮的内容资产缺口）。
-            原来空描述也渲染标题 → 客户看到一个"Product Description"标题
-            下面什么都没有，像是页面坏了。空着就不占位。
+            为什么折叠：描述越长，「加入购物车」按钮就被推得越远 ——
+            而运营接下来正要给这些商品补描述，补完之后描述会**更长**，
+            按钮会被推得更远（这是个会自己变糟的方向）。
+
+            所以：描述超过一定高度就折叠，底部给一个"展开"，
+            默认收起（先让客户看到价格与购买入口，细节自己点开）。
+
+            空描述仍然**整段不渲染**（生产上 18 个商品有 17 个没描述，
+            渲染一个空标题像是页面坏了）。
           -->
           <div v-if="hasDescription" class="mt-6">
             <h3 class="text-sm font-medium text-gray-900">{{ t('product.productDescription') }}</h3>
-            <div class="mt-4 prose prose-sm text-gray-500">
+            <div
+              ref="descBox"
+              class="mt-4 prose prose-sm text-gray-500 transition-[max-height] duration-200"
+              :class="{ 'max-h-24 overflow-hidden': descCollapsible && !descExpanded }"
+            >
               <p>{{ productDescription }}</p>
             </div>
+            <!-- 折叠时底部渐隐，暗示"下面还有" -->
+            <div
+              v-if="descCollapsible && !descExpanded"
+              class="pointer-events-none -mt-10 h-12 bg-gradient-to-t from-white to-transparent"
+              aria-hidden="true"
+            />
+            <button
+              v-if="descCollapsible"
+              type="button"
+              class="mt-2 text-sm text-blue-600 min-h-[40px] inline-flex items-center font-medium hover:underline"
+              @click="descExpanded = !descExpanded"
+            >
+              {{ descExpanded ? t('product.descriptionCollapse') : t('product.descriptionExpand') }}
+            </button>
           </div>
 
           <!-- 数量选择器和操作按钮 -->
@@ -329,7 +353,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { formatAmount } from '../../../shared/money.js'
 /**
  * v-motion 指令**按需引入**（不全局注册 → 动画库只跟着本页的 chunk 走）。
@@ -418,6 +442,29 @@ const productDescription = computed(() =>
   String(getCurrentLanguageValue(product.value, 'description') || '').trim()
 )
 const hasDescription = computed(() => productDescription.value !== '')
+
+/**
+ * 描述折叠（第 66 轮）。
+ *
+ * 用**实测高度**判断要不要折叠（而不是按字数猜）：
+ * 不同语言、标点、换行下"多少字算长"差很多，按像素才准。
+ */
+const descBox = ref(null)
+const descExpanded = ref(false)
+const descCollapsible = ref(false)
+
+const measureDescription = () => {
+  const el = descBox.value
+  if (!el) {
+    descCollapsible.value = false
+    return
+  }
+  // 折叠态下 scrollHeight 才是完整高度
+  const full = el.scrollHeight
+  const limit = 96 // max-h-24（6rem）
+  descCollapsible.value = full > limit + 8
+  if (!descCollapsible.value) descExpanded.value = false
+}
 
 const messageClass = computed(() => {
   switch (messageType.value) {
@@ -663,6 +710,25 @@ onMounted(() => {
  *
  * 行为层面的回归由 tests/e2e/portal-product-detail-switch.spec.js 守着。
  */
+/**
+ * 描述折叠的测量时机（第 66 轮）。
+ *
+ * 为什么用 watcher 而不是"拿到数据就量"：
+ * 详情分支是 `v-if="isLoading" / v-else-if="product"` ——
+ * 数据到位的那一刻 `isLoading` 还是 true，**详情分支根本没渲染**，
+ * 这时候去量 ref 拿到的是 null。
+ * 所以要等"加载结束 + 商品已在"之后，下一个 tick 再量。
+ */
+watch(
+  [product, isLoading],
+  async ([prod, loading]) => {
+    if (loading || !prod) return
+    await nextTick()
+    measureDescription()
+  },
+  { flush: 'post' }
+)
+
 watch(
   () => route.params.id,
   (newId, oldId) => {

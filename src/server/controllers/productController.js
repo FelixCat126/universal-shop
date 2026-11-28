@@ -122,6 +122,16 @@ export function buildProductListWhere (query = {}, { isAdmin = false } = {}) {
         contentClauses.push({ [Op.or]: [{ name_th: null }, { name_th: '' }] })
       } else if (c === 'missing_description') {
         contentClauses.push({ [Op.or]: [{ description: null }, { description: '' }] })
+      } else if (c === 'blank_name_th') {
+        // 精确到"有这一列但值是空串"（第 67 轮）
+        contentClauses.push({ name_th: '' })
+      } else if (c === 'blank_description') {
+        contentClauses.push({ description: '' })
+      } else if (c === 'no_name_th') {
+        // 精确到"连这一列都没有"（NULL）
+        contentClauses.push({ name_th: null })
+      } else if (c === 'no_description') {
+        contentClauses.push({ description: null })
       }
     })
     if (contentClauses.length) {
@@ -321,10 +331,20 @@ class ProductController {
   static async getContentSummary (req, res) {
     try {
       // paranoid 默认 true → 软删商品本来就��计入 ✓（不用再手写 deleted_at 条件）
-      const [total, missingNameTh, missingDescription] = await Promise.all([
+      /**
+       * 第 67 轮：把"**没有这一项**"与"**有这一项但是空的**"分开数。
+       *
+       * 为什么值得分开：两者的**修法不一样** ——
+       *   · 没有值（NULL）：CSV 导入时**根本没这一列** → 补写
+       *   · 空串（''）：列在、值是空 → 要么补写、要么**清掉**（免得看着像填过）
+       * 之前合成一个"缺泰文名 17"，运营不知道该改哪一种。
+       */
+      const [total, missingNameTh, missingDescription, blankNameTh, blankDescription] = await Promise.all([
         Product.count(),
         Product.count({ where: { [Op.or]: [{ name_th: null }, { name_th: '' }] } }),
-        Product.count({ where: { [Op.or]: [{ description: null }, { description: '' }] } })
+        Product.count({ where: { [Op.or]: [{ description: null }, { description: '' }] } }),
+        Product.count({ where: { name_th: '' } }),
+        Product.count({ where: { description: '' } })
       ])
 
       res.json({
@@ -332,7 +352,9 @@ class ProductController {
         data: {
           total,
           missingNameTh,
-          missingDescription
+          missingDescription,
+          blankNameTh,
+          blankDescription
         }
       })
     } catch (error) {

@@ -67,6 +67,7 @@ export default {
 
   // 导航
   nav: {
+    allProducts: 'All products',
     home: 'Home',
     products: 'Products',
     cart: 'Cart',
@@ -165,6 +166,8 @@ export default {
 
   // 商品相关
   product: {
+    descriptionExpand: 'Show full description',
+    descriptionCollapse: 'Collapse description',
     decreaseQty: 'Decrease quantity',
     relatedProducts: 'You may also like',
     allCategories: 'All',
@@ -768,6 +771,7 @@ export default {
   },
 
   legal: {
+    allProductsLink: 'All products',
     returnsTitle: 'Return & Refund Policy',
     returnsLink: 'Return & Refund Policy',
     returnsBody: '[This policy is a general template — please adjust it to your actual business before publishing]\n\n1. Return window\nYou may request a return within 7 calendar days from the day the order is delivered. Requests made after this window cannot be accepted.\n\n2. Condition requirements\nReturned items must be unused, unwashed, with tags and packaging intact, and resaleable. Unless the reason is a defect, return shipping costs are borne by the buyer.\n\n3. Items that cannot be returned\n(1) Coils, pods and other hygiene products that come into direct contact with the body cannot be returned once opened, for health and safety reasons;\n(2) Devices that have been activated or whose seal has been broken;\n(3) Customised items;\n(4) Items damaged by improper use.\n\n4. Refunds\nOnce we receive and inspect the returned item, we will refund via the original payment method. The time it takes to appear depends on your payment provider, usually 3 to 7 business days.\n\n5. How to request a return\nPlease submit a request from the order detail page, or contact our customer service team. We will confirm the return address and packing instructions with you.',
