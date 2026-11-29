@@ -93,9 +93,7 @@
               :aria-label="t('addresses.closeModal')"
               @click="dialog = false"
             >
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
+              <XMarkIcon class="w-5 h-5" aria-hidden="true" />
             </button>
             <h2 class="text-center text-[17px] font-semibold tracking-tight text-gray-900 px-11">
               {{ editId ? t('addresses.edit') : t('addresses.add') }}
@@ -235,6 +233,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
+import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import config from '../../config/index.js'
 import ThailandAddressSelector from '../components/ThailandAddressSelector.vue'

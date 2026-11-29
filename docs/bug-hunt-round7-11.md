@@ -6816,3 +6816,49 @@ PG_MODE="$(_pg_mode)"     # ← 命令替换在**子 shell**里跑
 - 管理端构建产物 **没变大**：156.26K → 154.8K（EP 图标换成 Heroicons，净减）
 
 回归：vitest **1532** / vue **212** / playwright **203**（1 skipped）全绿，lint 0 error
+
+### 74.6 用户又点名：门户的购物车图标和站内信图标"太敷衍"
+
+查下来，这两个是**手抄的旧版 Heroicons 路径**：
+
+```html
+<!-- 站内信：手抄的 Heroicons v1 铃铛 -->
+<path d="M15 17h5l-1.405-1A7 7 0 0112 8a7 7 0 00-6.95 7L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+<!-- 购物车：手绘的推车 -->
+<path d="M3 3h2l.4 2M7 13h10l4-8H5.4m0 0L7 13m0 0l-1.5 1.5M7 13v6a2 2 0 002 2h6a2 2 0 002-2v-6" />
+```
+
+而门户里其它图标用的是**新版** `@heroicons/vue/24/outline` →
+**同一页面里两套图标**（形状对不上、描边粗细不一致）→ 这就是"敷衍"的来源。
+
+### 74.7 顺手把门户/合作方里所有"手绘的标准图标"统一了
+
+| 位置 | 原来 | 现在 |
+|---|---|---|
+| 门户顶栏 站内信 | 手抄旧版铃铛 | `BellIcon` |
+| 门户顶栏 购物车 | 手绘推车 | `ShoppingCartIcon` |
+| 门户 首页 搜索框 | 手绘放大镜 | `MagnifyingGlassIcon` |
+| 门户 首页 清空按钮 | 手绘 X | `XMarkIcon` |
+| 门户 首页 空状态 | 手绘购物袋 | `ShoppingBagIcon` |
+| 门户 注册页 提交中 | 手绘半环 spinner | `ArrowPathIcon` + `animate-spin` |
+| 门户 结算页 加地址 | 手绘加号 | `PlusIcon` |
+| 门户 结算页 优惠券下拉 | 手绘 chevron | `ChevronDownIcon`（保留展开旋转动画） |
+| 门户 结算页 优惠券按钮 | **emoji 🎟️** | `TicketIcon` |
+| 门户 结算页 空地址 | **emoji 📍** | `MapPinIcon` |
+| 门户 登录页 提示 | **emoji 💡** | `LightBulbIcon` |
+| 门户 国家区号下拉 | 20×20 **实心**箭头 | `ChevronDownIcon`（24×24 描边） |
+| 合作方 地址页 关闭 | 手绘 X | `XMarkIcon` |
+| 合作方 付款弹窗 | **emoji 📱** | `DevicePhoneMobileIcon` |
+
+**保留**（不该换）：品牌 logo、favicon、国旗（需要真实比例与颜色）。
+
+### 74.8 护栏（`tests/vue/portalIconConsistency.test.js`，PC-1~PC-3）
+
+| 用例 | 断言 |
+|---|---|
+| PC-1 | 门户/合作方里**只允许** logo / favicon / 国旗用内联 svg（白名单之外一律报错） |
+| PC-2 | 白名单里的 logo / 国旗确实还在（别误删） |
+| PC-3 | 模板里用到的 `<XxxIcon />` 都真的被导入了（漏导入 → 运行时白屏） |
+
+> 这轮又踩了一次**重复导入**：Checkout.vue 本来就有一行多行 heroicons 导入，
+> 我又插了一行 → 同名声明重复 → **构建直接失败**（这个倒是会报，不会静默）。

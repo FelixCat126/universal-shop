@@ -105,9 +105,7 @@
                 class="relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-md hover:bg-gray-50 shrink-0"
                 :aria-label="t('notifications.title')"
               >
-                <svg class="w-5 h-5 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1A7 7 0 0112 8a7 7 0 00-6.95 7L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                </svg>
+                <BellIcon class="w-5 h-5 text-gray-700" aria-hidden="true" />
                 <span
                   v-if="unreadCount > 0"
                   class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] rounded-full flex items-center justify-center"
@@ -120,9 +118,7 @@
                 to="/cart"
                 class="relative p-1.5 sm:p-2 text-gray-400 hover:text-gray-500 shrink-0 inline-flex items-center justify-center h-11 w-11 sm:h-auto sm:w-auto"
               >
-                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4m0 0L7 13m0 0l-1.5 1.5M7 13v6a2 2 0 002 2h6a2 2 0 002-2v-6" />
-                </svg>
+                <ShoppingCartIcon class="h-6 w-6" aria-hidden="true" />
                 <span 
                   v-if="cartStore.itemCount > 0"
                   class="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center"
@@ -262,6 +258,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, onErrorCaptured } from 'vue'
+import { BellIcon, ShoppingCartIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import { syncDocumentLang } from '../utils/htmlLang.js'
 import { useRoute, useRouter } from 'vue-router'

@@ -144,9 +144,7 @@
             @keydown.enter.prevent="searchNow"
             @keydown.esc.prevent="clearSearch"
           >
-          <svg class="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400 shrink-0 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
+          <MagnifyingGlassIcon class="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400 shrink-0 pointer-events-none" aria-hidden="true" />
           <!-- 搜索中：输入框内的转圈（比"结果突然变了"友好得多） -->
           <span
             v-if="searching"
@@ -162,9 +160,7 @@
             :aria-label="t('product.clearSearch')"
             @click="clearSearch"
           >
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <XMarkIcon class="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -385,9 +381,7 @@
       
       <!-- 空状态：区分"搜不到"与"没有商品"，并给出下一步动作 -->
       <div v-else class="text-center py-12">
-        <svg class="mx-auto h-24 w-24 text-gray-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-        </svg>
+        <ShoppingBagIcon class="mx-auto h-24 w-24 text-gray-300 mb-4" aria-hidden="true" />
         <!--
           加载失败（第 48 轮）：与"没有商品"分开 ——
           说清楚是加载失败，并给一个"重试"的动作，别让用户反复刷新。
@@ -484,6 +478,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { MagnifyingGlassIcon, XMarkIcon, ShoppingBagIcon } from '@heroicons/vue/24/outline'
 import { inRestoreWindow } from '../../shared/scrollMemory.js'
 import { formatAmount } from '../../shared/money.js'
 /**

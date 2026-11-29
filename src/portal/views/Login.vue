@@ -82,7 +82,7 @@
               {{ errors.password }}
             </p>
             <p class="mt-2 text-xs text-gray-500">
-              💡 {{ t('user.initialPasswordHint') }}
+              <LightBulbIcon class="inline-block w-4 h-4 mr-1 align-text-bottom" aria-hidden="true" />{{ t('user.initialPasswordHint') }}
             </p>
           </div>
 
@@ -187,6 +187,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { LightBulbIcon } from '@heroicons/vue/24/outline'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useUserStore } from '../stores/user.js'

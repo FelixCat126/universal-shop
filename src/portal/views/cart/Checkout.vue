@@ -196,16 +196,14 @@
 
               <!-- 登录用户无地址提示 -->
               <div v-else class="text-center py-12 border-2 border-dashed border-gray-300 rounded-lg">
-                <div class="text-gray-400 mb-3">📍</div>
+                <MapPinIcon class="mx-auto h-10 w-10 text-gray-300 mb-3" aria-hidden="true" />
                 <h3 class="text-lg font-medium text-gray-900 mb-2">{{ t('address.noAddresses') }}</h3>
                 <p class="text-gray-500 mb-6">{{ t('address.pleaseAddFirst') }}</p>
                 <button
                   @click="goToAddAddress"
                   class="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
                 >
-                  <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                  </svg>
+                  <PlusIcon class="w-5 h-5 mr-2" aria-hidden="true" />
                   {{ t('address.add') }}
                 </button>
                 <p class="text-sm text-gray-400 mt-4">{{ t('address.autoReturn') }}</p>
@@ -451,14 +449,12 @@
                 @click="couponPickerOpen = !couponPickerOpen"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-gray-600 shrink-0">🎟️ {{ t('coupon.select') }}</span>
-                  <svg
+                  <span class="inline-flex items-center gap-1 text-gray-600 shrink-0"><TicketIcon class="h-4 w-4" aria-hidden="true" />{{ t('coupon.select') }}</span>
+                  <ChevronDownIcon
                     class="h-4 w-4 shrink-0 text-gray-400 transition-transform"
                     :class="{ 'rotate-180': couponPickerOpen }"
-                    fill="none" viewBox="0 0 24 24" stroke="currentColor"
-                  >
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                  </svg>
+                    aria-hidden="true"
+                  />
                 </div>
                 <!-- 选中券独占一行：避免窄栏下与标签同行重叠 -->
                 <div v-if="selectedCoupon" class="mt-1 truncate font-medium text-orange-600">
@@ -792,7 +788,10 @@ import {
   ShoppingBagIcon,
   MapPinIcon,
   CheckCircleIcon,
-  ExclamationCircleIcon
+  ExclamationCircleIcon,
+  PlusIcon,
+  ChevronDownIcon,
+  TicketIcon
 } from '@heroicons/vue/24/outline'
 import getCurrentLanguageValue from '../../utils/language.js'
 import CountrySelector from '../../components/CountrySelector.vue'

@@ -27,7 +27,7 @@
               />
             </div>
             <div v-else class="text-center">
-              <div class="text-6xl mb-2">📱</div>
+              <DevicePhoneMobileIcon class="mx-auto w-14 h-14 text-gray-300 mb-2" aria-hidden="true" />
               <div class="text-sm text-gray-500">{{ t('payment.scanToPay') }}</div>
               <div class="text-xs text-gray-400 mt-1">{{ t('payment.supportedMethods') }}</div>
             </div>
@@ -70,6 +70,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { DevicePhoneMobileIcon } from '@heroicons/vue/24/outline'
 import { formatAmount } from '../../shared/money.js'
 import { useI18n } from 'vue-i18n'
 import config from '../../config/index.js'
