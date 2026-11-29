@@ -13,6 +13,8 @@ Type=oneshot
 WorkingDirectory=/home/app/universal-shop-v1.2.0
 # 先把 PM2 重启次数落到文件里（巡检要读，PM2 的 jlist 只有拿到才知道）
 ExecStart=/usr/bin/node scripts/production-health-check.mjs
+# 第 72 轮：弱口令扫描接进巡检（不变量只查"默认口令"，查不到用户自设的弱口令）
+Environment=HEALTHCHECK_WEAK_PASSWORD_SCAN=1
 User=root
 StandardOutput=journal
 StandardError=journal

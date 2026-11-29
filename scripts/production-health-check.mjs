@@ -319,6 +319,43 @@ async function main () {
     }
   }
 
+  // 6) 弱口令扫描（第 72 轮）
+  //    不变量只查"默认口令"，查不到用户自设的弱口令 —— 这个补上。
+  //    默认**关**（bcrypt 比对较慢），用 HEALTHCHECK_WEAK_PASSWORD_SCAN=1 打开。
+  if (process.env.HEALTHCHECK_WEAK_PASSWORD_SCAN === '1') {
+    try {
+      const { spawnSync } = await import('node:child_process')
+      const script = path.join(root, 'scripts/security/weak-password-scan.mjs')
+      /**
+       * 用 spawnSync 而不是 execFileSync：
+       * 扫描器**命中弱口令时退出码是 1**（那是"有问题"，不是"跑不起来"），
+       * execFileSync 遇到非零就抛 → 会被当成"扫描失败"，
+       * 反而把真正的原因（命中了几个）盖掉了。
+       */
+      // 让扫描器把结果**写文件**（stdout 里混着日志行，不能靠截 JSON 解析）
+      const outFile = path.join(root, 'logs/weak-password-scan.json')
+      const res = spawnSync(process.execPath, [script, `--out=${outFile}`], {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: 180_000
+      })
+      if (!fs.existsSync(outFile)) {
+        throw new Error(`扫描器没有产出结果文件：${String(res.stderr || '').slice(0, 200)}`)
+      }
+      const parsed = JSON.parse(fs.readFileSync(outFile, 'utf8'))
+      checks.push({
+        name: '弱口令',
+        ok: (parsed.hits || []).length === 0,
+        reason: (parsed.hits || []).length === 0
+          ? `扫了 ${parsed.scanned} 个账号，没有弱口令`
+          : `${parsed.hits.length} 个账号用了弱口令：${parsed.hits.map(h => `${h.kind}「${h.account}」`).join('、')}`
+      })
+    } catch (e) {
+      // 扫描器自己出错 → 查不了（不是"没问题"）
+      checks.push({ name: '弱口令', ok: false, reason: `扫描失败：${e.message}` })
+    }
+  }
+
   const report = { ...summarize(checks), checks, nowMs: Date.now(), root }
 
   // 落盘（最新一份，方便做趋势）
