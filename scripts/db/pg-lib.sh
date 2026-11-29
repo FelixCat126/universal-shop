@@ -37,15 +37,25 @@ _pg_parse_url () {
   export PG_USER PG_PASS PG_DB
 }
 
-# 判定模式：echo "direct" 或 "docker"
+# 判定模式：把 PG_MODE / PG_CONTAINER **设成全局变量**（不要 echo + 命令替换！）
+#
+# ⚠️ 第 72 轮修的坑：
+#   原来写的是 `PG_MODE="$(_pg_mode)"` —— 命令替换在**子 shell**里跑，
+#   所以函数里的 `export PG_CONTAINER` **丢在子 shell 里**，父 shell 拿不到 →
+#   容器模式永远拿不到容器名 → "容器模式下未能确定 PG_CONTAINER"。
+#   每日备份之所以能跑，只是因为 systemd 单元**显式**设了 PG_CONTAINER。
+#
+# 现在直接调用函数，靠全局变量传递。
 _pg_mode () {
   if [[ -n "${PG_FORCE_MODE:-}" ]]; then
-    echo "$PG_FORCE_MODE"
-    return
+    PG_MODE="$PG_FORCE_MODE"
+    export PG_MODE
+    return 0
   fi
   if command -v pg_dump >/dev/null 2>&1 && command -v psql >/dev/null 2>&1; then
-    echo "direct"
-    return
+    PG_MODE="direct"
+    export PG_MODE
+    return 0
   fi
   local container="${PG_CONTAINER:-}"
   if [[ -z "$container" ]] && command -v docker >/dev/null 2>&1; then
@@ -54,17 +64,21 @@ _pg_mode () {
   if [[ -n "$container" ]] && docker exec "$container" sh -c 'command -v pg_dump' >/dev/null 2>&1; then
     PG_CONTAINER="$container"
     export PG_CONTAINER
-    echo "docker"
-    return
+    PG_MODE="docker"
+    export PG_MODE
+    return 0
   fi
-  echo "none"
+  PG_MODE="none"
+  export PG_MODE
+  return 0
 }
 
 # 解析 + 选模式；不可用时直接失败（fail loud，绝不静默产出空备份）
 pg_init () {
   local url="${1:?需要 DATABASE_URL}"
   _pg_parse_url "$url"
-  PG_MODE="$(_pg_mode)"
+  # 直接调用（不要 $()）：容器名要留在**当前 shell**里（见函数头注释）
+  _pg_mode
   if [[ "$PG_MODE" == "none" ]]; then
     echo "❌ 未找到可用的 pg_dump/psql：宿主机无 client，且未探测到 PG 容器" >&2
     echo "   请安装 postgresql-client，或用 PG_CONTAINER=<容器名> 指定 PG 容器" >&2

@@ -119,11 +119,19 @@ if [[ "${DEPLOY_PG_BACKUP:-0}" == "1" ]]; then
     # shellcheck source=scripts/db/pg-lib.sh
     source "${DEPLOY_PATH}/scripts/db/pg-lib.sh" 2>/dev/null || true
     if declare -F pg_dump_stream >/dev/null 2>&1; then
-      pg_dump_stream "$DB_URL_LINE" 2>/dev/null | gzip > "$DUMP_FILE"
-      if [[ -s "$DUMP_FILE" ]] && gzip -t "$DUMP_FILE" 2>/dev/null; then
-        echo "   ✅ 部署前快照完成（$(du -h "$DUMP_FILE" | cut -f1)）"
+      # ⚠️ 管道失败**不能中断部署**（set -euo pipefail 下会）——
+      #    快照失败只是"没有回滚点"，不该让代码停在"已同步、未重启"的半截状态。
+      #    所以这里显式吞掉退出码，失败由下面的校验判定。
+      ( pg_dump_stream "$DB_URL_LINE" 2>/dev/null || true ) | gzip > "$DUMP_FILE" || true
+      # 校验：**解开后必须有实际内容**。
+      #   光看 "文件非空 + gzip -t 通过" 是不够的 ——
+      #   一个**空的 gzip 流**只有 20 字节，gzip -t 照样通过（实测踩过）。
+      DUMP_BYTES="$(gzip -dc "$DUMP_FILE" 2>/dev/null | wc -c | tr -d ' ')"
+      if [[ "${DUMP_BYTES:-0}" -gt 1024 ]]; then
+        echo "   ✅ 部署前快照完成（$(du -h "$DUMP_FILE" | cut -f1)，解压 ${DUMP_BYTES} 字节）"
       else
-        echo "   ⚠️ 部署前快照失败（文件为空或损坏）—— 继续部署，但**没有回滚点**"
+        echo "   ⚠️ 部署前快照**内容为空**（解压 ${DUMP_BYTES:-0} 字节）—— 继续部署，但**没有回滚点**"
+        echo "      （检查：PG_CONTAINER=${PG_CONTAINER:-未设置} / PG_MODE=${PG_MODE:-未设置}）"
         rm -f "$DUMP_FILE"
       fi
     else
