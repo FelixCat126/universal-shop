@@ -365,6 +365,28 @@ class PartnerPortalController {
         const j = p.toJSON()
         const base = retailBaseUnitThb(j)
         const partnerPrice = partnerUnitPriceAfterDiscount(j, discountPercent)
+        const stock = Number(j.stock) || 0
+        /**
+         * 「这件货现在能不能订」（第 71 轮）。
+         *
+         * 为什么后端算：MOQ 规则（起订量 moq_unit + 步长 moq_multiplier）
+         * **只有后端知道全貌**（代理身份还有不同的 MOQ 倍率），
+         * 让前端自己算就会出现"界面说能订、点了被拒"。
+         *
+         * 之前前端只拿到 `stock`，于是数量框是 `min=50 / max=库存`：
+         * - 库存 5 时 → **min > max 的非法区间**（浏览器会自己改值）；
+         * - 而且「加入清单」按钮**不禁用** → 合作方点了才被后端拒
+         *   「商品库存不足，请调整数量或稍后再试」——
+         *   一件**永远订不了**的货，却摆在那里让人点。
+         *
+         * 现在后端直接给结论：
+         *   purchasable     —— 能不能订（库存够不够起订量）
+         *   purchasable_qty —— 能订的最大数量（按步长向下取整）
+         */
+        const purchasable = stock >= moqUnit
+        const purchasableQty = purchasable
+          ? moqUnit + Math.floor((stock - moqUnit) / moqMultiplier) * moqMultiplier
+          : 0
         return {
           id: j.id,
           name: j.name || '',
@@ -373,7 +395,10 @@ class PartnerPortalController {
           status: j.status,
           // 库存：前端据此限制数量输入上限（maxQty），
           // 缺失时 Number(undefined)=NaN → max 失效 → 用户可填超库存数量
-          stock: Number(j.stock) || 0,
+          stock,
+          // 能不能订 + 能订多少（第 71 轮）
+          purchasable,
+          purchasable_qty: purchasableQty,
           retail_base_price_thb: base,
           unit_price_thb: partnerPrice,
           currency_code: 'THB',

@@ -1,0 +1,18 @@
+# 生产巡检（第 71 轮）
+#
+# 检查：服务存活 / 备份新鲜度 / 恢复演练 / 接口 5xx / 进程重启次数。
+# 全是只读；报告写 logs/health-check.json。
+#
+# 告警：设了 HEALTHCHECK_WEBHOOK_URL 才往外发（钉钉/企微/飞书/Slack 都能收）。
+# 没设就只落日志 —— **通道要人来配**，脚本不能凭空造一个。
+[Unit]
+Description=Universal Shop production health check
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/app/universal-shop-v1.2.0
+# 先把 PM2 重启次数落到文件里（巡检要读，PM2 的 jlist 只有拿到才知道）
+ExecStart=/usr/bin/node scripts/production-health-check.mjs
+User=root
+StandardOutput=journal
+StandardError=journal

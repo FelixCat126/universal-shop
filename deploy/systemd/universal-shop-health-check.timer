@@ -1,0 +1,13 @@
+# 每日生产巡检（第 71 轮）
+#
+# 每天 09:10 —— 业务开始后不久，早于当天的问题累积到不可逆。
+[Unit]
+Description=Universal Shop daily production health check
+
+[Timer]
+OnCalendar=*-*-* 09:10:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

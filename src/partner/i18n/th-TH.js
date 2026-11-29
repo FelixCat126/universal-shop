@@ -85,6 +85,8 @@ export default {
     next: 'ถัดไป',
     cartTitle: 'รายการสั่ง',
     cartHint: 'แก้จำนวนได้ · ขั้นต่ำ SKU ละ {min} ชิ้น เพิ่มทีละ {step}',
+    outOfStock: 'สินค้าไม่พอ',
+    outOfStockHint: '(ขั้นต่ำ {min} ชิ้นต่อออเดอร์ — ตอนนี้ไม่มีของ)',
     cartEmpty: 'ยังว่างอยู่',
     estTotal: 'รวม',
     remove: 'ลบ',

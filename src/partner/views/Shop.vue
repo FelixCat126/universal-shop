@@ -106,7 +106,19 @@
                   <span class="font-medium text-primary-700">{{ thbMoney(row.unit_price_thb) }}</span>
                 </p>
                 <p class="text-xs text-gray-500">
-                  {{ t('shop.cartHint', { min: moqU(row), step: moqM(row) }) }}
+                  <template v-if="canOrder(row)">
+                    {{ t('shop.cartHint', { min: moqU(row), step: moqM(row) }) }}
+                  </template>
+                  <!--
+                    库存不够起订量（第 71 轮）：
+                    之前这里只给 `min=起订量 / max=库存`，库存 5 时是 **min > max 的非法区间**，
+                    而且按钮不禁用 → 合作方点了才被后端拒「库存不足」。
+                    现在后端直接给 `purchasable`，这里如实说"订不了、差多少"。
+                  -->
+                  <template v-else>
+                    <span class="text-amber-600 font-medium">{{ t('shop.outOfStock') }}</span>
+                    <span data-testid="partner-out-of-stock">{{ t('shop.outOfStockHint', { min: moqU(row) }) }}</span>
+                  </template>
                 </p>
                 <div class="flex flex-wrap items-end gap-2 sm:gap-3 mt-auto pt-1">
                   <div class="w-full xs:w-auto xs:min-w-[8rem]">
@@ -114,19 +126,21 @@
                     <input
                       v-model.number="row._qty"
                       type="number"
-                      :min="moqU(row)"
-                      :max="maxQty(row)"
+                      :min="canOrder(row) ? moqU(row) : 1"
+                      :max="canOrder(row) ? maxQty(row) : 1"
                       :step="moqM(row)"
+                      :disabled="!canOrder(row)"
                       inputmode="numeric"
-                      class="block w-full rounded-lg border-gray-300 text-base py-2.5 px-3 focus:border-primary-500 focus:ring-primary-500 touch-manipulation"
+                      class="block w-full rounded-lg border-gray-300 text-base py-2.5 px-3 focus:border-primary-500 focus:ring-primary-500 touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed"
                     />
                   </div>
                   <button
                     type="button"
-                    class="touch-manipulation min-h-[44px] flex-1 xs:flex-none px-4 rounded-lg bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700"
+                    class="touch-manipulation min-h-[44px] flex-1 xs:flex-none px-4 rounded-lg bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                    :disabled="!canOrder(row)"
                     @click="add(row)"
                   >
-                    {{ t('shop.addCart') }}
+                    {{ canOrder(row) ? t('shop.addCart') : t('shop.outOfStock') }}
                   </button>
                 </div>
               </div>
@@ -383,6 +397,21 @@ function maxQty (row) {
   return Number.isFinite(stock) && stock > 0 ? stock : undefined
 }
 
+/**
+ * 这件货现在能不能订（第 71 轮）。
+ *
+ * 口径来自**后端**（`purchasable`）—— MOQ 规则只有后端知道全貌
+ * （代理身份还有不同的起订量倍率），前端自己算会出现"界面说能订、点了被拒"。
+ *
+ * 兜底：老接口没有 `purchasable` 字段时，按「库存 ≥ 起订量」自己判断，
+ * 至少不会再出现 `min > max` 的非法区间。
+ */
+function canOrder (row) {
+  if (typeof row.purchasable === 'boolean') return row.purchasable
+  const stock = Number(row.stock)
+  return Number.isFinite(stock) && stock >= moqU(row)
+}
+
 function money (v) {
   const n = parseFloat(v)
   return Number.isFinite(n) ? n.toFixed(2) : '0.00'
@@ -577,6 +606,12 @@ function nextPage () {
 }
 
 function add (row) {
+  // 兜底：按钮已禁用，但别只靠 UI —— 这里再挡一次，
+  // 免得"点了才知道订不了"（第 71 轮）
+  if (!canOrder(row)) {
+    toast.warning(t('shop.outOfStock'))
+    return
+  }
   const q = typeof row._qty === 'number' ? row._qty : parseInt(row._qty, 10)
   const r = partnerStore.addToCart(row, q)
   if (!r.ok) {

@@ -1,0 +1,24 @@
+# 备份恢复演练（第 71 轮）
+#
+# 为什么要有这个定时器：
+#   "有备份文件" 和 "备份能恢复" 是两件事。
+#   备份脚本坏掉、pg_dump 版本对不上、恢复脚本语法错 —— 都不会在
+#   "每天 02:40 备份成功"的日志里暴露，**只有真恢复一次才知道**。
+#
+# 它只碰**临时库**（restore_drill_<时间戳>），比完立刻删，
+# 生产库全程只读 —— 所以可以放心定时跑。
+#
+# 输出同时进 journal 和 logs/restore-drill.log
+# （后者给 production-health-check.mjs 读，用来判断"最近演练过没过"）。
+[Unit]
+Description=Universal Shop backup restore drill (isolated temp database)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/app/universal-shop-v1.2.0
+ExecStart=/bin/bash -c 'mkdir -p logs && bash scripts/db/restore-drill.sh 2>&1 | tee logs/restore-drill.log'
+User=root
+StandardOutput=journal
+StandardError=journal

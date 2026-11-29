@@ -85,6 +85,8 @@ export default {
     next: 'Next',
     cartTitle: 'Order list',
     cartHint: 'Adjust quantities · Minimum {min} pcs per SKU, then increase by step {step}',
+    outOfStock: 'Out of stock',
+    outOfStockHint: '(minimum {min} pcs per order — currently unavailable)',
     cartEmpty: 'List is empty',
     estTotal: 'Total',
     remove: 'Remove',

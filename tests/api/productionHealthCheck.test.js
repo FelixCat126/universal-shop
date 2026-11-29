@@ -1,0 +1,170 @@
+/**
+ * 生产巡检脚本的护栏（第 71 轮）
+ * ================================
+ *
+ * 这个脚本是"**出事之前**才发现问题"的最后一道网：
+ * 备份停了、演练没跑、接口开始 5xx、进程崩溃循环 —— 都得有人知道。
+ *
+ * 所以它的判定逻辑必须**可证伪**：每条判据都要能用构造的数据把它逼红。
+ *
+ * ## 用例
+ *
+ *   HC-1 备份：新鲜且够多 → 通过；太旧 / 只剩一份 / 一份都没有 → 转红
+ *   HC-2 演练：通过且够新 → 通过；失败 / 太旧 / 从没跑过 → 转红
+ *   HC-3 错误计数：只数窗口内、只数 error 级
+ *   HC-4 汇总：任何一项红 → 整体红
+ *   HC-5 告警文本：包含每一项的名字与原因
+ */
+import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
+import {
+  pickDailyBackups,
+  checkBackups,
+  checkDrill,
+  countRecentErrors,
+  summarize,
+  formatAlert,
+  readCrashRestartsSinceBaseline
+} from '../../scripts/production-health-check.mjs'
+
+const NOW = Date.parse('2026-11-29T12:00:00.000Z')
+const hoursAgo = h => NOW - h * 3600000
+
+describe('生产巡检：备份', () => {
+  const entries = [
+    { name: '20261129-024333', mtimeMs: hoursAgo(6), isDirectory: () => true },
+    { name: '20261128-024306', mtimeMs: hoursAgo(30), isDirectory: () => true },
+    { name: 'predeploy-20261008-092250.sql.gz', mtimeMs: hoursAgo(500), isDirectory: () => true }
+  ]
+
+  it('HC-1a 只认"每日备份"目录（predeploy 快照是文件，不算）', () => {
+    const picked = pickDailyBackups(entries.filter(e => e.isDirectory()))
+    expect(picked.map(p => p.name)).toEqual(['20261129-024333', '20261128-024306'])
+  })
+
+  it('HC-1b 新鲜且够多 → 通过', () => {
+    const r = checkBackups(pickDailyBackups(entries.filter(e => e.isDirectory())), { nowMs: NOW })
+    expect(r.ok).toBe(true)
+    expect(r.count).toBe(2)
+  })
+
+  it('HC-1c 最新备份太旧 → 转红（定时任务可能挂了）', () => {
+    const old = [{ name: 'x', mtimeMs: hoursAgo(72) }, { name: 'y', mtimeMs: hoursAgo(96) }]
+    const r = checkBackups(old, { nowMs: NOW })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toMatch(/小时没更新/)
+  })
+
+  it('HC-1d 只剩一份 → 转红（一份坏了就没了）', () => {
+    const r = checkBackups([{ name: 'x', mtimeMs: hoursAgo(1) }], { nowMs: NOW })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toMatch(/至少要/)
+  })
+
+  it('HC-1e 一份都没有 → 转红', () => {
+    const r = checkBackups([], { nowMs: NOW })
+    expect(r.ok).toBe(false)
+  })
+})
+
+describe('生产巡检：恢复演练', () => {
+  it('HC-2a 通过且够新 → 通过', () => {
+    const text = '✅ 演练通过：30 张表恢复内容与备份快照完全一致\n🧹 临时库已删除: restore_drill_20261129155223'
+    const r = checkDrill(text, { nowMs: NOW })
+    expect(r.ok).toBe(true)
+  })
+
+  it('HC-2b 演练失败 → 转红', () => {
+    const r = checkDrill('❌ 演练失败：备份不可用', { nowMs: NOW })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toMatch(/失败/)
+  })
+
+  it('HC-2c 从没跑过 → 转红', () => {
+    const r = checkDrill('', { nowMs: NOW })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toMatch(/从没跑过/)
+  })
+
+  it('HC-2d 通过但太久以前 → 转红', () => {
+    const text = '✅ 演练通过\n临时库已删除: restore_drill_20261001000000'
+    const r = checkDrill(text, { nowMs: NOW, maxDrillAgeDays: 14 })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toMatch(/天前/)
+  })
+})
+
+describe('生产巡检：错误计数', () => {
+  it('HC-3 只数窗口内的 error 级', () => {
+    const lines = [
+      JSON.stringify({ level: 'error', message: '新的错误', timestamp: new Date(hoursAgo(2)).toISOString() }),
+      JSON.stringify({ level: 'error', message: '旧的错误', timestamp: new Date(hoursAgo(48)).toISOString() }),
+      JSON.stringify({ level: 'info', message: '普通信息', timestamp: new Date(hoursAgo(1)).toISOString() })
+    ]
+    const r = countRecentErrors(lines, { windowHours: 24, nowMs: NOW })
+    expect(r.count).toBe(1)
+    expect(r.samples[0]).toContain('新的错误')
+  })
+})
+
+describe('生产巡检：崩溃重启看增量，不看累计', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'health-baseline-'))
+  const writeBaseline = (v) => {
+    fs.mkdirSync(path.join(tmp, 'logs'), { recursive: true })
+    fs.writeFileSync(path.join(tmp, 'logs/pm2-restart-baseline.txt'), String(v), 'utf8')
+  }
+
+  it('HC-6 累计 202 次但基线也是 202 → 部署后崩溃 0 次（部署 reload 不算崩溃）', () => {
+    writeBaseline(202)
+    expect(readCrashRestartsSinceBaseline(tmp, 202)).toBe(0)
+  })
+
+  it('HC-7 累计比基线多 3 → 部署后崩溃 3 次', () => {
+    writeBaseline(202)
+    expect(readCrashRestartsSinceBaseline(tmp, 205)).toBe(3)
+  })
+
+  it('HC-8 没有基线文件 → null（跳过，而不是拿累计值误报）', () => {
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'health-nobase-'))
+    expect(readCrashRestartsSinceBaseline(empty, 202)).toBe(null)
+  })
+
+  it('HC-9 拿不到当前重启数 → null', () => {
+    writeBaseline(202)
+    expect(readCrashRestartsSinceBaseline(tmp, null)).toBe(null)
+  })
+})
+
+describe('生产巡检：汇总与告警', () => {
+  it('HC-4 任何一项红 → 整体红', () => {
+    const ok = summarize([
+      { name: 'A', ok: true, reason: '' },
+      { name: 'B', ok: false, reason: '坏了' }
+    ])
+    expect(ok.ok).toBe(false)
+    expect(ok.failedCount).toBe(1)
+    expect(ok.summary).toContain('B')
+
+    const all = summarize([{ name: 'A', ok: true, reason: '' }])
+    expect(all.ok).toBe(true)
+  })
+
+  it('HC-5 告警文本包含每一项', () => {
+    const report = {
+      ok: false,
+      summary: '1/2 项异常：B',
+      nowMs: NOW,
+      checks: [
+        { name: 'A', ok: true, reason: '正常' },
+        { name: 'B', ok: false, reason: '坏了' }
+      ]
+    }
+    const text = formatAlert(report)
+    expect(text).toContain('A')
+    expect(text).toContain('B')
+    expect(text).toContain('坏了')
+    expect(text).toContain('2026-11-29')
+  })
+})

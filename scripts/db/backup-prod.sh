@@ -69,6 +69,18 @@ if [[ -n "${BACKUP_OFFSITE_DIR:-}" ]]; then
   cp -a "$BACKUP_DIR" "$BACKUP_OFFSITE_DIR/"
 fi
 
+# 异地对象存储（阿里云 OSS，第 72 轮）：
+# 目录副本还在**同一块盘**上（只防误删，不防盘坏）→ 真异地要 OSS。
+# 没配凭据就跳过（不能因为没配就让每日备份失败）。
+if [[ -n "${OSS_ACCESS_KEY_ID:-}" && -n "${OSS_ACCESS_KEY_SECRET:-}" && -n "${OSS_BUCKET:-}" ]]; then
+  echo "☁️ 上传到 OSS: ${OSS_BUCKET}/${OSS_PREFIX:-universal-shop}/$TS"
+  # 失败只报错、不影响本次备份（本地备份已经成功了）
+  node "$ROOT/scripts/db/backup-offsite-upload.mjs" "$BACKUP_DIR" \
+    || echo "⚠️ 异地上传失败（本地备份仍然有效）"
+else
+  echo "ℹ️ 未配置 OSS 凭据，跳过异地对象存储上传（备份仍在本地）"
+fi
+
 # 保留最近 14 天（BACKUP_RETENTION_DAYS 可覆盖）
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +"$RETENTION_DAYS" -exec rm -rf {} +

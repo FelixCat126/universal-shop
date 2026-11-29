@@ -85,6 +85,8 @@ export default {
     next: '下一页',
     cartTitle: '订货清单',
     cartHint: '可随时调整数量 · 单笔最少 {min} 件，超过后可按件加',
+    outOfStock: '库存不足',
+    outOfStockHint: '（最少 {min} 件起订，当前无货）',
     cartEmpty: '清单为空 · 请先加入商品',
     estTotal: '合计',
     remove: '移除',

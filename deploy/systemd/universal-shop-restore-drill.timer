@@ -1,0 +1,17 @@
+# 每周一次恢复演练（第 71 轮）
+#
+# 频率选择：**每周**。
+#   - 每天跑太频繁（演练要建临时库 + 灌数据 + 逐表比对）；
+#   - 每月太稀（备份坏一个月都没人知道）。
+# 时间选 03:30 —— 避开 02:40 的每日备份（别抢 IO），也在业务低峰。
+[Unit]
+Description=Universal Shop weekly backup restore drill
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00
+# 服务器重启后补一次错过的演练
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

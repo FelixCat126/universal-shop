@@ -97,22 +97,40 @@ if [[ -f "$SQLITE_PATH" && -f "$PG_DONE_MARK" ]]; then
 fi
 
 if [[ "${DEPLOY_PG_BACKUP:-0}" == "1" ]]; then
-  if command -v pg_dump >/dev/null 2>&1; then
-    if [[ -f "${DEPLOY_PATH}/.env" ]]; then
-      DB_URL_LINE="$(grep -E '^DATABASE_URL=' "${DEPLOY_PATH}/.env" | tail -n 1 | cut -d '=' -f 2- || true)"
+  #
+  # 用 scripts/db/pg-lib.sh 的 pg_dump_stream，**不要**直接调宿主机的 pg_dump。
+  #
+  # 为什么（第 71 轮）：
+  #   生产 PG 跑在 docker 容器 `universal-shop-pg`（postgres:16-alpine），
+  #   **宿主机没有 psql/pg_dump**（源里只有 PG 13 客户端，装了也导不出 16 的库）。
+  #   原来这段直接 `command -v pg_dump` 判断 → 找不到就"跳过备份" →
+  #   **部署前快照其实一直在空转**（服务器上只剩 2 份 8 月/10 月的）。
+  #
+  # pg-lib.sh 会自动判定：宿主有 pg_dump 就直连，否则 `docker exec` 进容器用**同版本**的 pg_dump ✓
+  #
+  if [[ -f "${DEPLOY_PATH}/.env" ]]; then
+    DB_URL_LINE="$(grep -E '^DATABASE_URL=' "${DEPLOY_PATH}/.env" | tail -n 1 | cut -d '=' -f 2- | sed 's/^"//; s/"$//' || true)"
+  else
+    DB_URL_LINE=""
+  fi
+  if [[ -n "$DB_URL_LINE" ]]; then
+    DUMP_FILE="${DEPLOY_PATH}/database/backups/pg-dump.predeploy.${TS}.sql.gz"
+    echo "   📥 部署前快照 → ${DUMP_FILE}"
+    # shellcheck source=scripts/db/pg-lib.sh
+    source "${DEPLOY_PATH}/scripts/db/pg-lib.sh" 2>/dev/null || true
+    if declare -F pg_dump_stream >/dev/null 2>&1; then
+      pg_dump_stream "$DB_URL_LINE" 2>/dev/null | gzip > "$DUMP_FILE"
+      if [[ -s "$DUMP_FILE" ]] && gzip -t "$DUMP_FILE" 2>/dev/null; then
+        echo "   ✅ 部署前快照完成（$(du -h "$DUMP_FILE" | cut -f1)）"
+      else
+        echo "   ⚠️ 部署前快照失败（文件为空或损坏）—— 继续部署，但**没有回滚点**"
+        rm -f "$DUMP_FILE"
+      fi
     else
-      DB_URL_LINE=""
-    fi
-    if [[ -n "$DB_URL_LINE" ]]; then
-      DUMP_FILE="${DEPLOY_PATH}/database/backups/pg-dump.predeploy.${TS}.sql.gz"
-      echo "   📥 pg_dump → ${DUMP_FILE}"
-      pg_dump "${DB_URL_LINE}" --no-owner --no-acl 2>/dev/null | gzip > "${DUMP_FILE}" \
-        || echo "   ⚠️ pg_dump 失败（继续部署，但建议排查）"
-    else
-      echo "   ⚠️ .env 未找到 DATABASE_URL，跳过 pg_dump"
+      echo "   ⚠️ 找不到 scripts/db/pg-lib.sh，跳过部署前快照"
     fi
   else
-    echo "   ⚠️ 未安装 pg_dump，跳过备份。建议: apt-get install postgresql-client"
+    echo "   ⚠️ .env 未找到 DATABASE_URL，跳过部署前快照"
   fi
 fi
 
@@ -316,6 +334,12 @@ if command -v pm2 >/dev/null 2>&1; then
     pm2 start src/server/index.js --name universal-shop
   fi
   pm2 save 2>/dev/null || true
+  # 记下"此刻的重启次数"当基线（第 71 轮）：
+  # PM2 的 restart_time 把**部署时的 reload 也算进去** → 那个数会一直涨（实测 202 次全是正常部署）。
+  # 巡检要看的是**部署之后的增量**（= 崩溃重启次数），所以这里写基线。
+  mkdir -p "${DEPLOY_PATH}/logs" 2>/dev/null || true
+  pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s);const p=a.find(x=>x.name==="universal-shop");console.log(p?p.pm2_env.restart_time:0)}catch(e){console.log(0)}})' \
+    > "${DEPLOY_PATH}/logs/pm2-restart-baseline.txt" 2>/dev/null || true
 else
   echo "⚠️  未安装 PM2，请手动: cd ${DEPLOY_PATH} && NODE_ENV=production node src/server/index.js"
 fi
