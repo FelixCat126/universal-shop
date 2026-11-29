@@ -92,6 +92,17 @@ router.delete(
 // 批量操作：上下架 / 删除（一次最多 200 个）
 router.post('/bulk', authenticateAdmin, requirePermission('products'), logOperation('bulk_update_product', 'product'), ProductController.bulkUpdate)
 /**
+ * 批量补泰文名（第 69 轮）：只改 name_th 这一个短字段。
+ * 描述那种长文本走 CSV 往返（第 63 轮已打通）。
+ */
+router.patch(
+  '/bulk-content',
+  authenticateAdmin,
+  requirePermission('products'),
+  logOperation('bulk_fill_product_name_th', 'product'),
+  ProductController.bulkContent
+)
+/**
  * CSV 批量导入：一次最多 500 行；默认只预览不落库（dry_run=1），
  * 运营确认预览结果后再用 dry_run=false 真正导入。
  */

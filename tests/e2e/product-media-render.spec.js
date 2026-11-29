@@ -70,6 +70,7 @@ async function createProduct (request, token, overrides = {}) {
       description: 'E2E 渲染夹具商品',
       price: 99,
       stock: 10,
+      // 在售：这个夹具要出现在**首页卡片**并打开详情页 → 公开接口只放行 active
       status: 'active',
       image: FIXTURE_IMAGE,
       category_id: categoryId,

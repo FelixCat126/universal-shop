@@ -121,6 +121,13 @@ export const productAPI = {
   },
 
   /**
+   * 批量补泰文名（第 69 轮）：只改 name_th 这一个短字段。
+   */
+  bulkContent(items) {
+    return api.patch('/products/bulk-content', { items })
+  },
+
+  /**
    * 导出当前商品为 CSV。
    * 用 blob 下载（不是普通 axios 的 json）—— 服务端返回的是文件不是 JSON。
    *

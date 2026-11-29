@@ -18,6 +18,13 @@
  *   PC-3 弹窗里的提交按钮在视口内（不用先滚页面就能点）
  */
 import { test, expect } from '@playwright/test'
+import {
+  adminToken,
+  uniqueName,
+  createPartnerFixtureProduct,
+  cleanupPartnerFixtureProduct,
+  addFixtureToCart
+} from './helpers/partner-fixture.js'
 
 const PARTNER_LOGIN = 'e2e_partner'
 const PARTNER_PASS = 'E2ePartner#2026'
@@ -58,37 +65,52 @@ async function scanHotTargets (page, label) {
 }
 
 test.describe('合作方端移动端：清单与下单弹窗', () => {
-  test('PC-1 加了货之后：清单不横向溢出、控件热区达标', async ({ page }) => {
+  test('PC-1 加了货之后：清单不横向溢出、控件热区达标', async ({ page, request }) => {
     await page.setViewportSize({ width: 393, height: 851 })
     await loginPartner(page)
 
-    // 等商品列表出来并加入一件
-    const addBtn = page.getByRole('button', { name: /加入清单|Add to list/i }).first()
-    await expect(addBtn).toBeVisible({ timeout: 20_000 })
-    await addBtn.click()
-    await expect(page.getByText(/已加入清单|Added/i).first()).toBeVisible({ timeout: 15_000 })
+    /**
+     * 用**专属商品**，不点"清单里的第一个"（第 70 轮）。
+     *
+     * 合作方清单按"最新在前"排 → "第一个"是别人刚造的商品；
+     * 谁的夹具泄漏了、库存又不够 MOQ（50），加购就会因"库存不足"失败。
+     */
+    const token = await adminToken(request)
+    const name = uniqueName('PC-1 专属商品')
+    let fixtureId = null
+    try {
+      fixtureId = (await createPartnerFixtureProduct(request, token, name)).id
 
-    await page.waitForTimeout(1200)
+      // 等商品列表出来并加入一件（按名字定位那张卡片）
+      await addFixtureToCart(page, name)
+
+      await page.waitForTimeout(1200)
 
     // ① 页面不横向溢出
     const overflowX = await page.evaluate(() =>
       document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflowX, `清单加货后页面横向溢出 ${overflowX}px`).toBeLessThanOrEqual(0)
 
-    // ② 清单里的控件热区达标（数量输入框、移除按钮）
-    const problems = await scanHotTargets(page, '订货清单')
-    expect(problems.length ? problems.join('\n') : '').toBe('')
+      // ② 清单里的控件热区达标（数量输入框、移除按钮）
+      const problems = await scanHotTargets(page, '订货清单')
+      expect(problems.length ? problems.join('\n') : '').toBe('')
+    } finally {
+      await cleanupPartnerFixtureProduct(request, token, fixtureId)
+    }
   })
 
-  test('PC-2 下单确认弹窗：不横向溢出、内容能滚、按钮够得着', async ({ page }) => {
+  test('PC-2 下单确认弹窗：不横向溢出、内容能滚、按钮够得着', async ({ page, request }) => {
     await page.setViewportSize({ width: 393, height: 851 })
     await loginPartner(page)
 
-    const addBtn = page.getByRole('button', { name: /加入清单|Add to list/i }).first()
-    await expect(addBtn).toBeVisible({ timeout: 20_000 })
-    await addBtn.click()
-    await expect(page.getByText(/已加入清单|Added/i).first()).toBeVisible({ timeout: 15_000 })
-    await page.waitForTimeout(1000)
+    // 专属商品（见 PC-1 的说明）
+    const token = await adminToken(request)
+    const name = uniqueName('PC-2 专属商品')
+    let fixtureId = null
+    try {
+      fixtureId = (await createPartnerFixtureProduct(request, token, name)).id
+      await addFixtureToCart(page, name)
+      await page.waitForTimeout(1000)
 
     // 打开下单确认弹窗
     const submit = page.getByRole('button', { name: /提交订单|去下单|Submit/i }).first()
@@ -122,6 +144,9 @@ test.describe('合作方端移动端：清单与下单弹窗', () => {
       })
       return ok
     })
-    expect(inView, '下单确认弹窗里应有一个按钮在视口内（不用滚页面就能点）').toBe(true)
+      expect(inView, '下单确认弹窗里应有一个按钮在视口内（不用滚页面就能点）').toBe(true)
+    } finally {
+      await cleanupPartnerFixtureProduct(request, token, fixtureId)
+    }
   })
 })

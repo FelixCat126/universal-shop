@@ -28,7 +28,14 @@ const baseFormat = winston.format.combine(
 )
 
 const transports = []
-if (!isTest) {
+/**
+ * Console 输出。
+ *
+ * 测试环境默认**不开**（silent，见下），但 `LOG_VERBOSE=1` 时要开 ——
+ * 否则 E2E 里服务端抛的错**一行都看不到**（winston 没有 transport 就丢弃），
+ * 排查只能靠猜（比如"接口返回 500 但服务端日志里什么都没有"）。
+ */
+if (!isTest || process.env.LOG_VERBOSE === '1') {
   transports.push(new winston.transports.Console({ level: isProd ? 'info' : 'debug' }))
 }
 if (isProd) {

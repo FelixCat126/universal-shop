@@ -52,6 +52,52 @@ function dialogOf (page) {
   return page.locator('[role="dialog"]:visible').last()
 }
 
+/**
+ * 清理 AJ-2 造出来的商品与分类（第 70 轮）。
+ *
+ * 为什么必须清：AJ-2 造的是**在售**商品，而门户首页只展示在售商品、每页 8 条、
+ * 按 `created_at DESC` 排。基线商品 `E2E 测试商品` 是服务启动时**最早**创建的 →
+ * 排最后 → 夹具一多，基线商品就被挤出第一屏 → 一堆用例随机飘红。
+ *
+ * 商品：软删（DELETE /api/products/:id）→ 立刻从公开列表消失。
+ * 分类：软删（DELETE /api/admin/product-categories/:id）。
+ */
+async function cleanupAdminFixtures (page, productNames = [], categoryNames = []) {
+  const login = await page.request.post('/api/admin/login', {
+    data: { username: ADMIN_USER, password: ADMIN_PASS }
+  })
+  if (!login.ok()) return
+  const token = (await login.json()).data.token
+  const headers = { Authorization: `Bearer ${token}` }
+
+  for (const name of productNames) {
+    const list = await page.request.get(
+      `/api/products?page=1&pageSize=100&name=${encodeURIComponent(name)}`,
+      { headers }
+    )
+    if (!list.ok()) continue
+    const rows = (await list.json()).data?.products || []
+    for (const row of rows) {
+      try {
+        await page.request.delete(`/api/products/${row.id}`, { headers })
+      } catch { /* 清理失败不掩盖用例本身的失败 */ }
+    }
+  }
+
+  for (const name of categoryNames) {
+    const list = await page.request.get('/api/admin/product-categories', { headers })
+    if (!list.ok()) continue
+    // 管理端分类列表返回的是分页结构：data.list
+    const rows = (await list.json()).data?.list || []
+    for (const row of rows) {
+      if (row.name !== name) continue
+      try {
+        await page.request.delete(`/api/admin/product-categories/${row.id}`, { headers })
+      } catch { /* 同上 */ }
+    }
+  }
+}
+
 test.describe('后台业务流', () => {
   test.setTimeout(180_000)
 
@@ -180,6 +226,19 @@ test.describe('后台业务流', () => {
     await page.reload()
     const row4 = page.locator('.el-table__row:visible').filter({ hasText: prodName }).first()
     await expect(row4.getByText(/在售|销售中|Active/i).first()).toBeVisible({ timeout: 20_000 })
+
+    /**
+     * 清理（第 70 轮）。
+     *
+     * 这条用例造的是**在售**商品（它要验证"下架 → 恢复上架"）——
+     * 不清掉的话，它会**一直留在门户首页的在售列表里**。
+     *
+     * 首页每页只展示 8 条、按 `created_at DESC` 排，
+     * 而基线商品（`E2E 测试商品`）是服务启动时**最早**创建的 → 排最后。
+     * 于是这个夹具一旦漏掉，基线商品就被挤出第一屏，
+     * 所有"在首页找基线商品"的用例一起飘红（且只在**全量跑**时飘）。
+     */
+    await cleanupAdminFixtures(page, [prodName], [catName])
   })
 
   test('AJ-3 订单管理：找到订单 → 改状态 → 列表跟着变', async ({ page }) => {

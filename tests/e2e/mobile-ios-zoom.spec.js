@@ -27,6 +27,13 @@
  * 混进来查只会让护栏变成噪声。
  */
 import { test, expect } from '@playwright/test'
+import {
+  adminToken,
+  uniqueName,
+  createPartnerFixtureProduct,
+  cleanupPartnerFixtureProduct,
+  addFixtureToCart
+} from './helpers/partner-fixture.js'
 
 const MOBILE_WIDTH = 393
 const MOBILE_HEIGHT = 851
@@ -82,8 +89,13 @@ test.describe('手机端自适应', () => {
     }
   })
 
-  test('MZ-2 合作方端文本输入框字号 ≥ 16px', async ({ page }) => {
+  test('MZ-2 合作方端文本输入框字号 ≥ 16px', async ({ page, request }) => {
     await page.setViewportSize({ width: MOBILE_WIDTH, height: MOBILE_HEIGHT })
+
+    // 专属商品（见下面加购那一步的说明）
+    const token = await adminToken(request)
+    const fixtureName = uniqueName('MZ-2 专属商品')
+    const fixture = await createPartnerFixtureProduct(request, token, fixtureName)
 
     // 登录页（未登录也能看）
     await page.goto('/partner/login')
@@ -108,8 +120,10 @@ test.describe('手机端自适应', () => {
      */
     await page.goto('/partner/shop')
     await page.waitForLoadState('domcontentloaded')
-    await page.getByRole('button', { name: '加入清单' }).first().click()
-    await expect(page.getByText('已加入清单').first()).toBeVisible({ timeout: 15_000 })
+    // 用**专属商品**加购，不点"清单里的第一个"（第 70 轮）：
+    // 合作方清单按"最新在前"排，"第一个"是别人刚造的商品 ——
+    // 谁的夹具泄漏了、库存又不够 MOQ（50），加购就会因"库存不足"失败。
+    await addFixtureToCart(page, fixtureName)
     await page.getByText('订货清单').first().click()
     await page.waitForTimeout(900)
 
@@ -134,6 +148,9 @@ test.describe('手机端自适应', () => {
         tooSmall.map(i => `${i.tag}[${i.type}] ${i.fontSize}px "${i.placeholder}"`).join('；')
       ).toBe(0)
     }
+
+    // 清理专属商品（自己的数据自己清）
+    await cleanupPartnerFixtureProduct(request, token, fixture.id)
   })
 
   test('MZ-3 三端 viewport 都带 viewport-fit=cover', async ({ page }) => {

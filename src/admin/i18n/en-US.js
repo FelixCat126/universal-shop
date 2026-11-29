@@ -924,6 +924,13 @@ export default {
     tip: 'Tip: export the CSV first to get your current data as a template, edit in Excel, then import it back.',
   },
   products: {
+    bulkFillNameTh: 'Fill Thai names',
+    bulkFillNameThHint: 'Fill in the Thai name for each selected product, then save once. Rows left empty keep their current value.',
+    bulkFillNameThPlaceholder: 'Thai name',
+    bulkFillNameThSave: 'Save Thai names',
+    bulkFillNameThEmpty: 'No Thai names entered',
+    bulkFillNameThPartial: '{updated} filled, {failed} failed',
+    bulkFillNameThDone: 'Filled Thai names for {count} products',
     contentDetail: {
       noNameTh: 'no Thai name {count}',
       blankNameTh: 'blank Thai name {count}',
@@ -993,6 +1000,9 @@ export default {
     view: 'View',
     adjustStock: 'Adjust Stock',
     shelfStatus: 'Listing & sale',
+    shelfStatusLabel: 'Listing status',
+    shelfStartActive: 'List now',
+    shelfStartInactive: 'Draft (not listed)',
     shelfOn: 'On shelf',
     shelfDelisted: 'Delisted',
     saleActive: 'Active',

@@ -54,6 +54,7 @@ test.describe('门户：列表页 / 描述折叠 / 再来一单', () => {
         category_id: cat.id,
         price: 55,
         stock: 4,
+        // 在售：门户详情页只放行 active 的商品（下架的公开接口返回 404）
         status: 'active',
         description: longText
       }

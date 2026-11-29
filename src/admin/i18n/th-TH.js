@@ -924,6 +924,13 @@ export default {
     tip: 'แนะนำให้กด「ส่งออก CSV」เพื่อดูข้อมูลปัจจุบันเป็นแม่แบบ แก้ไขใน Excel แล้วนำเข้ากลับมา',
   },
   products: {
+    bulkFillNameTh: 'กรอกชื่อภาษาไทยเป็นชุด',
+    bulkFillNameThHint: 'กรอกชื่อภาษาไทยของสินค้าที่เลือกทีละรายการ แล้วบันทึกครั้งเดียว แถวที่เว้นว่างจะไม่เขียนทับค่าเดิม',
+    bulkFillNameThPlaceholder: 'ชื่อภาษาไทย',
+    bulkFillNameThSave: 'บันทึกชื่อภาษาไทย',
+    bulkFillNameThEmpty: 'ยังไม่ได้กรอกชื่อภาษาไทย',
+    bulkFillNameThPartial: 'กรอกแล้ว {updated} รายการ ล้มเหลว {failed} รายการ',
+    bulkFillNameThDone: 'กรอกชื่อภาษาไทยให้ {count} รายการแล้ว',
     contentDetail: {
       noNameTh: 'ไม่มีชื่อไทย {count}',
       blankNameTh: 'ชื่อไทยว่างเปล่า {count}',
@@ -993,6 +1000,9 @@ export default {
     view: 'ดู',
     adjustStock: 'ปรับปรุงคลังสินค้า',
     shelfStatus: 'การขาย/สถานะ',
+    shelfStatusLabel: 'สถานะการขาย',
+    shelfStartActive: 'ขายทันที',
+    shelfStartInactive: 'ร่าง (ยังไม่ขาย)',
     shelfOn: 'วางขาย',
     shelfDelisted: 'ถอดแล้ว',
     saleActive: 'กำลังขาย',

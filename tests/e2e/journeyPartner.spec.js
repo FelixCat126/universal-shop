@@ -30,6 +30,12 @@
  * 不复用固定数据 —— 否则第二轮会撞上第一轮的单。
  */
 import { test, expect, request } from '@playwright/test'
+import {
+  uniqueName,
+  createPartnerFixtureProduct,
+  cleanupPartnerFixtureProduct,
+  addFixtureToCart
+} from './helpers/partner-fixture.js'
 
 const ADMIN_USER = 'e2e_admin'
 const ADMIN_PASS = 'E2eAdmin#2026'
@@ -47,7 +53,7 @@ async function adminApi () {
   // ⚠️ token 在 data 里，不在顶层 —— 取错层级会得到 "Bearer undefined" → 401
   const { token } = (await login.json()).data
   expect(token, '没拿到管理员 token').toBeTruthy()
-  return { ctx, headers: { Authorization: `Bearer ${token}` } }
+  return { ctx, headers: { Authorization: `Bearer ${token}` }, adminToken: token }
 }
 
 /** 合作方登录并进入商品页 */
@@ -80,16 +86,24 @@ async function ensureAddress (page) {
  * 选品 → 加入清单 → 提交订单。
  * @returns {string} 新订单的单号
  */
-async function placeOrder (page) {
+async function placeOrder (page, ctx, headers, adminToken) {
   await loginToShop(page)
   await ensureAddress(page)
 
-  await page.goto('/partner/shop')
-  await expect(page.getByRole('button', { name: '加入清单' }).first()).toBeVisible({ timeout: 20_000 })
+  /**
+   * 用**专属商品**，不点"清单里的第一个"（第 70 轮）。
+   *
+   * 这个文件头早就写着"每轮都新建一个合作方专属账号 + **专属商品**"，
+   * 但实现一直点的是"第一个"—— 而合作方清单按"最新在前"排，
+   * "第一个"其实是别人刚造的商品。谁的夹具泄漏了、库存又不够 MOQ（50），
+   * 这条用例就因"库存不足"而红 —— **别人的用例因为我的数据而红**。
+   */
+  const fixtureName = uniqueName('PJ 专属商品')
+  const fixture = await createPartnerFixtureProduct(ctx, adminToken, fixtureName)
 
+  await page.goto('/partner/shop')
   // 加购（MOQ 起订量由后端/前端保证，这里只验"加进去了"）
-  await page.getByRole('button', { name: '加入清单' }).first().click()
-  await expect(page.getByText('已加入清单').first()).toBeVisible({ timeout: 15_000 })
+  await addFixtureToCart(page, fixtureName)
 
   // 提交订单
   await page.getByRole('button', { name: /提交订单|去下单/ }).first().click()
@@ -113,6 +127,8 @@ async function placeOrder (page) {
   const firstOrder = page.locator('text=/^PO-|^ORD-|\\d{8,}/').first()
   const orderNo = (await firstOrder.innerText().catch(() => '')).trim()
   expect(orderNo, '订单列表里没有找到新订单').toBeTruthy()
+  // 清理放在**最后**：订单提交时要商品还在（提前删了会下单失败）
+  await cleanupPartnerFixtureProduct(ctx, adminToken, fixture.id)
   return orderNo
 }
 
@@ -120,21 +136,22 @@ test.describe('合作方业务流', () => {
   test.setTimeout(180_000)
 
   test('PJ-1 登录 → 选品 → 下单 → 付款 → 订单可见', async ({ page }) => {
-    const orderNo = await placeOrder(page)
+    const { ctx, headers, adminToken } = await adminApi()
+    const orderNo = await placeOrder(page, ctx, headers, adminToken)
     // 订单详情能看到单号
     await expect(page.getByText(orderNo).first()).toBeVisible({ timeout: 20_000 })
   })
 
   test('PJ-2 跨端闭环：运营改状态 → 合作方刷新看到新状态', async ({ page }) => {
-    const { ctx, headers } = await adminApi()
+    const { ctx, headers, adminToken } = await adminApi()
 
-    // 1) 合作方下一单
+    // 1) 合作方下一单（**专属商品**，见 placeOrder 里的说明）
     await loginToShop(page)
     await ensureAddress(page)
+    const fixtureName = uniqueName('PJ-2 专属商品')
+    const fixture = await createPartnerFixtureProduct(ctx, adminToken, fixtureName)
     await page.goto('/partner/shop')
-    await expect(page.getByRole('button', { name: '加入清单' }).first()).toBeVisible({ timeout: 20_000 })
-    await page.getByRole('button', { name: '加入清单' }).first().click()
-    await expect(page.getByText('已加入清单').first()).toBeVisible({ timeout: 15_000 })
+    await addFixtureToCart(page, fixtureName)
     await page.getByRole('button', { name: /提交订单|去下单/ }).first().click()
     // 同上：等确认弹窗出现再点（`count()` 是竞态）
     const confirmBtn = page.getByRole('button', { name: /确认提交/ }).last()
@@ -212,6 +229,8 @@ test.describe('合作方业务流', () => {
       `运营把 ${orderNo} 改成「${STATUS_TEXT[nextStatus]}」，合作方这边却还显示旧状态 —— 状态没打通`
     ).toBeVisible({ timeout: 20_000 })
 
+    // 清理专属商品（自己的数据自己清）
+    await cleanupPartnerFixtureProduct(ctx, adminToken, fixture.id)
     await ctx.dispose()
   })
 })

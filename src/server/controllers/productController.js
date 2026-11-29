@@ -502,7 +502,8 @@ class ProductController {
         stock,
         discount,
         image,
-        points
+        points,
+        status
       } = req.body
 
       // 兼容旧字段 category（数字字符串仅作兼容）
@@ -574,6 +575,32 @@ class ProductController {
         discountNum = d
       }
 
+      /**
+       * 上架状态（第 70 轮）。
+       *
+       * **之前这个字段被静默丢弃** —— OpenAPI 契约（ProductCreateRequest）
+       * 声明了 `status`，`PUT /api/products/:id` 也实现了它，
+       * 唯独 `createProduct` 没往下传 → 落库走模型默认 'active'。
+       *
+       * 后果不只是"多写了个字段"：
+       *   1. 客户端以为建好了"下架"商品，实际**已经在售**（公开列表能搜到、能下单）；
+       *   2. 契约与实现不一致 → 靠契约写的调用方（脚本、导入工具）全部踩坑。
+       *
+       * 现在与 update 走**同一套校验口径**（PRODUCT_STATUS_VALUES），
+       * 缺省仍是 'active'（老调用方行为不变）。
+       */
+      let statusNum = 'active'
+      if (status !== undefined && status !== null && status !== '') {
+        const st = String(status).trim().toLowerCase()
+        if (!PRODUCT_STATUS_VALUES.includes(st)) {
+          return res.status(400).json({
+            success: false,
+            message: `上架状态必须是 ${PRODUCT_STATUS_VALUES.join(' / ')} 之一`
+          })
+        }
+        statusNum = st
+      }
+
       const product = await Product.create({
         name,
         name_th: nameTh || null,   // 泰文名（第 54 轮）
@@ -584,7 +611,8 @@ class ProductController {
         stock: stockNum,
         discount: discountNum,
         image: image || null,
-        points: pts
+        points: pts,
+        status: statusNum
       })
 
       await product.reload({
@@ -834,6 +862,79 @@ class ProductController {
    *
    * 限制：一次最多 200 个 id（防止误传全表 id 把库刷一遍）。
    */
+  /**
+   * 批量补泰文名（第 69 轮）。
+   *
+   * ## 为什么单独做这一个字段
+   *
+   * 生产上 17 个商品缺泰文名 —— 运营要一个个开弹窗填，17 次进出。
+   * 而**长文本**（描述）不适合在表格里填，那个走 CSV 往返（第 63 轮已打通）。
+   *
+   * 所以这里只做**短字段**（商品名）：在一个对话框里把选中的商品逐行列出来，
+   * 运营对着填，一次提交。
+   *
+   * ## 为什么"逐条"而不是"一条 SQL"
+   *
+   * - 有的商品可能已经被别人改过（不该被这次批量覆盖）；
+   * - 有的泰文名可能不合规（太长 / 只有空白）；
+   * → 逐条校验、逐条回报，**哪一条没成功要看得见**。
+   */
+  static async bulkContent (req, res) {
+    try {
+      const { items } = req.body || {}
+      const BULK_MAX = 100
+
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ success: false, message: '请选择要补内容的商品' })
+      }
+      if (items.length > BULK_MAX) {
+        return res.status(400).json({ success: false, message: `一次最多补 ${BULK_MAX} 个商品` })
+      }
+
+      const updated = []
+      const failed = []
+
+      for (const item of items) {
+        const id = parseInt(item?.id, 10)
+        if (!Number.isInteger(id) || id <= 0) {
+          failed.push({ id: item?.id ?? null, reason: '无效的商品 ID' })
+          continue
+        }
+        const nameTh = typeof item?.name_th === 'string' ? item.name_th.trim() : ''
+        if (!nameTh) {
+          failed.push({ id, reason: '泰文名为空（不覆盖原有内容）' })
+          continue
+        }
+        if (nameTh.length > 200) {
+          failed.push({ id, reason: '泰文名超过 200 字' })
+          continue
+        }
+
+        // 软删商品不改（要恢复请走 restore）
+        const product = await Product.findByPk(id)
+        if (!product) {
+          failed.push({ id, reason: '商品不存在或已删除' })
+          continue
+        }
+
+        product.name_th = nameTh
+        await product.save()
+        updated.push({ id, name_th: nameTh })
+      }
+
+      if (updated.length) await clearResponseCache()
+
+      res.json({
+        success: true,
+        message: `已补 ${updated.length} 个商品的泰文名`,
+        data: { updated, failed }
+      })
+    } catch (error) {
+      logger.error('批量补商品内容失败', { err: error?.message, stack: error?.stack })
+      res.status(500).json({ success: false, message: '批量补内容失败', code: 'INTERNAL_ERROR' })
+    }
+  }
+
   static async bulkUpdate (req, res) {
     try {
       const { ids, action } = req.body || {}

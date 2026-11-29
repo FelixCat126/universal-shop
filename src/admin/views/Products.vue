@@ -194,7 +194,53 @@
         <el-button size="small" type="danger" plain :loading="bulkActing" @click="bulkDelete">
           {{ t('common.delete') }}
         </el-button>
+        <!--
+          批量补泰文名（第 69 轮）：
+          生产上 17 个商品缺泰文名，一个一个开弹窗填就是 17 次进出。
+          这里把选中的商品摆在一个对话框里逐行填，一次提交。
+          （描述那种长文本不适合在表格里填 —— 那个走 CSV 往返。）
+        -->
+        <el-button size="small" type="primary" plain @click="openBulkNameTh">
+          {{ t('products.bulkFillNameTh') }}
+        </el-button>
       </div>
+
+      <!--
+        批量补泰文名的对话框（第 69 轮）
+        每个商品一行：左边是中文名（让运营对得上货），右边一个输入框。
+      -->
+      <el-dialog
+        v-model="bulkNameThVisible"
+        :title="t('products.bulkFillNameTh')"
+        width="min(680px, 94vw)"
+        :close-on-click-modal="false"
+      >
+        <p class="text-sm text-gray-500 mb-3">{{ t('products.bulkFillNameThHint') }}</p>
+        <div class="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
+          <div
+            v-for="row in bulkNameThRows"
+            :key="row.id"
+            :data-testid="'bulk-name-th-row'"
+            :data-id="row.id"
+            class="flex items-center gap-3"
+          >
+            <span class="text-sm text-gray-700 w-40 shrink-0 truncate" :title="row.name">{{ row.name }}</span>
+            <el-input
+              v-model="row.name_th"
+              size="small"
+              :placeholder="t('products.bulkFillNameThPlaceholder')"
+              maxlength="200"
+              class="flex-1"
+            />
+          </div>
+        </div>
+        <template #footer>
+          <el-button @click="bulkNameThVisible = false">{{ t('common.cancel') }}</el-button>
+          <el-button type="primary" :loading="bulkContentSaving" @click="saveBulkNameTh">
+            {{ t('products.bulkFillNameThSave') }}
+          </el-button>
+        </template>
+      </el-dialog>
 
       <el-table
         ref="productTableRef"
@@ -243,6 +289,19 @@
           <template #default="scope">
             <div class="product-name-container">
               <div class="product-name" :title="scope.row.name">{{ scope.row.name }}</div>
+              <!--
+                泰文名（第 69 轮加回来的显示）：
+                之前列表里**只显示中文名** —— 运营补完泰文名后在列表上
+                **看不到成果**（只能进编辑弹窗确认）。
+                现在泰文名显示在中文名下面（灰、小字），补没补一眼可见。
+
+                同时把第 54 轮的标签撤掉：
+                第 62 轮已经把"缺什么"挪到表格上方的汇总条了，
+                每行再挂两个标签只剩噪音。
+              -->
+              <div v-if="scope.row.name_th" class="product-name-th" :title="scope.row.name_th">
+                {{ scope.row.name_th }}
+              </div>
               <!--
                 第 54 轮在这里给每行挂「缺泰文名 / 缺描述」两个灰标签，
                 第 62 轮**移到了表格上方的汇总条**（见 content-summary-bar）：
@@ -521,6 +580,20 @@
               </div>
             </el-form-item>
           </el-col>
+          <!--
+            上架状态（第 70 轮）。
+            建商品时就能定"先下架（草稿）"—— 录资料、定价、备货都还没完，
+            不想立刻被顾客看到。后端之前**静默丢弃**这个字段，
+            现在 create 与 update 走同一套校验。
+          -->
+          <el-col :span="12">
+            <el-form-item :label="t('products.shelfStatusLabel')" prop="status">
+              <el-radio-group v-model="productForm.status">
+                <el-radio value="active">{{ t('products.shelfStartActive') }}</el-radio>
+                <el-radio value="inactive">{{ t('products.shelfStartInactive') }}</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
         </el-row>
 
         <el-form-item :label="t('products.image.productImage')">
@@ -722,7 +795,9 @@ export default {
       stock_prev: null,
       points: 0,
       image: '',
-      imagePreview: '' // 用于预览显示
+      imagePreview: '', // 用于预览显示
+      // 上架状态（第 70 轮）：建商品时能直接定"先下架（草稿）"
+      status: 'active'
     })
 
     // 库存调整表单
@@ -848,12 +923,14 @@ export default {
         }
         isEditing.value = true
         viewOnly.value = true
-        Object.assign(productForm, {
-          ...detail,
-          category_id: detail.category?.id ?? detail.category_id,
-          points: detail.points != null ? Number(detail.points) : 0,
-          stock_prev: detail.stock,
-          imagePreview: detail.image || ''
+      Object.assign(productForm, {
+        ...detail,
+        category_id: detail.category?.id ?? detail.category_id,
+        points: detail.points != null ? Number(detail.points) : 0,
+        stock_prev: detail.stock,
+        imagePreview: detail.image || '',
+        // 上架状态（第 70 轮）：只读查看时也要显示真实状态
+        status: detail.status || 'active'
         })
         showProductDialog.value = true
       } catch (error) {
@@ -871,7 +948,9 @@ export default {
         points: product.points != null ? Number(product.points) : 0,
         // 记住弹窗打开时的库存原值（提交时带上 → 后端按增量改，不覆盖并发扣减）
         stock_prev: product.stock,
-        imagePreview: product.image || '' // 显示现有图片
+        imagePreview: product.image || '', // 显示现有图片
+        // 上架状态（第 70 轮）：预填当前状态（不预填的话，编辑一次就悄悄变成在售）
+        status: product.status || 'active'
       })
       showProductDialog.value = true
     }
@@ -902,6 +981,7 @@ export default {
       productForm.points = 0
       productForm.image = ''
       productForm.imagePreview = ''
+      productForm.status = 'active' // 上架状态（第 70 轮）
       
       // 确保在下一个tick中再次清理验证状态
       setTimeout(() => {
@@ -1137,6 +1217,53 @@ export default {
     const productTableRef = ref(null)
     /** 当前勾选的商品 id */
     const selectedProductIds = ref([])
+
+    /**
+     * 批量补泰文名（第 69 轮）
+     */
+    const bulkNameThVisible = ref(false)
+    const bulkNameThRows = ref([])
+    const bulkContentSaving = ref(false)
+
+    const openBulkNameTh = () => {
+      // 只带"确实缺泰文名"的行，已经填过的预填原值（运营能看见、改）
+      const rows = filteredProducts.value.filter(p => selectedProductIds.value.includes(p.id))
+      bulkNameThRows.value = rows.map(p => ({
+        id: p.id,
+        name: p.name,
+        name_th: p.name_th || ''
+      }))
+      bulkNameThVisible.value = true
+    }
+
+    const saveBulkNameTh = async () => {
+      const items = bulkNameThRows.value
+        .filter(r => String(r.name_th || '').trim() !== '')
+        .map(r => ({ id: r.id, name_th: String(r.name_th).trim() }))
+      if (!items.length) {
+        ElMessage.warning(t('products.bulkFillNameThEmpty'))
+        return
+      }
+      bulkContentSaving.value = true
+      try {
+        const res = await productAPI.bulkContent(items)
+        const data = res?.data?.data
+        const updated = data?.updated?.length || 0
+        const failed = data?.failed?.length || 0
+        if (failed) {
+          ElMessage.warning(t('products.bulkFillNameThPartial', { updated, failed }))
+        } else {
+          ElMessage.success(t('products.bulkFillNameThDone', { count: updated }))
+        }
+        bulkNameThVisible.value = false
+        await loadProducts()
+        await loadContentSummary()
+      } catch (e) {
+        ElMessage.error(e?.response?.data?.message || t('common.error'))
+      } finally {
+        bulkContentSaving.value = false
+      }
+    }
     /** 批量操作进行中 */
     const bulkActing = ref(false)
 
@@ -1420,6 +1547,15 @@ export default {
       bulkActing,
       bulkUpdate,
       bulkDelete,
+      // 批量补泰文名（第 69 轮）
+      // ⚠️ 这个文件是**普通 <script> + setup()**（不是 <script setup>），
+      // 模板只能看到 return 里暴露的东西 —— 漏一个，模板里那个变量就是 undefined
+      // （v-model 绑不上 → 对话框永远不打开）。
+      bulkNameThVisible,
+      bulkNameThRows,
+      bulkContentSaving,
+      openBulkNameTh,
+      saveBulkNameTh,
       productTableRef,
       loadProducts,
       loadCategoryOptions,

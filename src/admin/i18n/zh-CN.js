@@ -923,6 +923,13 @@ export default {
     tip: '建议先「导出 CSV」拿到当前数据作为模板，在 Excel 里改完再导回来。',
   },
   products: {
+    bulkFillNameTh: '批量补泰文名',
+    bulkFillNameThHint: '把选中的商品逐行填上泰文名，保存后一次性生效。留空的行不会覆盖原有内容。',
+    bulkFillNameThPlaceholder: '泰文名',
+    bulkFillNameThSave: '保存泰文名',
+    bulkFillNameThEmpty: '没有填入任何泰文名',
+    bulkFillNameThPartial: '已补 {updated} 个，{failed} 个没成功',
+    bulkFillNameThDone: '已补 {count} 个商品的泰文名',
     contentDetail: {
       noNameTh: '无泰文名 {count}',
       blankNameTh: '泰文名为空串 {count}',
@@ -992,6 +999,9 @@ export default {
     view: '查看',
     adjustStock: '调整库存',
     shelfStatus: '上架与销售',
+    shelfStatusLabel: '上架状态',
+    shelfStartActive: '立即上架',
+    shelfStartInactive: '暂不上架（草稿）',
     shelfOn: '在售',
     shelfDelisted: '已下架',
     saleActive: '销售中',
