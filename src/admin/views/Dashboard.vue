@@ -7,6 +7,42 @@
       </el-button>
     </div>
 
+    <!--
+      生产巡检状态（第 72 轮）。
+
+      服务器上**没有任何外部通知通道**（短信在生产也是关的，
+      也没有能用的邮件/webhook）→ "出事了没人知道"这件事，
+      光靠外部告警解决不了 —— 除非运营**本来每天就在看管理端**。
+
+      所以把巡检结果（备份/恢复演练/5xx/崩溃重启/弱口令）放这儿：
+      每天打开后台第一眼就知道红不红。**零外部依赖**。
+    -->
+    <section class="health-section">
+      <el-card class="health-card" shadow="never" :class="{ 'is-ok': healthCheck.available && healthCheck.ok }">
+        <div class="health-head">
+          <span class="health-title">
+            <el-icon><Warning /></el-icon>
+            {{ t('dashboard.productionHealth') }}
+          </span>
+          <span v-if="healthCheck.available" class="health-status" :class="healthCheck.ok ? 'ok' : 'bad'">
+            {{ healthCheck.ok ? t('dashboard.healthAllOk') : t('dashboard.healthHasIssue', { count: healthCheck.failedCount }) }}
+          </span>
+          <span v-else class="health-status unknown">{{ t('dashboard.healthNotRun') }}</span>
+        </div>
+        <p v-if="!healthCheck.available" class="health-reason">{{ healthCheck.reason }}</p>
+        <ul v-else class="health-list">
+          <li v-for="c in healthCheck.checks" :key="c.name" :class="c.ok ? 'ok' : 'bad'">
+            <span class="health-dot" aria-hidden="true">{{ c.ok ? '●' : '▲' }}</span>
+            <span class="health-name">{{ c.name }}</span>
+            <span class="health-reason">{{ c.reason }}</span>
+          </li>
+        </ul>
+        <p v-if="healthCheck.checkedAt" class="health-time">
+          {{ t('dashboard.healthCheckedAt', { time: healthCheck.checkedAt }) }}
+        </p>
+      </el-card>
+    </section>
+
     <!-- 今日待办：面板最该盯的一组数字 -->
     <section class="todo-section">
       <div class="section-heading">
@@ -294,6 +330,11 @@ use([
 
 // 响应式数据
 const loading = ref(false)
+/**
+ * 生产巡检状态（第 72 轮）：读服务器上的 logs/health-check.json
+ * （由 universal-shop-health-check.timer 每日 09:10 写）。
+ */
+const healthCheck = ref({ available: false, ok: false, checks: [], failedCount: 0, reason: '' })
 const chartsLoading = ref(false)
 
 // 统计数据
@@ -474,8 +515,36 @@ const loadStatistics = async () => {
  */
 useAutoRefresh(loadStatistics, { intervalMs: 60_000 })
 
+/**
+ * 拉巡检状态。
+ *
+ * 失败**不影响仪表盘**（它只是个提示）→ 出错就显示"未运行"，不弹错误。
+ */
+const loadHealthCheck = async () => {
+  try {
+    const { useAdminStore } = await import('../stores/admin.js')
+    const adminStore = useAdminStore()
+    const res = await adminStore.apiRequest('/api/admin/health-check', { method: 'GET' })
+    if (!res.ok) return
+    const body = await res.json()
+    if (body.success && body.data) {
+      healthCheck.value = {
+        available: !!body.data.available,
+        ok: !!body.data.ok,
+        checks: body.data.checks || [],
+        failedCount: body.data.failedCount || 0,
+        reason: body.data.reason || '',
+        checkedAt: body.data.checkedAt || null
+      }
+    }
+  } catch {
+    /* 读不到就保持"未运行" */
+  }
+}
+
 onMounted(() => {
   loadStatistics()
+  loadHealthCheck()
 })
 </script>
 
@@ -487,6 +556,71 @@ onMounted(() => {
 .stats-section {
   margin-bottom: 20px;
 }
+
+/* 生产巡检状态卡：红绿一眼可辨，别做成"又一个要展开才看得懂的列表") */
+.health-section {
+  margin-bottom: 20px;
+}
+
+.health-card {
+  border-left: 4px solid #f56c6c;
+  background: #fef0f0;
+}
+
+.health-card.is-ok {
+  border-left-color: #67c23a;
+  background: #f0f9eb;
+}
+
+.health-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.health-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.health-status {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+.health-status.ok { background: #67c23a; color: #fff; }
+.health-status.bad { background: #f56c6c; color: #fff; }
+.health-status.unknown { background: #909399; color: #fff; }
+
+.health-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.health-list li {
+  display: grid;
+  grid-template-columns: 16px minmax(96px, auto) 1fr;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  color: #606266;
+}
+
+.health-list li.ok .health-dot { color: #67c23a; }
+.health-list li.bad .health-dot { color: #f56c6c; }
+.health-list li.bad .health-name { color: #f56c6c; font-weight: 600; }
+
+.health-reason { margin: 6px 0 0; font-size: 13px; color: #909399; }
+.health-time { margin: 8px 0 0; font-size: 12px; color: #a8abb2; }
 
 /* 今日待办：比"累计数据"更重要，所以放在更上面 */
 .todo-section {

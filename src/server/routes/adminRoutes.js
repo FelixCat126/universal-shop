@@ -13,6 +13,7 @@ import PartnerCsvController from '../controllers/partnerCsvController.js'
 import UserCsvController from '../controllers/userCsvController.js'
 import { csvUpload } from '../controllers/productCsvController.js'
 import PromotionController from '../controllers/promotionController.js'
+import HealthCheckController from '../controllers/healthCheckController.js'
 import CouponAdminController from '../controllers/couponAdminController.js'
 import BundleAdminController from '../controllers/bundleAdminController.js'
 import AfterSaleController from '../controllers/afterSaleController.js'
@@ -202,6 +203,14 @@ router.delete('/administrators/:id', requirePermission('administrators'), logOpe
 router.put('/administrators/:id/reset-password', requirePermission('administrators'), logOperation('reset_password', 'administrator'), AdministratorController.resetPassword)
 
 // 商品类别（与产品共用 products 权限）
+/**
+ * 生产巡检状态（第 72 轮）。
+ *
+ * 读服务器上 logs/health-check.json（由 universal-shop-health-check.timer 每日写）。
+ * **零外部依赖**：服务器没有短信/邮件/webhook 通道 →
+ * 把巡检结果放进管理端首页，是运营唯一"本来就会看"的地方。
+ */
+router.get('/health-check', requirePermission('products'), HealthCheckController.get)
 router.get('/product-categories', requirePermission('products'), ProductCategoryController.listAdmin)
 router.post('/product-categories', requirePermission('products'), logOperation('create_product_category', 'product_category'), ProductCategoryController.create)
 router.put('/product-categories/:id', requirePermission('products'), logOperation('update_product_category', 'product_category'), ProductCategoryController.update)
