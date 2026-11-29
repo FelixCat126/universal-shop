@@ -20,7 +20,7 @@
           :on-change="onFileChange"
           :on-exceed="onExceed"
         >
-          <el-button type="primary" :icon="Upload">
+          <el-button type="primary" :icon="ArrowUpTrayIcon">
             {{ file ? t('csv.replaceFile') : t('csv.chooseFile') }}
           </el-button>
         </el-upload>
@@ -169,7 +169,7 @@
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { Upload } from '@element-plus/icons-vue'
+import { ArrowUpTrayIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import api from '../api/index.js'
 

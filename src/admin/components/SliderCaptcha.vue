@@ -26,7 +26,7 @@
         :class="{ 'is-clickable': loadError }"
         @click="loadError && refresh()"
       >
-        <el-icon v-if="loading" class="is-loading" :size="22"><Loading /></el-icon>
+        <AppIcon name="refresh" v-if="loading" class="is-loading" :size="22"/>
         <span>{{ loading ? t('captcha.loading') : t('captcha.failed') }}</span>
       </div>
     </div>
@@ -44,16 +44,17 @@
         @pointerup="onPointerUp"
         @pointercancel="onPointerCancel"
       >
-        <el-icon :size="18"><DArrowRight /></el-icon>
+        <AppIcon name="chevronRight" :size="18"/>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
+import AppIcon from './AppIcon.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Loading, DArrowRight } from '@element-plus/icons-vue'
+
 import config from '../../config/index.js'
 
 const emit = defineEmits(['verify'])

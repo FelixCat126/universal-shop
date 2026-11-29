@@ -29,11 +29,11 @@
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">
-              <el-icon><Search /></el-icon>
+              <AppIcon name="search" />
               {{ t('common.search') }}
             </el-button>
             <el-button @click="resetSearch">
-              <el-icon><Refresh /></el-icon>
+              <AppIcon name="refresh" />
               {{ t('common.reset') }}
             </el-button>
           </el-form-item>
@@ -43,7 +43,7 @@
 
     <div class="admin-module-toolbar">
       <el-button type="primary" @click="showAddDialog">
-        <el-icon><Plus /></el-icon>
+        <AppIcon name="plus" />
         {{ t('promotions.addPromotion') }}
       </el-button>
     </div>
@@ -199,13 +199,13 @@
                     :disabled="promotionForm.tiers.length <= 1"
                     @click="removeTier(index)"
                   >
-                    <el-icon><Delete /></el-icon>
+                    <AppIcon name="delete" />
                   </el-button>
                 </div>
                 <p v-if="tierRowError(tier)" class="tier-row-error">{{ tierRowError(tier) }}</p>
               </div>
               <el-button size="small" :disabled="promotionForm.tiers.length >= 5" @click="addTier">
-                <el-icon><Plus /></el-icon>
+                <AppIcon name="plus" />
                 {{ t('promotions.addTier') }}
               </el-button>
               <p class="tiers-hint">{{ t('promotions.tiersHint') }}</p>
@@ -363,11 +363,12 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { Plus, Search, Refresh, Delete } from '@element-plus/icons-vue'
+
 import { useI18n } from 'vue-i18n'
 import { promotionAPI } from '../api/promotions.js'
 import { productAPI } from '../api/products.js'
@@ -833,7 +834,6 @@ const loadCategoryOptions = async () => {
     console.error('加载商品类别失败:', e)
   }
 }
-
 
 onMounted(async () => {
   // 弹窗选项（分类/商品）改为首次打开对话框时懒加载，见 ensureDialogOptions

@@ -17,11 +17,11 @@
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">
-              <el-icon><Search /></el-icon>
+              <AppIcon name="search" />
               {{ t('common.search') }}
             </el-button>
             <el-button @click="resetSearch">
-              <el-icon><Refresh /></el-icon>
+              <AppIcon name="refresh" />
               {{ t('common.reset') }}
             </el-button>
           </el-form-item>
@@ -31,7 +31,7 @@
 
     <div class="admin-module-toolbar">
       <el-button type="primary" @click="showAddDialog">
-        <el-icon><Plus /></el-icon>
+        <AppIcon name="plus" />
         {{ t('bundles.addBundle') }}
       </el-button>
     </div>
@@ -191,7 +191,7 @@
               name="image"
             >
               <img v-if="bundleForm.imagePreview" :src="bundleForm.imagePreview" class="image-preview" />
-              <el-icon v-else class="image-uploader-icon"><Plus /></el-icon>
+              <AppIcon name="plus" v-else class="image-uploader-icon"/>
             </el-upload>
             <div class="image-tips">{{ t('products.image.uploadTips') }}</div>
             <div class="image-actions" v-if="bundleForm.imagePreview">
@@ -235,11 +235,11 @@
                   :disabled="bundleForm.items.length <= 1"
                   @click="removeItem(index)"
                 >
-                  <el-icon><Delete /></el-icon>
+                  <AppIcon name="delete" />
                 </el-button>
               </div>
               <el-button size="small" :disabled="bundleForm.items.length >= 10" @click="addItem">
-                <el-icon><Plus /></el-icon>
+                <AppIcon name="plus" />
                 {{ t('bundles.addItem') }}
               </el-button>
               <p class="items-hint">{{ t('bundles.itemsHint') }}</p>
@@ -272,11 +272,12 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { Plus, Search, Refresh, Delete } from '@element-plus/icons-vue'
+
 import { useI18n } from 'vue-i18n'
 import { bundleAPI } from '../api/bundles.js'
 import { productAPI } from '../api/products.js'
@@ -689,7 +690,6 @@ const loadBundles = async () => {
     loading.value = false
   }
 }
-
 
 onMounted(async () => {
   // 弹窗商品选项改为首次打开对话框时懒加载，见 ensureDialogOptions

@@ -2,7 +2,7 @@
   <div class="system-config">
     <div class="admin-module-toolbar">
       <el-button type="primary" @click="loadConfigs" :loading="loading">
-        <el-icon><Refresh /></el-icon>
+        <AppIcon name="refresh" />
         {{ t('systemConfig.refreshConfig') }}
       </el-button>
     </div>
@@ -98,7 +98,7 @@
               <img :src="getImageUrl(homeBanner)" alt="首页长图" />
               <div class="image-actions">
                 <el-button type="danger" size="small" @click="deleteHomeBanner" :loading="deleting.homeBanner">
-                  <el-icon><Delete /></el-icon>
+                  <AppIcon name="delete" />
                   {{ t('systemConfig.deleteImage') }}
                 </el-button>
               </div>
@@ -118,7 +118,7 @@
               name="banner"
             >
               <el-button type="primary" :loading="uploading.homeBanner">
-                <el-icon><Upload /></el-icon>
+                <AppIcon name="upload" />
                 {{ uploading.homeBanner ? t('systemConfig.uploading') : t('systemConfig.selectImage') }}
               </el-button>
             </el-upload>
@@ -148,7 +148,7 @@
               <img :src="getImageUrl(paymentQR)" alt="支付二维码" />
               <div class="image-actions">
                 <el-button type="danger" size="small" @click="deletePaymentQR" :loading="deleting.paymentQR">
-                  <el-icon><Delete /></el-icon>
+                  <AppIcon name="delete" />
                   {{ t('systemConfig.deleteQR') }}
                 </el-button>
               </div>
@@ -168,7 +168,7 @@
               name="qrcode"
             >
               <el-button type="primary" :loading="uploading.paymentQR">
-                <el-icon><Upload /></el-icon>
+                <AppIcon name="upload" />
                 {{ uploading.paymentQR ? t('systemConfig.uploading') : t('systemConfig.selectQR') }}
               </el-button>
             </el-upload>
@@ -385,12 +385,13 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { Upload, Delete, Refresh } from '@element-plus/icons-vue'
+
 import { useAdminStore } from '../stores/admin.js'
 import config from '../../config/index.js'
 import { normalizeCurrencyCode, mergeCurrencyCodeIntoLocales } from '../../utils/currencyI18n.js'

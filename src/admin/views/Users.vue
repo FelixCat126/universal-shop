@@ -33,11 +33,11 @@
           
           <el-form-item>
             <el-button type="primary" @click="handleSearch" :loading="isLoading">
-              <el-icon><Search /></el-icon>
+              <AppIcon name="search" />
               {{ t('users.search') }}
             </el-button>
             <el-button @click="resetSearch">
-              <el-icon><Refresh /></el-icon>
+              <AppIcon name="refresh" />
               {{ t('users.reset') }}
             </el-button>
           </el-form-item>
@@ -47,16 +47,16 @@
 
     <div class="admin-module-toolbar">
       <el-button type="success" @click="openExportTasks('users')">
-        <el-icon><Download /></el-icon>
+        <AppIcon name="download" />
         {{ t('users.exportUsers') }}
       </el-button>
       <!-- CSV 批量导入客户（运营手上有一份客户名单要变成账号） -->
       <el-button @click="openCsvImport">
-        <el-icon><Upload /></el-icon>
+        <AppIcon name="upload" />
         {{ t('csv.importTitle') }}
       </el-button>
       <el-button @click="exportCsv">
-        <el-icon><Download /></el-icon>
+        <AppIcon name="download" />
         {{ t('csv.exportTitle') }}
       </el-button>
     </div>
@@ -87,7 +87,7 @@
               <div class="stats-value">{{ totalUsers }}</div>
               <div class="stats-label">{{ t('users.totalUsers') }}</div>
             </div>
-            <el-icon class="stats-icon"><User /></el-icon>
+            <AppIcon name="user" class="stats-icon"/>
           </el-card>
         </el-col>
         <el-col :span="6">
@@ -96,7 +96,7 @@
               <div class="stats-value">{{ todayRegistrations }}</div>
               <div class="stats-label">{{ t('users.newUsersToday') }}</div>
             </div>
-            <el-icon class="stats-icon"><Plus /></el-icon>
+            <AppIcon name="plus" class="stats-icon"/>
           </el-card>
         </el-col>
         <el-col :span="6">
@@ -105,7 +105,7 @@
               <div class="stats-value">{{ weekRegistrations }}</div>
               <div class="stats-label">{{ t('users.newUsersThisWeek') }}</div>
             </div>
-            <el-icon class="stats-icon"><TrendCharts /></el-icon>
+            <AppIcon name="analytics" class="stats-icon"/>
           </el-card>
         </el-col>
         <el-col :span="6">
@@ -114,7 +114,7 @@
               <div class="stats-value">{{ monthRegistrations }}</div>
               <div class="stats-label">{{ t('users.newUsersThisMonth') }}</div>
             </div>
-            <el-icon class="stats-icon"><Calendar /></el-icon>
+            <AppIcon name="calendar" class="stats-icon"/>
           </el-card>
         </el-col>
       </el-row>
@@ -218,7 +218,7 @@
             <template #default="scope">
               <el-dropdown trigger="click" @command="(cmd) => handleUserAction(cmd, scope.row)">
                 <el-button size="small" :loading="scope.row.updating">
-                  {{ t('users.actions') }}<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  {{ t('users.actions') }}<AppIcon name="chevronDown" class="el-icon--right"/>
                 </el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
@@ -336,7 +336,7 @@
           </h4>
           
           <div v-if="loadingAddresses" class="loading-container">
-            <el-icon class="is-loading"><Loading /></el-icon>
+            <AppIcon name="refresh" class="is-loading"/>
             <span>{{ t('common.loading') }}</span>
           </div>
           
@@ -372,7 +372,7 @@
               
               <div class="address-content">
                 <div class="full-address">
-                  <el-icon><Location /></el-icon>
+                  <AppIcon name="location" />
                   <span>{{ formatAddress(address) }}</span>
                 </div>
                 <div v-if="address.postal_code" class="postal-code">
@@ -422,12 +422,13 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { useAdminStore } from '../stores/admin.js'
 import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { Search, Refresh, Download, User, Plus, TrendCharts, Calendar, Loading, Location, ArrowDown, Upload } from '@element-plus/icons-vue'
+
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { userAPI } from '../api/users.js'

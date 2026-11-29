@@ -65,11 +65,11 @@
           
           <el-form-item>
             <el-button type="primary" @click="applyFilters" :loading="loading">
-              <el-icon><Search /></el-icon>
+              <AppIcon name="search" />
               {{ t('orders.search') }}
             </el-button>
             <el-button @click="resetFilters">
-              <el-icon><Refresh /></el-icon>
+              <AppIcon name="refresh" />
               {{ t('orders.reset') }}
             </el-button>
           </el-form-item>
@@ -79,7 +79,7 @@
 
     <div class="admin-module-toolbar">
       <el-button type="success" @click="openExportTasks('orders')">
-        <el-icon><Download /></el-icon>
+        <AppIcon name="download" />
         {{ t('orders.export') }}
       </el-button>
     </div>
@@ -101,7 +101,7 @@
               <div class="stats-label">{{ t('orders.totalOrders') }}</div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#409EFF"><TrendCharts /></el-icon>
+              <AppIcon name="analytics" :size="32" color="#409EFF"/>
             </div>
           </el-card>
         </el-col>
@@ -112,7 +112,7 @@
               <div class="stats-label">{{ t('orders.statusOptions.completed') }}</div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#67C23A"><SuccessFilled /></el-icon>
+              <AppIcon name="success" :size="32" color="#67C23A"/>
             </div>
           </el-card>
         </el-col>
@@ -123,7 +123,7 @@
               <div class="stats-label">{{ t('orders.totalRevenue') }}</div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#E6A23C"><Coin /></el-icon>
+              <AppIcon name="money" :size="32" color="#E6A23C"/>
             </div>
           </el-card>
         </el-col>
@@ -134,7 +134,7 @@
               <div class="stats-label">{{ t('orders.todayOrders') }}</div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#F56C6C"><Calendar /></el-icon>
+              <AppIcon name="calendar" :size="32" color="#F56C6C"/>
             </div>
           </el-card>
         </el-col>
@@ -249,7 +249,7 @@
               @click="copyOrderNo(scope.row.order_no)"
             >
               <span class="truncate">{{ scope.row.order_no }}</span>
-              <DocumentCopy class="copy-icon" />
+              <AppIcon name="copy" class="copy-icon" />
             </button>
           </template>
         </el-table-column>
@@ -322,7 +322,7 @@
           <template #default="scope">
             <el-dropdown trigger="click" @command="(cmd) => handleOrderAction(cmd, scope.row)">
               <el-button size="small">
-                {{ t('orders.actions') }}<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                {{ t('orders.actions') }}<AppIcon name="chevronDown" class="el-icon--right"/>
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
@@ -433,7 +433,7 @@
             <el-card shadow="never" class="info-card">
               <template #header>
                 <div class="card-header">
-                  <el-icon class="header-icon" color="#409eff"><Document /></el-icon>
+                  <AppIcon name="orders" class="header-icon" color="#409eff"/>
                   <span>{{ t('orders.orderInfo') }}</span>
                 </div>
               </template>
@@ -458,7 +458,7 @@
                     @click="copyOrderNo(selectedOrder.tracking_number)"
                   >
                     <span>{{ selectedOrder.tracking_number }}</span>
-                    <DocumentCopy class="copy-icon" />
+                    <AppIcon name="copy" class="copy-icon" />
                   </button>
                   <span v-else class="text-gray-400">-</span>
                 </el-descriptions-item>
@@ -506,7 +506,7 @@
             <el-card shadow="never" class="info-card">
               <template #header>
                 <div class="card-header">
-                  <el-icon class="header-icon" color="#67c23a"><User /></el-icon>
+                  <AppIcon name="user" class="header-icon" color="#67c23a"/>
                   <span>{{ t('orders.customerInfo') }}</span>
                 </div>
               </template>
@@ -529,7 +529,7 @@
         <el-card shadow="never" class="info-card">
           <template #header>
             <div class="card-header">
-              <el-icon class="header-icon" color="#e6a23c"><Location /></el-icon>
+              <AppIcon name="location" class="header-icon" color="#e6a23c"/>
               <span>{{ t('orders.shippingInfo') }}</span>
             </div>
           </template>
@@ -550,7 +550,7 @@
         <el-card v-if="selectedOrder.items && selectedOrder.items.length > 0" shadow="never" class="info-card">
           <template #header>
             <div class="card-header">
-              <el-icon class="header-icon" color="#f56c6c"><ShoppingBag /></el-icon>
+              <AppIcon name="bag" class="header-icon" color="#f56c6c"/>
               <span>{{ t('orders.productList') }}</span>
               <el-tag type="info" size="small" class="item-count">
                 {{ t('orders.productListCount', { n: selectedOrder.items.length }) }}
@@ -611,7 +611,7 @@
         <el-card v-if="selectedOrder.notes" shadow="never" class="info-card">
           <template #header>
             <div class="card-header">
-              <el-icon class="header-icon" color="#909399"><ChatLineRound /></el-icon>
+              <AppIcon name="chat" class="header-icon" color="#909399"/>
               <span>订单备注</span>
             </div>
           </template>
@@ -624,12 +624,12 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, onMounted, computed, watch, onUnmounted } from 'vue'
 import { formatAmount } from '../../shared/money.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { DocumentCopy, Search, Refresh, Download, TrendCharts, SuccessFilled, Coin, Calendar, Document, User, Location, ShoppingBag, ChatLineRound, ArrowDown } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import { useAutoRefresh } from '../composables/useAutoRefresh.js'
 import { useRoute, useRouter } from 'vue-router'

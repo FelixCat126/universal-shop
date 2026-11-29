@@ -33,9 +33,7 @@
       <!-- Logo和标题 -->
       <div class="login-header">
         <div class="logo-container">
-          <el-icon class="logo-icon" :size="48" color="#409EFF">
-            <Lock />
-          </el-icon>
+          <AppIcon name="lock" class="logo-icon" :size="48" color="#409EFF" />
         </div>
         <h1 class="login-title">{{ t('login.title') }}</h1>
         <p class="login-subtitle">{{ t('login.subtitle') }}</p>
@@ -87,13 +85,12 @@
             @click="handleLogin"
           >
             <template v-if="!isLoading">
-              <el-icon class="login-btn-icon"><Right /></el-icon>
+              <AppIcon name="chevronRight" class="login-btn-icon"/>
             </template>
             {{ isLoading ? t('login.loggingIn') : t('login.loginButton') }}
           </el-button>
         </el-form-item>
       </el-form>
-
 
     </el-card>
 
@@ -120,13 +117,14 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ensureLocale } from '../i18n/index.js'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { User, Lock, Right, Warning } from '@element-plus/icons-vue'
+
 import { useAdminStore } from '../stores/admin.js'
 import SliderCaptcha from '../components/SliderCaptcha.vue'
 
@@ -446,8 +444,6 @@ const changeLanguage = async (lang) => {
   margin-left: 8px;
 }
 
-
-
 /* 版权信息 */
 .footer {
   position: absolute;
@@ -526,6 +522,5 @@ const changeLanguage = async (lang) => {
   background-color: #409EFF;
   border-color: #409EFF;
 }
-
 
 </style>

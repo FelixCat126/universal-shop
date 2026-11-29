@@ -19,11 +19,11 @@
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">
-              <el-icon><Search /></el-icon>
+              <AppIcon name="search" />
               {{ t('common.search') }}
             </el-button>
             <el-button @click="resetSearch">
-              <el-icon><Refresh /></el-icon>
+              <AppIcon name="refresh" />
               {{ t('common.reset') }}
             </el-button>
           </el-form-item>
@@ -145,10 +145,11 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { Search, Refresh } from '@element-plus/icons-vue'
+
 import { afterSaleAPI } from '../api/afterSales.js'
 import { useAdminStore } from '../stores/admin.js'
 

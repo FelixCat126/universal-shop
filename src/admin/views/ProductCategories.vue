@@ -14,11 +14,11 @@
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">
-              <el-icon><Search /></el-icon>
+              <AppIcon name="search" />
               {{ t('common.search') }}
             </el-button>
             <el-button @click="resetSearch">
-              <el-icon><Refresh /></el-icon>
+              <AppIcon name="refresh" />
               {{ t('common.reset') }}
             </el-button>
           </el-form-item>
@@ -28,7 +28,7 @@
 
     <div class="admin-module-toolbar">
       <el-button type="primary" @click="openCreate">
-        <el-icon><Plus /></el-icon>
+        <AppIcon name="plus" />
         {{ t('categories.add') }}
       </el-button>
     </div>
@@ -99,12 +99,13 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { Search, Refresh, Plus } from '@element-plus/icons-vue'
+
 import { categoryAdminAPI } from '../api/categories.js'
 import { usePersistentFilters } from '../composables/usePersistentFilters.js'
 import { useAutoSearch } from '../composables/useAutoSearch.js'

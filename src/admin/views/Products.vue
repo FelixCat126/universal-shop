@@ -57,11 +57,11 @@
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">
-              <el-icon><Search /></el-icon>
+              <AppIcon name="search" />
               {{ t('common.search') }}
             </el-button>
             <el-button @click="resetSearch">
-              <el-icon><Refresh /></el-icon>
+              <AppIcon name="refresh" />
               {{ t('common.reset') }}
             </el-button>
           </el-form-item>
@@ -144,16 +144,16 @@
 
     <div class="admin-module-toolbar">
       <el-button type="primary" @click="showAddDialog">
-        <el-icon><Plus /></el-icon>
+        <AppIcon name="plus" />
         {{ t('products.addProduct') }}
       </el-button>
       <!-- CSV 批量导入：运营录商品 / 批量改价的主路径 -->
       <el-button @click="openCsvImport">
-        <el-icon><Upload /></el-icon>
+        <AppIcon name="upload" />
         {{ t('products.csvImport') }}
       </el-button>
       <el-button @click="exportCsv">
-        <el-icon><Download /></el-icon>
+        <AppIcon name="download" />
         {{ t('products.csvExport') }}
       </el-button>
     </div>
@@ -272,12 +272,12 @@
             >
               <template #loading>
                 <div class="image-loading">
-                  <el-icon class="is-loading"><Loading /></el-icon>
+                  <AppIcon name="refresh" class="is-loading"/>
                 </div>
               </template>
               <template #error>
                 <div class="image-error">
-                  <el-icon><PictureIcon /></el-icon>
+                  <AppIcon name="image" />
                   <div class="error-text">{{ t('products.image.loadFailed') }}</div>
                 </div>
               </template>
@@ -418,7 +418,7 @@
           <template #default="scope">
             <el-dropdown trigger="click" @command="(cmd) => handleProductAction(cmd, scope.row)">
               <el-button size="small">
-                {{ t('products.actions') }}<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                {{ t('products.actions') }}<AppIcon name="chevronDown" class="el-icon--right"/>
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
@@ -609,7 +609,7 @@
             name="image"
           >
             <img v-if="productForm.imagePreview" :src="productForm.imagePreview" class="image-preview" />
-            <el-icon v-else class="image-uploader-icon"><Plus /></el-icon>
+            <AppIcon name="plus" v-else class="image-uploader-icon"/>
           </el-upload>
           <div class="image-tips">{{ t('products.image.uploadTips') }}</div>
           <!-- 上传进度：2-5MB 的图在慢线上要好几秒，没有进度就像卡死了 -->
@@ -677,12 +677,13 @@
 </template>
 
 <script>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { formatAmount } from '../../shared/money.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { Plus, Search, Refresh, Loading, Picture as PictureIcon, ArrowDown, Upload, Download } from '@element-plus/icons-vue'
+
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { productAPI } from '../api/products.js'
@@ -693,16 +694,13 @@ import { useAutoSearch } from '../composables/useAutoSearch.js'
 export default {
   name: 'Products',
   components: {
-    Plus,
-    Search,
-    Refresh,
-    Loading,
-    PictureIcon,
-    Upload,
-    Download,
     // ⚠️ 这个文件用的是普通 <script>（不是 <script setup>）——
     // 导入的组件**必须**在这里注册，否则模板里会被当成未知元素，
     // ref 拿到的是 DOM 元素而不是组件实例（→ "open is not a function"）
+    //
+    // 第 74 轮：图标统一到 AppIcon（Heroicons），
+    // 原来在这里注册的 Element Plus 图标全部去掉了。
+    AppIcon,
     CsvImportDialog
   },
   setup() {
@@ -722,7 +720,6 @@ export default {
     const pageSize = ref(20)
     const totalProducts = ref(0)
     const productFormRef = ref(null)
-
 
     // 搜索表单
     /**

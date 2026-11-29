@@ -9,7 +9,7 @@
               <div class="stats-value">{{ overview.totalUsers }}</div>
               <div class="stats-label">{{ t('points.totalUsers') }}</div>
             </div>
-            <el-icon class="stats-icon"><User /></el-icon>
+            <AppIcon name="user" class="stats-icon"/>
           </el-card>
         </el-col>
         <el-col :span="6">
@@ -18,7 +18,7 @@
               <div class="stats-value">{{ overview.totalBalance }}</div>
               <div class="stats-label">{{ t('points.totalBalance') }}</div>
             </div>
-            <el-icon class="stats-icon"><Coin /></el-icon>
+            <AppIcon name="money" class="stats-icon"/>
           </el-card>
         </el-col>
         <el-col :span="6">
@@ -27,7 +27,7 @@
               <div class="stats-value">{{ overview.totalGranted }}</div>
               <div class="stats-label">{{ t('points.totalGranted') }}</div>
             </div>
-            <el-icon class="stats-icon"><Plus /></el-icon>
+            <AppIcon name="plus" class="stats-icon"/>
           </el-card>
         </el-col>
         <el-col :span="6">
@@ -36,7 +36,7 @@
               <div class="stats-value">{{ overview.totalConsumed }}</div>
               <div class="stats-label">{{ t('points.totalConsumed') }}</div>
             </div>
-            <el-icon class="stats-icon"><Minus /></el-icon>
+            <AppIcon name="minus" class="stats-icon"/>
           </el-card>
         </el-col>
       </el-row>
@@ -76,11 +76,11 @@
 
           <el-form-item>
             <el-button type="primary" @click="handleSearch" :loading="isLoading">
-              <el-icon><Search /></el-icon>
+              <AppIcon name="search" />
               {{ t('points.search') }}
             </el-button>
             <el-button @click="resetSearch">
-              <el-icon><Refresh /></el-icon>
+              <AppIcon name="refresh" />
               {{ t('points.reset') }}
             </el-button>
           </el-form-item>
@@ -291,10 +291,11 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { Search, Refresh, User, Plus, Minus, Coin } from '@element-plus/icons-vue'
+
 import { useI18n } from 'vue-i18n'
 import { pointsAPI } from '../api/points.js'
 

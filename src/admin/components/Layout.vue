@@ -43,9 +43,9 @@
         <!-- 用户下拉菜单 -->
         <el-dropdown @command="handleCommand">
           <span class="el-dropdown-link">
-            <el-icon><User /></el-icon>
+            <AppIcon name="user" />
             {{ adminStore.adminInfo?.username || t('login.defaultUsername') }}
-            <el-icon class="el-icon--right"><arrow-down /></el-icon>
+            <AppIcon name="chevronDown" class="el-icon--right" />
           </span>
           <template #dropdown>
             <el-dropdown-menu>
@@ -72,33 +72,33 @@
           @select="onMenuSelect"
         >
           <el-menu-item index="/dashboard">
-            <el-icon><DataAnalysis /></el-icon>
+            <AppIcon name="dashboard" />
             <span>{{ t('menu.dashboard') }}</span>
           </el-menu-item>
           <el-sub-menu index="/products-menu">
             <template #title>
-              <el-icon><Goods /></el-icon>
+              <AppIcon name="products" />
               <span>{{ t('menu.productsMenu') }}</span>
             </template>
             <el-menu-item index="/products">{{ t('menu.productsList') }}</el-menu-item>
             <el-menu-item index="/product-categories">{{ t('menu.categoryManage') }}</el-menu-item>
           </el-sub-menu>
           <el-menu-item index="/orders">
-            <el-icon><Document /></el-icon>
+            <AppIcon name="orders" />
             <span>{{ t('menu.orders') }}</span>
           </el-menu-item>
           <el-menu-item index="/after-sales">
-            <el-icon><Tickets /></el-icon>
+            <AppIcon name="afterSales" />
             {{ t('menu.afterSales') }}
           </el-menu-item>
           <!-- 支付对账（第 51 轮）：独立权限 reconciliation，operator 不给 -->
           <el-menu-item index="/payment-reconciliation" v-if="adminStore.hasPermission('reconciliation')">
-            <el-icon><Money /></el-icon>
+            <AppIcon name="money" />
             {{ t('menu.reconciliation') }}
           </el-menu-item>
           <el-sub-menu index="/marketing" v-if="adminStore.hasPermission('products')">
             <template #title>
-              <el-icon><PriceTag /></el-icon>
+              <AppIcon name="coupons" />
               <span>{{ t('menu.marketing') }}</span>
             </template>
             <el-menu-item index="/promotions">{{ t('menu.promotions') }}</el-menu-item>
@@ -106,16 +106,16 @@
             <el-menu-item index="/coupon-templates">{{ t('menu.coupons') }}</el-menu-item>
           </el-sub-menu>
           <el-menu-item index="/users">
-            <el-icon><User /></el-icon>
+            <AppIcon name="user" />
             <span>{{ t('menu.users') }}</span>
           </el-menu-item>
           <el-menu-item index="/points">
-            <el-icon><Coin /></el-icon>
+            <AppIcon name="money" />
             <span>{{ t('menu.points') }}</span>
           </el-menu-item>
           <el-sub-menu index="/partner-wholesale" v-if="adminStore.hasPermission('partners')">
             <template #title>
-              <el-icon><OfficeBuilding /></el-icon>
+              <AppIcon name="partners" />
               <span>{{ t('menu.partnerWholesale') }}</span>
             </template>
             <el-menu-item index="/partners">{{ t('menu.partnersAccounts') }}</el-menu-item>
@@ -123,7 +123,7 @@
           </el-sub-menu>
           <el-sub-menu index="/system">
             <template #title>
-              <el-icon><UserFilled /></el-icon>
+              <AppIcon name="userCircle" />
               <span>{{ t('menu.system') }}</span>
             </template>
             <!-- 与路由守卫一致：操作员角色无 administrators 权限，
@@ -153,11 +153,12 @@
 </template>
 
 <script setup>
+import AppIcon from './AppIcon.vue'
 import { ref, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ensureLocale } from '../i18n/index.js'
-import { User, ArrowDown, DataAnalysis, Goods, Document, UserFilled, OfficeBuilding, PriceTag, Tickets, Coin, Money } from '@element-plus/icons-vue'
+
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import { useAdminStore } from '../stores/admin.js'

@@ -2,7 +2,7 @@
   <div class="dashboard">
     <div class="admin-module-toolbar">
       <el-button type="primary" :loading="loading" @click="loadStatistics">
-        <el-icon><Refresh /></el-icon>
+        <AppIcon name="refresh" />
         {{ t('dashboard.refreshData') }}
       </el-button>
     </div>
@@ -21,7 +21,7 @@
       <el-card class="health-card" shadow="never" :class="{ 'is-ok': healthCheck.available && healthCheck.ok }">
         <div class="health-head">
           <span class="health-title">
-            <el-icon><Warning /></el-icon>
+            <AppIcon name="warning" />
             {{ t('dashboard.productionHealth') }}
           </span>
           <span v-if="healthCheck.available" class="health-status" :class="healthCheck.ok ? 'ok' : 'bad'">
@@ -58,7 +58,7 @@
               <div class="stats-label">{{ t('dashboard.todayOrders') }}</div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#409EFF"><Calendar /></el-icon>
+              <AppIcon name="calendar" :size="32" color="#409EFF"/>
             </div>
           </el-card>
           <el-card class="stats-card admin-stagger" shadow="hover" :style="{ '--ui-stagger-index': 5 }">
@@ -70,7 +70,7 @@
               <div class="stats-label">{{ t('dashboard.todayAmount') }}</div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#67C23A"><Coin /></el-icon>
+              <AppIcon name="money" :size="32" color="#67C23A"/>
             </div>
           </el-card>
           <el-card
@@ -92,11 +92,11 @@
               <div class="stats-label">{{ t('dashboard.pendingShipment') }}</div>
               <div v-if="overviewStats.pendingShipment" class="stats-action-hint">
                 {{ t('dashboard.goHandle') }}
-                <el-icon><ArrowRight /></el-icon>
+                <AppIcon name="arrowRight" />
               </div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#E6A23C"><Van /></el-icon>
+              <AppIcon name="truck" :size="32" color="#E6A23C"/>
             </div>
           </el-card>
           <el-card
@@ -118,11 +118,11 @@
               <div class="stats-label">{{ t('dashboard.pendingPayment') }}</div>
               <div v-if="overviewStats.pendingPayment" class="stats-action-hint">
                 {{ t('dashboard.goHandle') }}
-                <el-icon><ArrowRight /></el-icon>
+                <AppIcon name="arrowRight" />
               </div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#F56C6C"><Wallet /></el-icon>
+              <AppIcon name="wallet" :size="32" color="#F56C6C"/>
             </div>
           </el-card>
           <el-card
@@ -144,11 +144,11 @@
               <div class="stats-label">{{ t('dashboard.lowStock') }}</div>
               <div v-if="overviewStats.lowStock" class="stats-action-hint">
                 {{ t('dashboard.goHandle') }}
-                <el-icon><ArrowRight /></el-icon>
+                <AppIcon name="arrowRight" />
               </div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#F56C6C"><Box /></el-icon>
+              <AppIcon name="box" :size="32" color="#F56C6C"/>
             </div>
           </el-card>
           <el-card
@@ -170,11 +170,11 @@
               <div class="stats-label">{{ t('dashboard.outOfStock') }}</div>
               <div v-if="overviewStats.outOfStock" class="stats-action-hint">
                 {{ t('dashboard.goHandle') }}
-                <el-icon><ArrowRight /></el-icon>
+                <AppIcon name="arrowRight" />
               </div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#909399"><Warning /></el-icon>
+              <AppIcon name="warning" :size="32" color="#909399"/>
             </div>
           </el-card>
       </div>
@@ -194,7 +194,7 @@
               <div class="stats-label">{{ t('dashboard.totalOrders') }}</div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#409EFF"><TrendCharts /></el-icon>
+              <AppIcon name="analytics" :size="32" color="#409EFF"/>
             </div>
           </el-card>
         </el-col>
@@ -208,7 +208,7 @@
               <div class="stats-label">{{ t('dashboard.totalAmount') }}</div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#67C23A"><Coin /></el-icon>
+              <AppIcon name="money" :size="32" color="#67C23A"/>
             </div>
           </el-card>
         </el-col>
@@ -221,7 +221,7 @@
               <div class="stats-label">{{ t('dashboard.totalUsers') }}</div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#E6A23C"><User /></el-icon>
+              <AppIcon name="user" :size="32" color="#E6A23C"/>
             </div>
           </el-card>
         </el-col>
@@ -234,7 +234,7 @@
               <div class="stats-label">{{ t('dashboard.activeUsers') }}</div>
             </div>
             <div class="stats-icon">
-              <el-icon size="32" color="#F56C6C"><UserFilled /></el-icon>
+              <AppIcon name="userCircle" :size="32" color="#F56C6C"/>
             </div>
           </el-card>
         </el-col>
@@ -291,16 +291,14 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAutoRefresh } from '../composables/useAutoRefresh.js'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import {
-  TrendCharts, Coin, User, UserFilled, Refresh,
-  Calendar, Van, Wallet, Box, Warning, ArrowRight
-} from '@element-plus/icons-vue'
+
 import CountUp from '../components/CountUp.vue'
 
 // 国际化

@@ -2,11 +2,11 @@
   <div class="operators-management">
     <div class="admin-module-toolbar">
       <el-button @click="loadAdmins" :loading="loading">
-        <el-icon><Refresh /></el-icon>
+        <AppIcon name="refresh" />
         {{ t('operators.refresh') }}
       </el-button>
       <el-button type="primary" @click="showCreateDialog">
-        <el-icon><Plus /></el-icon>
+        <AppIcon name="plus" />
         {{ t('operators.addOperator') }}
       </el-button>
     </div>
@@ -198,6 +198,7 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, onMounted, reactive } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
@@ -205,7 +206,7 @@ import 'element-plus/es/components/message-box/style/css'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
-import { Plus, Refresh } from '@element-plus/icons-vue'
+
 import { useAdminStore } from '../stores/admin.js'
 import { describePasswordPolicyFailure } from '../../utils/passwordPolicy.js'
 

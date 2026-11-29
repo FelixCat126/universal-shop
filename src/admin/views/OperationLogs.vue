@@ -74,11 +74,11 @@
         </el-row>
         <div class="filter-actions">
           <el-button type="primary" @click="loadLogs" :loading="loading">
-            <el-icon><Refresh /></el-icon>
+            <AppIcon name="refresh" />
             {{ t('operationLogs.refresh') }}
           </el-button>
           <el-button @click="resetFilters">
-            <el-icon><RefreshLeft /></el-icon>
+            <AppIcon name="reset" />
             {{ t('common.reset') }}
           </el-button>
           <!--
@@ -87,7 +87,7 @@
             导出用当前这套筛选条件，口径与列表一致。
           -->
           <el-button @click="exportCsv" :loading="exporting">
-            <el-icon><Download /></el-icon>
+            <AppIcon name="download" />
             {{ t('operationLogs.exportCsv') }}
           </el-button>
         </div>
@@ -241,8 +241,9 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, onMounted } from 'vue'
-import { Refresh, RefreshLeft, Download } from '@element-plus/icons-vue'
+
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import { useI18n } from 'vue-i18n'

@@ -59,11 +59,11 @@
         </el-row>
         <div class="filter-actions">
           <el-button type="primary" @click="loadLogs" :loading="loading">
-            <el-icon><Refresh /></el-icon>
+            <AppIcon name="refresh" />
             {{ t('common.search') }}
           </el-button>
           <el-button @click="resetFilters">
-            <el-icon><RefreshLeft /></el-icon>
+            <AppIcon name="reset" />
             {{ t('common.reset') }}
           </el-button>
         </div>
@@ -138,11 +138,12 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { Refresh, RefreshLeft } from '@element-plus/icons-vue'
+
 import { auditLogAPI } from '../api/auditLogs.js'
 
 const { t, locale } = useI18n()

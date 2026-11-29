@@ -9,7 +9,7 @@
     <el-card shadow="never" style="width: 100%; max-width: 420px; border-radius: 12px;">
       <template #header>
         <div style="display: flex; align-items: center; gap: 8px;">
-          <el-icon style="color: #f59e0b;"><Warning /></el-icon>
+          <AppIcon name="warning" style="color: #f59e0b;"/>
           <span style="font-weight: 600; color: #1f2937;">{{ t('password.changeTitle') }}</span>
         </div>
       </template>
@@ -82,10 +82,11 @@
 </template>
 
 <script setup>
+import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Warning } from '@element-plus/icons-vue'
+
 import { useAdminStore } from '../stores/admin.js'
 import { useI18n } from 'vue-i18n'
 

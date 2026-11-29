@@ -24,11 +24,11 @@
         <el-option :label="t('exportTasks.formatCsv')" value="csv" />
       </el-select>
       <el-button type="primary" :loading="submitting" @click="submit">
-        <el-icon><Download /></el-icon>
+        <AppIcon name="download" />
         {{ t('exportTasks.submit') }}
       </el-button>
       <el-button :loading="loading" @click="load">
-        <el-icon><Refresh /></el-icon>
+        <AppIcon name="refresh" />
       </el-button>
     </div>
 
@@ -140,6 +140,7 @@
 </template>
 
 <script setup>
+import AppIcon from './AppIcon.vue'
 /**
  * 异步导出任务对话框
  *
@@ -150,7 +151,7 @@ import { ref, watch, onUnmounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { Download, Refresh } from '@element-plus/icons-vue'
+
 import { useI18n } from 'vue-i18n'
 import {
   createExportJob,
