@@ -6478,3 +6478,98 @@ PJ-1 / PJ-2 / MZ-2 / PC-1 / PC-2 / PO-2 六条一起红
 > 它不读 `.env`，得显式给 `DATABASE_URL`）。
 > **25 项"检查失败"其实是一次连接串没传对**，不是数据出了问题 ——
 > 这种"整片黄"要先看是不是查询本身失败。
+
+---
+
+## 第 71 轮：把两个"排查基础设施"坑真正填掉
+
+上一轮把它们记进了文档，但**没有真的解决**。这轮补上修复 + 护栏。
+
+### 71.1 坑一：E2E 里服务端报错**一行都看不到**
+
+**现象**：接口返回 500，服务端日志里空无一物 → 只能靠猜。
+
+**根因**（两层叠加）：
+
+1. `logger.js` 在测试环境是 **silent** 的：
+   ```js
+   silent: isTest && process.env.LOG_VERBOSE !== '1'
+   ```
+2. 更要命的是：测试环境 **`transports` 是空数组** → winston **没有输出目标**，
+   日志被直接丢弃。而 `LOG_VERBOSE=1` 只是把 silent 关掉，
+   **并不会凭空造出一个 transport** →
+   结果 winston 只会打一句
+   `Attempt to write logs with no transports, ...: {"message":"…"}`，
+   **日志正文还是没有**。
+3. 再加一层：**Playwright 默认不转发 webServer 的 stdout**
+   （只有 `DEBUG=pw:webserver` 才打印）→ 就算有 console 输出，默认也看不见。
+
+**修法**：
+
+| 开关 | 作用 |
+|---|---|
+| `LOG_VERBOSE=1` | 测试环境也挂 Console transport（配合 `DEBUG=pw:webserver` 能看到） |
+| `LOG_FILE=<路径>` | 额外写文件 —— **E2E 默认开** `logs/e2e-server.log`（只记 error 级） |
+
+有了文件，跑完 `tail logs/e2e-server.log` 就能看到服务端抛的错（**带栈**）。
+
+实测：故意发一个坏 JSON → 400 → 文件里立刻出现
+`error: Unexpected token 'n', "not-json-at-all" is not valid JSON {...stack...}` ✓
+
+### 71.2 坑二：不变量脚本连错库，"25 项全黄"看着像**生产数据崩了**
+
+**现象**：在服务器上跑 `check-data-invariants.mjs --allow-production`，
+25 项全部"查询失败"，汇总行写着"**❌ 25 项检查未通过**"。
+
+**真相**：只是**连接串没传对**（`password authentication failed for user "shop"`）——
+**一项检查都没真正跑起来**，跟数据毫无关系。
+
+**根因**：脚本**不读 `.env`**（加载 .env 的是 `app.js`，
+而脚本只 `import config/database.js`）→ 环境变量为空 → 连了个默认库。
+其它脚本（backup-db / restore-db / force-password-reset …）都 `import 'dotenv/config'`，
+**只有它漏了**。
+
+**修法**（两条）：
+
+1. 脚本自己 `import 'dotenv/config'`（跟应用、跟其它脚本一致）。
+   dotenv 的语义是"**环境变量优先于 .env**"——
+   显式传 `DATABASE_URL=` 仍然优先，没传才用 `.env` ✓
+   （这正是服务器上出问题的那个场景：环境变量里本来就没有）。
+2. **输出把「查询失败」与「数据违规」分开**，并用**不同的退出码**：
+
+   | 情况 | 输出 | 退出码 |
+   |---|---|---|
+   | 全部通过 | `✅ 全部通过` | 0 |
+   | 有数据违规 | `❌ N 项检查有数据违规` + 明细 | 1 |
+   | 查询跑不起来 | `⚠️ 没有任何一项检查真正跑起来 —— 这**不是数据有问题**` | **3** |
+
+   定时任务因此能分辨"**数据坏了**"（1）和"**查不了**"（3）。
+
+### 71.3 护栏（`tests/api/toolingDiagnostics.test.js`，LG-1~LG-3 / IV-1~IV-3）
+
+| 用例 | 断言 |
+|---|---|
+| LG-1 | 测试环境 + `LOG_FILE` → 错误日志**落进文件** |
+| LG-2 | 测试环境默认 → 保持安静（不刷屏） |
+| LG-3 | 测试环境 + `LOG_VERBOSE=1` → 日志**真的打到 stdout** |
+| IV-1 | 连不上库 → 退出码 **3**，且**不**说"数据违规" |
+| IV-2 | 没给 `DATABASE_URL` → 用的是 **.env 里的**连接串（用不同端口区分） |
+| IV-3 | 连得上 → 检查**真的跑起来了**（不是"一项都没跑"的假象） |
+
+### 71.4 反向验证（五项全部转红）
+
+| 反向 | 结果 |
+|---|---|
+| 撤掉 `LOG_FILE` 的 transport | 🔴 LG-1 红（日志不落盘） |
+| 撤掉 `LOG_VERBOSE` 的 Console transport | 🔴 LG-3 红 |
+| 撤掉脚本的 `dotenv` | 🔴 IV-2 红（又连错库） |
+| 退出码不再区分 3/1 | 🔴 IV-1 / IV-2 红 |
+| 输出不再说"不是数据有问题" | 🔴 IV-1 红 |
+
+> **LG-3 一开始没转红** —— 因为 winston 在没有 transport 时打的那句警告
+> **带着日志正文**（`{"message":"…MARKER…"}`）→
+> 只断言"stdout 里有 MARKER"的话，**日志其实被丢掉了断言照样绿**。
+> 补上"不该出现 no transports 警告"这条才分得开。
+>
+> 这是本轮第二次遇到"**断言被日志格式骗过**"，
+> 跟上一轮"打点打在字面量上"是同一类：**打点/断言要看真实的东西**。

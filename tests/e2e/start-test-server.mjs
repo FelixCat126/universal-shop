@@ -22,6 +22,20 @@ process.env.EXPORT_WORKER_ENABLED = '1'
 // 调成 2s 后，任务几秒内就被处理完，用例不再依赖"worker 恰好在第 N 个周期醒"的时序。
 process.env.EXPORT_WORKER_INTERVAL_MS = '2000'
 
+/**
+ * 服务端日志落到文件（第 70 轮）。
+ *
+ * 为什么：Playwright **默认不转发** webServer 的 stdout
+ * （只有 `DEBUG=pw:webserver` 才会打印）→
+ * 所以"E2E 里接口返回 500，但服务端日志里什么都没有"是常态，
+ * 排查只能靠猜（这轮就为那个 500 折腾了很久）。
+ *
+ * 有了这个文件：跑完 `tail logs/e2e-server.log` 就能看到服务端抛的错。
+ * 只记 error 级 → 不会把正常请求日志淹掉。
+ */
+process.env.LOG_FILE = process.env.LOG_FILE || 'logs/e2e-server.log'
+process.env.LOG_FILE_LEVEL = process.env.LOG_FILE_LEVEL || 'error'
+
 await TestDatabase.initialize()
 await TestDatabase.syncModels()
 await TestDatabase.clearAllData()

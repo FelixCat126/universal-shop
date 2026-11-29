@@ -22,9 +22,25 @@
  *   # 调整"近期严格"类检查的窗口天数（默认 30）
  *   npm run check:invariants -- --recent-days=7
  *
- * 退出码：0 = 全部通过；1 = 有违规（或查询失败）。
+ * 退出码：
+ *   0 = 全部通过
+ *   1 = 有数据违规
+ *   2 = 参数/环境不对（没跑起来）
+ *   3 = **查询本身失败**（连不上库 / 没权限）—— 跟"数据有问题"是两回事
+ *
+ * ## ⚠️ 为什么自己读 .env（第 70 轮）
+ *
+ * 这个脚本**原来不读 .env**（加载 .env 的是 app.js，而脚本只 import
+ * config/database.js）→ 在服务器上直接跑，它拿**空的环境变量**去连 →
+ * `password authentication failed for user "shop"` →
+ * 25 项检查全部"查询失败"，而汇总行写着"**25 项检查未通过**"，
+ * 读起来像**生产数据崩了**（其实只是一次连接串没传对）。
+ *
+ * 所以：脚本自己 `import 'dotenv/config'`，跟应用、跟其它脚本
+ * （backup-db / restore-db / force-password-reset …）保持一致。
  */
 
+import 'dotenv/config'
 import { checkDataInvariants } from '../src/server/utils/dataInvariants.js'
 
 const args = process.argv.slice(2)
@@ -167,28 +183,62 @@ try {
 
   if (jsonOut) {
     console.log(JSON.stringify(filtered, null, 2))
+    process.exitCode = filtered.some(r => r.violations !== 0) ? 1 : 0
   } else {
+    /**
+     * 把「查询失败」和「数据违规」**分开**呈现（第 70 轮）。
+     *
+     * 之前两者混在一起，汇总行统一写"❌ N 项检查未通过" ——
+     * 结果**连错库**时（连接串没传对）也是这句话，
+     * 读起来像"生产数据崩了 25 项"，实际上**一项检查都没真正跑起来**。
+     *
+     * 现在：
+     *   · 数据违规 → ❌ 逐条列出违规明细
+     *   · 查询失败 → ⚠️ 归到一处，并说明"这不是数据问题"
+     *   · 一项都没跑起来 → 明确说"无法完成校验"，退出码 3（≠ 1）
+     */
     console.log('🔍 数据不变量校验')
     console.log('='.repeat(60))
-    let bad = 0
-    for (const r of filtered) {
-      if (r.violations === 0) {
-        console.log(`  ✅ ${r.title}`)
-      } else if (r.violations < 0) {
-        bad++
-        console.log(`  ⚠️  ${r.title} —— 查询失败：${r.error}`)
-      } else {
-        bad++
-        console.log(`  ❌ ${r.title} —— ${r.violations} 条违规（范围：${r.scope}）`)
-        for (const d of r.detail) {
-          console.log(`       ${JSON.stringify(d)}`)
-        }
+    const violated = filtered.filter(r => r.violations > 0)
+    const failed = filtered.filter(r => r.violations < 0)
+    const passed = filtered.filter(r => r.violations === 0)
+
+    for (const r of passed) {
+      console.log(`  ✅ ${r.title}`)
+    }
+    for (const r of violated) {
+      console.log(`  ❌ ${r.title} —— ${r.violations} 条违规（范围：${r.scope}）`)
+      for (const d of r.detail) {
+        console.log(`       ${JSON.stringify(d)}`)
       }
     }
+    for (const r of failed) {
+      console.log(`  ⚠️  ${r.title} —— 查询失败：${r.error}`)
+    }
+
     console.log('='.repeat(60))
-    console.log(bad === 0 ? '✅ 全部通过' : `❌ ${bad} 项检查未通过`)
+    if (violated.length > 0) {
+      console.log(`❌ ${violated.length} 项检查有数据违规`)
+      if (failed.length > 0) {
+        console.log(`⚠️ 另有 ${failed.length} 项查询失败（连接/权限问题，不是数据违规）`)
+      }
+      process.exitCode = 1
+    } else if (failed.length > 0) {
+      const noneRan = passed.length === 0
+      if (noneRan) {
+        console.log('⚠️  没有任何一项检查真正跑起来 —— 这**不是数据有问题**，是查询没跑成功')
+        console.log('    （多半是连接串/权限问题：脚本现在会自动读 .env，仍失败请检查 DATABASE_URL）')
+      } else {
+        console.log(`⚠️  ${failed.length} 项查询失败 —— 这**不是数据违规**，是查询没跑成功`)
+        console.log(`    （其余 ${passed.length} 项已通过；连接/权限问题请检查 DATABASE_URL）`)
+      }
+      // 退出码 3：与"数据违规"（1）区分开 —— 定时任务能分辨"数据坏了"和"查不了"
+      process.exitCode = 3
+    } else {
+      console.log('✅ 全部通过')
+      process.exitCode = 0
+    }
   }
-  process.exitCode = filtered.some(r => r.violations !== 0) ? 1 : 0
   }
 } catch (err) {
   console.error('❌ 校验失败：', err?.message || err)
