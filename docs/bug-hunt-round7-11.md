@@ -6862,3 +6862,48 @@ PG_MODE="$(_pg_mode)"     # ← 命令替换在**子 shell**里跑
 
 > 这轮又踩了一次**重复导入**：Checkout.vue 本来就有一行多行 heroicons 导入，
 > 我又插了一行 → 同名声明重复 → **构建直接失败**（这个倒是会报，不会静默）。
+
+### 74.9 用户又点名：点「加入购物车」会跳到商品详情页
+
+**真实 bug，而且相当隐蔽。**
+
+商品卡是渐进增强的结构（第 66 轮为 SEO 改的）：
+
+```html
+<a href="/portal/products/N" @click.prevent="goToProductDetail">
+  …整张卡…
+  <button @click.stop="addToCart(product)">加入购物车</button>
+  <button @click.stop="buyNow(product)">立即购买</button>
+</a>
+```
+
+按钮只写了 `.stop` —— 问题就在这：
+
+- `.stop` 让点击事件**不再冒泡到 `<a>`**；
+- 于是 `<a>` 上那句 `@click.prevent` **根本没执行**；
+- `preventDefault` 没被调用 → 浏览器按 `href` 的**默认行为**整页跳去详情页。
+
+**直觉是反的**：`.stop` 本意是"别让卡片跳转"，实际效果反而是
+"让卡片上的 `.prevent` 失效、跳转照样发生"。
+
+`stopPropagation` 只管"别叫醒祖先"，**阻止默认行为必须自己调 `.prevent`** ——
+两者是独立的开关，不是一个开关的两面。
+
+修法：`@click.stop.prevent`（三处：加购 / 立即购买 / 套餐加购）。
+「立即购买」同样中招 —— 预期进 `/checkout`，实际被 `href` 劫持到详情页。
+
+**护栏 `tests/e2e/portal-card-actions.spec.js`（CA-1~CA-3）**
+
+| 用例 | 断言 |
+|---|---|
+| CA-1 | 点「加入购物车」→ **URL 不变** + 内联提示条「已加入购物车」出现 |
+| CA-2 | 点「立即购买」→ 进 `/checkout`，不是详情页 |
+| CA-3 | 点卡片其它区域 → 仍正常进详情页（卡片点击语义没被修坏） |
+
+反向验证：撤掉 `.prevent` → CA-1 红，且报错正是
+`Expected: "…/portal/"　Received: "…/portal/products/1455"` —— 与用户所见一致。
+
+> 写 CA-1 时踩了个小坑：首页的加购提示**不是**全局 Toast 组件（`data-testid="toast"`），
+> 而是 Home.vue 自己的**内联提示条**（`div.fixed.top-20`）。
+> 断言先按记忆写错一次，实测 DOM 后才对准。
+> —— 又一次"注释/记忆不能代替断言"。

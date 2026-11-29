@@ -119,8 +119,19 @@
                   </div>
                 </div>
 
+                <!--
+                  ⚠️ 必须带 .prevent，不只是 .stop（第 74 轮）。
+
+                  商品卡是 <a href="/portal/products/N" @click.prevent>：
+                  按钮只写 .stop 时，事件**不再冒泡到 <a>**，
+                  于是 <a> 上那句 @click.prevent **根本没执行** ——
+                  浏览器就按 href 的**默认行为**整页跳去了详情页。
+                  （实测现象：点「加入购物车」没加购，反而跳到了详情页。）
+
+                  .stop 只管"别冒泡"，**阻止默认跳转必须自己 .prevent**。
+                -->
                 <button
-                  @click.stop="addBundle(bundle)"
+                  @click.stop.prevent="addBundle(bundle)"
                   :disabled="!(Number(bundle.available_stock) > 0)"
                   class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -355,7 +366,7 @@
               -->
               <div class="flex flex-col gap-2 sm:flex-row sm:space-x-2">
                 <button
-                  @click.stop="addToCart(product)"
+                  @click.stop.prevent="addToCart(product)"
                   :disabled="product.stock === 0 || isAdding(product.id)"
                   class="w-full sm:flex-1 px-3 py-2.5 sm:py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
@@ -367,7 +378,7 @@
                   {{ isAdding(product.id) ? t('product.adding') : t('product.addToCart') }}
                 </button>
                 <button
-                  @click.stop="buyNow(product)"
+                  @click.stop.prevent="buyNow(product)"
                   :disabled="product.stock === 0"
                   class="w-full sm:flex-1 px-3 py-2.5 sm:py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed min-h-[44px] sm:min-h-0 inline-flex items-center justify-center whitespace-nowrap"
                 >
