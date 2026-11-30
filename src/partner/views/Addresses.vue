@@ -157,10 +157,13 @@
                 />
               </div>
 
-              <label class="flex items-center gap-3 text-sm text-gray-700 py-2 min-h-[44px] touch-manipulation">
-                <input v-model="form.is_default" type="checkbox" class="rounded border-gray-300 text-primary-600 size-5" />
-                {{ t('addresses.setDefault') }}
-              </label>
+              <!-- 第 74 轮：44px 热区只包住勾选框本身，文字不再切换勾选 -->
+              <div class="flex items-center text-sm text-gray-700 py-2 min-h-[44px] touch-manipulation">
+                <label class="inline-flex items-center justify-center h-11 w-11 cursor-pointer shrink-0">
+                  <input v-model="form.is_default" type="checkbox" class="rounded border-gray-300 text-primary-600 size-5" :aria-label="t('addresses.setDefault')" />
+                </label>
+                <span>{{ t('addresses.setDefault') }}</span>
+              </div>
             </form>
           </div>
 

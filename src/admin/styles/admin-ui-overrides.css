@@ -264,3 +264,18 @@ html body #app .table-section {
     font-size: 16px;
   }
 }
+
+/* ===== 复选框（第 74 轮）=====
+ * 1) 点击/聚焦不出现边框环（el-checkbox 聚焦时 inner 会加 box-shadow）
+ * 2) 只有复选框本身可点 —— 文本区不再响应点击（pointer-events: none）；
+ *    表格的"全选/行选"复选框没有文字，不受影响。
+ */
+html body .el-checkbox__input.is-focus .el-checkbox__inner,
+html body .el-checkbox__inner:focus,
+html body .el-checkbox__original:focus + .el-checkbox__inner {
+  box-shadow: none !important;
+}
+
+html body .el-checkbox__label {
+  pointer-events: none;
+}

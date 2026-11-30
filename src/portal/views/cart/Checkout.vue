@@ -594,32 +594,39 @@
               服务端在**建号之前**校验（否则会留下"号建好了、订单没成"的垃圾账号）。
             -->
             <div class="space-y-2">
-              <label class="flex items-start gap-2 min-h-[44px] py-1 text-sm text-gray-700 cursor-pointer">
-                <input
-                  v-model="orderForm.ageConfirmed"
-                  type="checkbox"
-                  class="mt-0.5 h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 shrink-0"
-                >
-                <span>
+              <!-- 第 74 轮：44px 热区只包住勾选框本身，文字/链接移出 label -->
+              <div class="flex items-start gap-2 min-h-[44px] py-1 text-sm text-gray-700">
+                <label class="shrink-0 inline-flex items-center justify-center h-11 w-11 cursor-pointer">
+                  <input
+                    v-model="orderForm.ageConfirmed"
+                    type="checkbox"
+                    class="h-5 w-5 rounded border-gray-300 text-blue-600 shrink-0"
+                    :aria-label="t('consent.ageCheckbox')"
+                  >
+                </label>
+                <span class="min-w-0">
                   {{ t('consent.ageCheckbox') }}
                   <span class="block mt-0.5 text-xs text-gray-500">{{ t('consent.ageNotice') }}</span>
                 </span>
-              </label>
+              </div>
 
-              <label class="flex items-start gap-2 min-h-[44px] py-1 text-sm text-gray-700 cursor-pointer">
-                <input
-                  v-model="orderForm.termsAccepted"
-                  type="checkbox"
-                  class="mt-0.5 h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 shrink-0"
-                >
-                <span>
+              <div class="flex items-start gap-2 min-h-[44px] py-1 text-sm text-gray-700">
+                <label class="shrink-0 inline-flex items-center justify-center h-11 w-11 cursor-pointer">
+                  <input
+                    v-model="orderForm.termsAccepted"
+                    type="checkbox"
+                    class="h-5 w-5 rounded border-gray-300 text-blue-600 shrink-0"
+                    :aria-label="t('consent.termsLabel')"
+                  >
+                </label>
+                <span class="min-w-0">
                   {{ t('consent.termsLabel') }}
                   <router-link to="/terms" class="inline-flex items-center min-h-[32px] text-blue-600 underline hover:text-blue-700">{{ t('consent.termsLink') }}</router-link> ·
                   <router-link to="/returns" class="inline-flex items-center min-h-[32px] text-blue-600 underline hover:text-blue-700">{{ t('consent.returnsLink') }}</router-link> ·
                   <router-link to="/privacy" class="inline-flex items-center min-h-[32px] text-blue-600 underline hover:text-blue-700">{{ t('consent.privacyLink') }}</router-link>
                   <span class="block mt-0.5 text-xs text-gray-500">{{ t('consent.identityNotice') }}</span>
                 </span>
-              </label>
+              </div>
             </div>
 
             <!-- 提交按钮 -->

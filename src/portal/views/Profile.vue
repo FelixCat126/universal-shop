@@ -198,10 +198,13 @@
                   早于 3 个月的订单**默认看不见** → 客户会以为记录丢了。
                   给一个"全部时间"的开关（后端空日期=不过滤 ✓）。
                 -->
-                <label class="flex items-center gap-1.5 text-xs text-gray-600 self-end pb-2">
-                  <input v-model="ordersAllTime" type="checkbox" class="rounded border-gray-300" />
-                  {{ t('profile.allTime') }}
-                </label>
+                <!-- 第 74 轮：44px 热区只包住勾选框本身，文字不再切换勾选 -->
+                <div class="flex items-center self-end pb-2">
+                  <label class="inline-flex items-center justify-center h-11 w-11 cursor-pointer">
+                    <input v-model="ordersAllTime" type="checkbox" class="rounded border-gray-300" :aria-label="t('profile.allTime')" />
+                  </label>
+                  <span class="text-xs text-gray-600">{{ t('profile.allTime') }}</span>
+                </div>
                 <div class="flex flex-col">
                   <label class="text-xs text-gray-500">{{ t('profile.dateFrom') }}</label>
                   <input
@@ -405,10 +408,12 @@
               <h3 class="text-lg font-medium text-gray-900">{{ t('profile.pointsLedgerTab') }}</h3>
               <div class="flex flex-wrap items-end gap-3">
                 <!-- 「全部时间」（第 46 轮）：积分流水同理，早于 3 个月的默认看不见 -->
-                <label class="flex items-center gap-1.5 text-xs text-gray-600 self-end pb-2">
-                  <input v-model="pointsAllTime" type="checkbox" class="rounded border-gray-300" />
-                  {{ t('profile.allTime') }}
-                </label>
+                <div class="flex items-center self-end pb-2">
+                  <label class="inline-flex items-center justify-center h-11 w-11 cursor-pointer">
+                    <input v-model="pointsAllTime" type="checkbox" class="rounded border-gray-300" :aria-label="t('profile.allTime')" />
+                  </label>
+                  <span class="text-xs text-gray-600">{{ t('profile.allTime') }}</span>
+                </div>
                 <div class="flex flex-col">
                   <label class="text-xs text-gray-500">{{ t('profile.dateFrom') }}</label>
                   <input
@@ -889,12 +894,16 @@
           </div>
 
           <div class="flex items-center">
-            <input
-              v-model="addressForm.is_default"
-              type="checkbox"
-              class="remember-me-checkbox h-5 w-5 text-blue-600 focus:ring-blue-500 border-gray-300 rounded shrink-0"
-            />
-            <label class="ml-2 inline-flex items-center min-h-[44px] text-sm text-gray-700">{{ t('profile.setAsDefault') }}</label>
+            <!-- 第 74 轮：44px 热区只包住勾选框本身，文字不再切换勾选 -->
+            <label class="inline-flex items-center justify-center h-11 w-11 cursor-pointer shrink-0">
+              <input
+                v-model="addressForm.is_default"
+                type="checkbox"
+                class="remember-me-checkbox h-5 w-5 text-blue-600 border-gray-300 rounded shrink-0"
+                :aria-label="t('profile.setAsDefault')"
+              />
+            </label>
+            <span class="ml-1 text-sm text-gray-700">{{ t('profile.setAsDefault') }}</span>
           </div>
 
           <!-- 按钮区 sticky（第 50 轮）：移动端这个弹窗比视口高（内容 ~980px，

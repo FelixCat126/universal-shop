@@ -89,15 +89,17 @@
           <!-- 记住登录和忘记密码 -->
           <div class="flex items-center justify-between">
             <div class="flex items-center">
-              <input
-                id="remember-me"
-                v-model="formData.rememberMe"
-                type="checkbox"
-                class="remember-me-checkbox h-5 w-5 text-blue-600 focus:ring-blue-500 border-gray-300 rounded shrink-0"
-              />
-              <label for="remember-me" class="ml-2 inline-flex items-center min-h-[44px] text-sm text-gray-900">
-                {{ t('user.rememberMe') }}
+              <!-- 第 74 轮：44px 热区只包住勾选框本身，文字不再切换勾选 -->
+              <label class="inline-flex items-center justify-center h-11 w-11 cursor-pointer shrink-0">
+                <input
+                  id="remember-me"
+                  v-model="formData.rememberMe"
+                  type="checkbox"
+                  class="remember-me-checkbox h-5 w-5 text-blue-600 border-gray-300 rounded shrink-0"
+                  :aria-label="t('user.rememberMe')"
+                />
               </label>
+              <span class="ml-1 text-sm text-gray-900">{{ t('user.rememberMe') }}</span>
             </div>
 
             <div class="text-sm">

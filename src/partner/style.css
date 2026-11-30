@@ -118,3 +118,16 @@ body {
     font-size: 16px;
   }
 }
+
+/* ===== 复选框（第 74 轮）=====
+ * 点击/聚焦**不得出现边框环**。
+ *
+ * Tailwind forms 插件给原生复选框默认加 focus ring（蓝色一圈），
+ * 模板里的 focus:ring-* 类已移除，这里再兜底：
+ * 未分层 CSS 优先于任何 layer → 能压过插件与工具类，不需要逐个改模板。
+ */
+input[type='checkbox']:focus,
+input[type='checkbox']:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}

@@ -6907,3 +6907,64 @@ PG_MODE="$(_pg_mode)"     # ← 命令替换在**子 shell**里跑
 > 而是 Home.vue 自己的**内联提示条**（`div.fixed.top-20`）。
 > 断言先按记忆写错一次，实测 DOM 后才对准。
 > —— 又一次"注释/记忆不能代替断言"。
+
+### 74.10 用户点名：复选框点击出现边框 + 整块内容区域都可点
+
+两条要求，适用于**所有**复选框（门户 8 处 + 合作方 1 处 + 管理端 el-checkbox）：
+
+**① 点击出现边框** —— Tailwind forms 插件给原生复选框默认加 **focus ring**（蓝色一圈），
+就算模板没写 `focus:ring-*` 也会有；管理端 el-checkbox 聚焦时 inner 也有 box-shadow 环。
+
+**② 整块内容区域可点** —— 三种结构把点击区撑大了：
+
+| 位置 | 结构 | 后果 |
+|---|---|---|
+| 注册页/结算页 同意勾选（4 处） | `<label>` 包住**勾选框+整段文字+条款链接** | 点任何文字都切换勾选；**点「条款/隐私」链接会顺手勾上同意框**（一次点击两个动作 —— 真 bug） |
+| 登录页"记住登录" | `<label for>` 关联文字 | 点文字切换 |
+| 个人中心筛选（2 处）/ 默认地址 / 合作方"设为默认" | label 包文字 | 点文字切换 |
+
+**修法：**
+
+- 模板：44px 热区**只包住勾选框本身**（`h-11 w-11` 的 label），文字移出为兄弟节点，
+  输入框补 `aria-label`（无障碍不丢）—— **只有勾选框可点** ✓
+- 全局 CSS（portal/partner `style.css` 末尾未分层区，压得过 Tailwind 工具类）：
+  `input[type=checkbox]:focus { outline:none; box-shadow:none }` —— **无边框** ✓
+- 管理端 `admin-ui-overrides.css`：`.el-checkbox__inner` 的 is-focus 阴影清零；
+  `.el-checkbox__label { pointer-events: none }` —— 文字区不响应指针
+  （表格的全选/行选框没有文字，不受影响）
+
+**护栏 `tests/e2e/checkbox-interaction.spec.js`（CK-1~CK-4，两 project 各跑一遍）**
+
+| 用例 | 断言 |
+|---|---|
+| CK-1 | 结构：勾选框的 label **不含链接**、宽 ≤ 60px（只包住勾选框） |
+| CK-2 | 行为：点文字**不**切换；点勾选框本身切换 |
+| CK-3 | 样式：点击后 computed `box-shadow === 'none'` 且无 outline |
+| CK-4 | 管理端：文字区 `pointerEvents === 'none'`；真实点击文字**必须被 hit-test 拒绝**；点框切换；无 box-shadow |
+
+反向验证：把注册页恢复成旧结构 → CK-1 红，报错正是
+`label 宽 368px（把文字区域也包进去了）`。
+
+> CK-4 写的时候踩了个断言坑：给 `pointer-events: none` 的元素用 Playwright `.click()`
+> 会在**可点性检查**处超时 —— 这本身恰好证明修复生效。
+> 但作为断言太模糊（分不清"拒绝点击"还是"页面卡死"），
+> 改成"计算样式 === none" + "短超时真实点击**必须抛错**"两条，语义才明确。
+>
+> ML-7（勾选框热区 ≥ 40px，热区由 label 提供）**保持绿**：
+> 热区从"整块内容"缩到"勾选框自身"，但仍是 44px ——
+> 触控不变小，只是**不再误触**。
+
+### 74.11 复选框改造的生产验证
+
+| 项 | 结果 |
+|---|---|
+| 部署 | 完成；部署前快照 192K，解压 1143559 字节 |
+| 门户注册页 | 两个复选框的点击热区均为 **44px**，label 内无链接，文字在 label 外 |
+| 门户点击行为 | 点文字不切换；点复选框本人才切换 |
+| 门户边框 | 点击后 `box-shadow: none`、`outline-style: none` |
+| 管理端 | 文字区 `pointer-events: none`，真实点击文字被 hit-test 拒绝；点复选框本体可切换，点击后无阴影 |
+| 页面状态 | `/portal/register`、`/admin/login` 均为 200；健康检查 `ready: true` |
+| 数据不变量 | **25/25 全部通过** |
+| 生产数据 | 只操作页面勾选状态，未提交任何表单、未创建生产数据 |
+
+回归：vitest **1532** / vue **215** / playwright **217**（1 skipped）全绿，lint **0 error**。
