@@ -1,6 +1,13 @@
 import User from '../models/User.js'
 import sequelize from '../config/database.js'
-import { createPasswordResetOtp, consumePasswordResetOtp, getPasswordResetStatus } from '../services/passwordResetService.js'
+import {
+  createPasswordResetOtp,
+  consumePasswordResetOtp,
+  getPasswordResetStatus,
+  createPasswordResetLink,
+  peekPasswordResetLink,
+  consumePasswordResetLink
+} from '../services/passwordResetService.js'
 import { verifyCaptcha } from '../utils/captcha.js'
 import { assertPasswordPolicy } from '../utils/passwordPolicy.js'
 import { logger } from '../utils/logger.js'
@@ -114,6 +121,141 @@ class PasswordResetController {
     } catch (error) {
       logger.error('resetPassword 失败', { err: error?.message, stack: error?.stack })
       return res.status(500).json({ success: false, message: '重置密码失败', code: 'INTERNAL_SERVER_ERROR' })
+    }
+  }
+
+  /**
+   * 生成一次性改密链接（管理端用，第 77 轮）。
+   *
+   * 为什么不用"临时密码"：
+   *   密码需要**传达**（截图/转发都会泄露 → 账号被接管）；
+   *   链接里只有随机令牌，用户点开**自己设**密码 —— 传达一个链接比传达一个密码安全得多，
+   *   而且不需要短信通道（线上没配短信 → 客户只能靠这条自助）。
+   */
+  static async createResetLink (req, res) {
+    try {
+      const id = parseInt(req.params.id, 10)
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ success: false, message: '无效的用户 ID' })
+      }
+      const user = await User.findByPk(id)
+      if (!user) return res.status(404).json({ success: false, message: '用户不存在' })
+      if (user.is_active === false) {
+        return res.status(400).json({ success: false, message: '该账号已被禁用，无法生成改密链接' })
+      }
+
+      const token = await createPasswordResetLink(user)
+      const base = (process.env.PUBLIC_SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '')
+      const url = `${base}/portal/reset-password?token=${encodeURIComponent(token)}`
+
+      try {
+        const { AuditLog } = await import('../models/index.js')
+        await AuditLog.logAdmin({
+          admin: req.admin,
+          event: 'user.password_reset_link.created',
+          resource: 'user',
+          resourceId: user.id,
+          req
+        })
+      } catch (_) { /* 审计写失败不影响主流程 */ }
+
+      logger.info('生成改密链接', { userId: user.id, admin: req.admin?.username })
+
+      return res.json({
+        success: true,
+        message: '改密链接已生成',
+        data: { url, expiresInHours: 24 }
+      })
+    } catch (error) {
+      logger.error('生成改密链接失败', { err: error?.message, stack: error?.stack })
+      return res.status(500).json({ success: false, message: '生成改密链接失败' })
+    }
+  }
+
+  /**
+   * GET /api/portal/password-reset-link?token=...
+   * 校验链接是否可用（页面打开时先问一次，**不消费**）。
+   */
+  static async checkResetLink (req, res) {
+    try {
+      const row = await peekPasswordResetLink(req.query.token)
+      if (!row) {
+        return res.json({
+          success: true,
+          data: { valid: false, message: '改密链接无效或已过期，请联系客服重新生成' }
+        })
+      }
+      const user = await User.findByPk(row.userId)
+      if (!user || !user.is_active) {
+        return res.json({
+          success: true,
+          data: { valid: false, message: '该账号不可用，请联系客服' }
+        })
+      }
+      return res.json({
+        success: true,
+        data: {
+          valid: true,
+          account: user.username,
+          nickname: user.nickname || null
+        }
+      })
+    } catch (error) {
+      logger.error('校验改密链接失败', { err: error?.message, stack: error?.stack })
+      return res.status(500).json({ success: false, message: '校验改密链接失败' })
+    }
+  }
+
+  /**
+   * POST /api/portal/password-reset-link  { token, password }
+   * 用链接设新密码（**一次性**：消费后立即失效）。
+   */
+  static async submitResetLink (req, res) {
+    try {
+      const { token, password } = req.body || {}
+      const policy = assertPasswordPolicy(String(password ?? ''))
+      if (!policy.ok) {
+        return res.status(400).json({ success: false, message: policy.message })
+      }
+
+      const row = await consumePasswordResetLink(token)
+      if (!row) {
+        return res.status(400).json({
+          success: false,
+          message: '改密链接无效、已过期或已使用过，请联系客服重新生成'
+        })
+      }
+
+      const user = await User.findByPk(row.userId)
+      if (!user || !user.is_active) {
+        return res.status(400).json({ success: false, message: '账号不可用' })
+      }
+
+      /**
+       * 密码**赋明文**再 save()：模型的 beforeUpdate 钩子会哈希。
+       * （自己先哈希再 save → 被哈希两次 → 之后 compare 原密码必然 false。
+       *   本文件的 resetPassword 走的也是"赋明文 + save"这条路。）
+       */
+      user.password = String(password)
+      // 用户自己设的密码 → 不再强制改密
+      user.must_reset_password = false
+      await user.save()
+
+      // 旧会话全部失效（改密的标准做法）
+      await User.update(
+        { token_version: sequelize.literal('token_version + 1') },
+        { where: { id: user.id } }
+      )
+
+      const { invalidateAuthCache } = await import('../middlewares/authMiddleware.js')
+      await invalidateAuthCache(user.id)
+
+      logger.info('通过改密链接重置密码', { userId: user.id })
+
+      return res.json({ success: true, message: '密码已更新，请用新密码登录' })
+    } catch (error) {
+      logger.error('通过改密链接重置密码失败', { err: error?.message, stack: error?.stack })
+      return res.status(500).json({ success: false, message: '重置密码失败' })
     }
   }
 }

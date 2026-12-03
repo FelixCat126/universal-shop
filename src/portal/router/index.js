@@ -70,6 +70,13 @@ const router = createRouter({
       meta: { title: '用户登录' }
     },
     {
+      // 一次性改密链接落地页（第 77 轮）
+      path: '/reset-password',
+      name: 'ResetPassword',
+      component: () => import('../views/ResetPassword.vue'),
+      meta: { title: '设置新密码' }
+    },
+    {
       path: '/forgot-password',
       name: 'ForgotPassword',
       component: () => import('../views/ForgotPassword.vue'),

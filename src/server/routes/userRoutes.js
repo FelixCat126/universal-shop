@@ -26,6 +26,14 @@ router.get('/verify-referral/:code', enumerationLimiter, UserController.verifyRe
 router.get('/check-phone/:phone', enumerationLimiter, UserController.checkPhoneExists)
 router.post('/forgot-password', passwordResetLimiter, PasswordResetController.forgotPassword)
 router.post('/reset-password', passwordResetLimiter, PasswordResetController.resetPassword)
+/**
+ * 一次性改密链接（第 77 轮）：公开端点（用户点链接自己设密码）。
+ *
+ * 为什么不用登录态：**用户就是忘了密码**，此刻他登录不了。
+ * 安全性来自令牌本身（32 字节随机 + 一次性 + 24h 过期 + 库里只存哈希）。
+ */
+router.get('/password-reset-link', passwordResetLimiter, PasswordResetController.checkResetLink)
+router.post('/password-reset-link', passwordResetLimiter, PasswordResetController.submitResetLink)
 
 // 需要认证的路由
 /**

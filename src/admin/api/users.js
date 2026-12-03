@@ -28,6 +28,15 @@ export const userAPI = {
    */
   resetPassword: (userId) => {
     return api.put(`/admin/users/${userId}/password`)
+  },
+  /**
+   * 生成一次性改密链接（第 77 轮）。
+   *
+   * 与"重置临时密码"的区别：链接里只有随机令牌（不是密码），
+   * 用户点开**自己设**密码 —— 传达链接比传达密码安全，也不依赖短信通道。
+   */
+  createPasswordResetLink: (userId) => {
+    return api.post(`/admin/users/${userId}/password-reset-link`)
   }
 }
 

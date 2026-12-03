@@ -241,6 +241,19 @@
                       {{ t('users.resetPassword') }}
                     </el-dropdown-item>
                     <!--
+                      一次性改密链接（第 77 轮）：
+                      客户自助重置依赖短信通道，线上没配 → 只能靠这条。
+                      链接里只有随机令牌（不是密码），用户点开自己设密码 ——
+                      传达链接比传达密码安全（转发/截图都不等于泄露账号）。
+                    -->
+                    <el-dropdown-item
+                      v-if="adminStore.isAdminOrAbove"
+                      command="createResetLink"
+                      :disabled="!scope.row.is_active"
+                    >
+                      {{ t('users.createResetLink') }}
+                    </el-dropdown-item>
+                    <!--
                       注销账号（第 46 轮）：之前**只有客户能自助注销**（要输密码），
                       运营遇到"客户要求删号"只能手工改库。
                       这里是匿名化（历史订单/积分保留），不是物理删数据。
@@ -416,6 +429,28 @@
       <p class="reset-password-note">{{ t('users.resetPasswordNote') }}</p>
       <template #footer>
         <el-button type="primary" @click="resetDialogVisible = false">{{ t('common.confirm') }}</el-button>
+      </template>
+    </el-dialog>
+    <!-- 一次性改密链接（第 77 轮）：链接只显示一次，让运营复制给客户 -->
+    <el-dialog
+      v-model="resetLinkDialogVisible"
+      :title="t('users.createResetLinkTitle')"
+      width="520px"
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        :title="t('users.createResetLinkHint')"
+        type="info"
+        :closable="false"
+        show-icon
+      />
+      <div class="reset-password-value">
+        <code>{{ resetLinkValue }}</code>
+        <el-button size="small" @click="copyResetLink">{{ t('users.copyLink') }}</el-button>
+      </div>
+      <p class="reset-password-note">{{ t('users.createResetLinkNote') }}</p>
+      <template #footer>
+        <el-button type="primary" @click="resetLinkDialogVisible = false">{{ t('common.confirm') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -659,6 +694,7 @@ const handleUserAction = (command, row) => {
   if (command === 'orders') return goUserOrders(row)
   if (command === 'toggle') return toggleUserStatus(row)
   if (command === 'resetPassword') return resetUserPassword(row)
+  if (command === 'createResetLink') return createResetLink(row)
   if (command === 'delete') return deleteUserAccount(row)
 }
 
@@ -670,6 +706,9 @@ const handleUserAction = (command, row) => {
  */
 const resetDialogVisible = ref(false)
 const resetPasswordValue = ref('')
+/** 一次性改密链接（第 77 轮） */
+const resetLinkDialogVisible = ref(false)
+const resetLinkValue = ref('')
 
 const resetUserPassword = async (user) => {
   try {
@@ -692,6 +731,35 @@ const resetUserPassword = async (user) => {
     }
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || t('common.error'))
+  }
+}
+
+/**
+ * 生成一次性改密链接（第 77 轮）。
+ *
+ * 不弹确认框：它**不改密码**（不改任何账号状态），
+ * 只是生成一个链接给客户 —— 拿到链接的人才能改密。
+ */
+const createResetLink = async (user) => {
+  try {
+    const res = await userAPI.createPasswordResetLink(user.id)
+    if (res?.data?.success) {
+      resetLinkValue.value = res.data.data.url
+      resetLinkDialogVisible.value = true
+    } else {
+      ElMessage.error(res?.data?.message || t('common.error'))
+    }
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || t('common.error'))
+  }
+}
+
+const copyResetLink = async () => {
+  try {
+    await navigator.clipboard.writeText(resetLinkValue.value)
+    ElMessage.success(t('common.copySuccess'))
+  } catch {
+    ElMessage.error(t('common.error'))
   }
 }
 

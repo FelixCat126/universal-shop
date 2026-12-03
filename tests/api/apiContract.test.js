@@ -47,6 +47,21 @@ function scanFrontendCalls () {
           const url = m[2]
           // 只看**字面量路径**（带 ${} 变量的跳过）
           if (url.includes('${')) continue
+          /**
+           * 这次调用**是否带 query 参数**。
+           *
+           * 带参数（如 `api.get('/users/password-reset-link', { params: { token } })`）
+           * 的接口，下面的契约检查**调不通** —— 它没有那些参数，
+           * 拿到的会是"参数缺失"分支的响应（比如 valid:false），
+           * 于是"前端读的字段在响应里找不到" → **误报**。
+           *
+           * 所以要标记出来，让契约检查跳过这类调用
+           * （不是削弱检查：它本来就只该检查"拿参数就能调"的接口）。
+           */
+          const callText = src.slice(m.index, m.index + 300)
+          const closeAt = callText.indexOf(')')
+          const argPart = closeAt > 0 ? callText.slice(0, closeAt) : callText
+          const needsQuery = /\bparams\s*:|\bquery\s*:/.test(argPart)
           // 调用点之后 700 字符内读了哪些字段路径
           // ⚠️ 必须容许可选链：前端写的是 `data.data?.orders`（不是 data.data.orders）
           const window = src.slice(m.index, m.index + 700)
@@ -61,7 +76,7 @@ function scanFrontendCalls () {
             !['data', 'length', 'map', 'forEach', 'filter', 'find', 'some', 'then', 'catch', 'value', 'success', 'message', 'code', 'items'].includes(k)
           )
           if (meaningful.length) {
-            out.push({ file: p, url, keys: meaningful })
+            out.push({ file: p, url, keys: meaningful, needsQuery })
           }
         }
       }
@@ -99,8 +114,11 @@ describe('前后端字段契约', () => {
     expect(calls.length, '应扫到前端 API 调用点').toBeGreaterThan(0)
 
     // 只校验能安全匿名/用现有 token 调的接口
+    // ⚠️ 还要排除**带 query 参数**的调用：契约检查没有那些参数，
+    //    调过去只会拿到"参数缺失"的响应 → 误报（第 77 轮的改密链接就踩到了）。
     const checkable = calls.filter(c =>
-      /^\/(api\/)?(admin\/)?(products|orders|users|partners|coupons|partner-orders|statistics|operation-logs|bundles|product-categories)/.test(c.url)
+      /^\/(api\/)?(admin\/)?(products|orders|users|partners|coupons|partner-orders|statistics|operation-logs|bundles|product-categories)/.test(c.url) &&
+      !c.needsQuery
     )
 
     const problems = []

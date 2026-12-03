@@ -1,6 +1,7 @@
 import express from 'express'
 import OrderController from '../controllers/orderController.js'
 import UserController from '../controllers/userController.js'
+import PasswordResetController from '../controllers/passwordResetController.js'
 import AdministratorController from '../controllers/administratorController.js'
 import AddressController from '../controllers/addressController.js'
 import { authenticateAdmin, requirePermission, requireSuperAdmin, logOperation } from '../middlewares/adminAuthMiddleware.js'
@@ -170,6 +171,13 @@ const requireUserAdmin = (req, res, next) => {
   return res.status(403).json({ success: false, message: '需要管理员权限（操作员不能重置客户密码）' })
 }
 router.put('/users/:id/password', requirePermission('users'), requireUserAdmin, logOperation('reset_user_password', 'user'), UserController.resetUserPassword)
+/**
+ * 生成一次性改密链接（第 77 轮）。
+ *
+ * 与"重置临时密码"的区别：链接里只有随机令牌（不是密码），
+ * 用户点开自己设密码 —— 传达链接比传达密码安全，也不依赖短信通道。
+ */
+router.post('/users/:id/password-reset-link', requirePermission('users'), requireUserAdmin, logOperation('create_user_password_reset_link', 'user'), PasswordResetController.createResetLink)
 router.get('/users', requirePermission('users'), UserController.getAllUsers)
 router.put('/users/:id/status', requirePermission('users'), logOperation('update_user_status', 'user'), UserController.updateUserStatus)
 /**
