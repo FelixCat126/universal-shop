@@ -107,8 +107,9 @@
         </p>
         <select
           v-model="localeModel"
+          data-testid="partner-language-select"
           class="shrink-0 text-xs rounded-lg px-2.5 py-1.5 min-h-[44px] bg-white/90 border border-white/40 text-slate-800 min-w-[7.75rem] max-w-[10rem] touch-manipulation"
-          @change="persistLocale"
+          @change="persistLocale($event.target.value)"
         >
           <option class="text-gray-900" value="zh-CN">{{ t('locale.zh') }}</option>
           <option class="text-gray-900" value="en-US">{{ t('locale.en') }}</option>
@@ -123,7 +124,7 @@
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ensureLocale } from '../i18n/index.js'
+import { ensureLocale, resolveLocale } from '../i18n/index.js'
 import { EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
 import PartnerLogo from '../components/PartnerLogo.vue'
 import { usePartnerStore } from '../stores/partner.js'
@@ -141,12 +142,26 @@ const localeModel = computed({
   get: () => locale.value,
   set: (v) => {
     // 语言包按需加载：先拉下来再切
-    ensureLocale(v).then(() => { locale.value = v })
+    const safe = resolveLocale(v, '')
+    if (!safe) return
+    ensureLocale(safe).then(() => { locale.value = safe })
   }
 })
 
-function persistLocale () {
-  localStorage.setItem('partner-locale', locale.value)
+/**
+ * 持久化语言选择。
+ *
+ * ⚠️ 第 78 轮修的真实 bug：以前这里读的是 `locale.value`，
+ * 而 `localeModel` 的 setter 是**异步**的（先拉语言包再切 locale）
+ * → change 事件触发时 locale 还是**旧值** → 存进 localStorage 的是旧语言
+ * → 用户选了泰文，刷新后又变回原来的语言。
+ *
+ * 现在用**事件里带的新值**（`$event.target.value`），并过白名单。
+ */
+function persistLocale (lang) {
+  const safe = resolveLocale(lang, '')
+  if (!safe) return
+  localStorage.setItem('partner-locale', safe)
 }
 
 const login = ref('')

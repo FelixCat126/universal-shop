@@ -157,7 +157,7 @@ import AppIcon from './AppIcon.vue'
 import { ref, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ensureLocale } from '../i18n/index.js'
+import { ensureLocale, resolveLocale } from '../i18n/index.js'
 
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
@@ -198,11 +198,14 @@ const currentLanguage = ref(locale.value)
 
 // 切换语言
 const changeLanguage = async (lang) => {
+  // 只认白名单里的语言码（第 78 轮：语言码是能被写坏的字段，脏值一律拒收）
+  const safe = resolveLocale(lang, '')
+  if (!safe) return
   // 语言包按需加载：先拉下来再切，避免那一瞬间显示成 fallback
-  await ensureLocale(lang)
-  locale.value = lang
-  currentLanguage.value = lang
-  localStorage.setItem('admin-language', lang)
+  await ensureLocale(safe)
+  locale.value = safe
+  currentLanguage.value = safe
+  localStorage.setItem('admin-language', safe)
   ElMessage.success(t('language.switchSuccess'))
 }
 

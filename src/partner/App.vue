@@ -45,9 +45,10 @@
           </div>
           <div class="flex items-center gap-1 shrink-0">
             <select
-              v-model="locale"
+              v-model="localeModel"
+              data-testid="partner-language-select"
               class="text-xs border-gray-200 rounded-lg px-2 py-1.5 sm:px-2.5 sm:py-1.5 bg-white max-w-[6.75rem] sm:max-w-[8.25rem] min-w-[5.75rem] sm:min-w-[6.75rem] touch-manipulation min-h-[44px] sm:min-h-0"
-              @change="onLocaleChange"
+              @change="onLocaleChange($event.target.value)"
             >
               <option value="zh-CN">{{ t('locale.zh') }}</option>
               <option value="en-US">{{ t('locale.en') }}</option>
@@ -182,7 +183,7 @@ import { computed, ref, watch, onMounted, onUnmounted, onErrorCaptured } from 'v
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { syncDocumentLang } from '../utils/htmlLang.js'
-import { ensureLocale } from './i18n/index.js'
+import { ensureLocale, resolveLocale } from './i18n/index.js'
 import { Bars3Icon, XMarkIcon } from '@heroicons/vue/24/outline'
 import ToastContainer from './components/ToastContainer.vue'
 import { usePartnerStore } from './stores/partner.js'
@@ -196,6 +197,22 @@ const router = useRouter()
 useRoutePrefetch(router)
 const partnerStore = usePartnerStore()
 const { t, locale } = useI18n()
+
+/**
+ * 语言下拉的绑定值（第 78 轮）。
+ *
+ * 以前直接 `v-model="locale"` —— 那一改**同步**把 locale 换掉了，
+ * 可目标语言包还在下载 → 那一瞬间界面回退成中文（闪一下）。
+ * 现在改成「先拉语言包，再切 locale」（与登录页一致）。
+ */
+const localeModel = computed({
+  get: () => locale.value,
+  set: (v) => {
+    const safe = resolveLocale(v, '')
+    if (!safe) return
+    ensureLocale(safe).then(() => { locale.value = safe })
+  }
+})
 
 const showNav = computed(() => route.name !== 'PartnerLogin')
 
@@ -223,11 +240,16 @@ function onMobileLogout () {
   logout()
 }
 
-function onLocaleChange () {
-  // 语言包按需加载：切之前先把它拉下来，避免闪一下 fallback
-  ensureLocale(locale.value).finally(() => {
-    localStorage.setItem('partner-locale', locale.value)
-  })
+/**
+ * 持久化语言选择（第 78 轮）。
+ *
+ * 用**事件里带的新值**而不是 `locale.value`：
+ * locale 是异步切过去的（先拉语言包），事件触发时它还是旧值。
+ */
+function onLocaleChange (lang) {
+  const safe = resolveLocale(lang, '')
+  if (!safe) return
+  localStorage.setItem('partner-locale', safe)
 }
 
 function logout () {

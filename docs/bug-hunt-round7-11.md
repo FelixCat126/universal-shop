@@ -7191,3 +7191,217 @@ vitest **1532** / vue **215** / playwright **219**（1 skipped）全绿，lint *
 **这正是部署门禁该有的样子**：不是"跑完再说"，而是**在替换生产文件之前就拦住**。
 （代价是这一轮多花了几分钟，改完继续部署即可 —— 比上线后才发现"文案显示成 undefined"好得多。）
 
+
+---
+
+## 第 78 轮：语言切换 —— 「选了一次语言，之后整站都回不去了」
+
+### 78.1 怎么发现的
+
+第 77 轮部署完，我用浏览器去生产站点做验证。页面开着，我顺手切了个语言（en-US），
+然后发现两件不对的事：
+
+1. 界面变成**一半英文一半中文**：`Home` / `Product List` 是英文，
+   但「登录」「注册」「全部商品」「用户协议」还是中文；
+2. 切到泰文，**整页都成了中文**（连本该泰文的品牌名都没了）。
+
+顺手把 `localStorage` 掏出来一看：
+
+```js
+localStorage.getItem('language')   // → '[object Event]'
+```
+
+### 78.2 根因一：原生 `<select>` 的 change 事件传的是 **Event**，不是值
+
+门户的语言下拉写的是：
+
+```html
+<select v-model="currentLanguage" @change="changeLanguage">
+```
+
+原生 `<select>` 的 `change` 事件，回调收到的第一个参数是 **Event 对象**。
+而 `changeLanguage` 直接把它当成语言码写进了 localStorage：
+
+```js
+const lang = val ?? currentLanguage.value
+localStorage.setItem('language', lang)     // → '[object Event]'
+```
+
+**后果不是"这次没切成"**，而是**从此以后每次打开站点语言都废掉**：
+`createI18n` 读到 `'[object Event]'` → 找不到对应语言包 → 静默回退中文。
+页面上没有任何提示 —— 用户只会觉得"这站不支持泰语/英文"。
+
+> 顺带一提：管理端用 Element Plus 的 `el-select`，它的 `change` **确实**带值，
+> 所以管理端没这个毛病 —— 这也是为什么三端里只有门户中招。
+
+### 78.3 根因二：门户是三端里唯一**没在 mount 之前预载语言包**的
+
+`partner/main.js` 与 `admin/main.js` 早就是「先 `ensureLocale` 再 `app.mount`」，
+**门户没有**。于是门户的首屏是这么来的：
+
+| 步骤 | 发生了什么 | 用户看到 |
+|---|---|---|
+| 1 | `createI18n` 的初始 locale 直接取 localStorage = `'th-TH'`，可 th-TH 的包**还在下载** | 首帧回退成**中文** |
+| 2 | 包到位后 App.vue 执行 `locale.value = savedLanguage` —— **同值赋值** | Vue 的响应式**不触发** → 部分文案停在中文 |
+| 3 | 结果 | 「หน้าแรก（泰文）+ 登录/注册/用户协议（中文）」 |
+
+`locale.value = savedLanguage` 之所以不生效，是因为 `createI18n` 时 locale **已经是** `'th-TH'` 了 ——
+赋值前后是同一个值，Vue 不认为它变了。
+
+### 78.4 根因三（**最隐蔽的那个**）：「是否已加载」问了 vue-i18n，而 vue-i18n 会自己往 messages 里写东西
+
+修完前两个根因后，门户首屏确实全泰文了。但**在会话中把语言从泰文切到英文**时，
+界面没有变成英文 —— 反而**整页退回中文**（`<html lang>` 已经是 en-US）。
+
+用 `Proxy` 包住 `messages` 抓现行，抓到的写入栈是：
+
+```
+at Object.g [as mergeLocaleMessage] (…) | at li (…) | at Object.set …
+```
+
+`li` 是**我们自己的代码** —— `src/utils/currencyI18n.js`：
+
+```js
+// 让金额符号跟着站点结算币种走：对**每一个**支持的语言都 merge 一次
+for (const loc of CURRENCY_I18N_LOCALES) {   // zh-CN / en-US / th-TH
+  i18n.global.mergeLocaleMessage(loc, { common: { currency, currencyName } })
+}
+```
+
+于是 vue-i18n 的 messages 里出现了一个**只含 `common.currency` 两行**的 `en-US` 条目 ——
+**它是 truthy 的**。而 `ensureLocale` 原来用 `messages[locale]` 判断「这个语言加载过了吗」：
+
+```js
+if (!locale || messages[locale]) return   // ← 被污染的条目骗了
+```
+
+⇒ 真正的英文语言包**永远不下载** ⇒ 界面回退中文。
+
+**管理端更严重**：`admin/main.js` 里 `fetchAndApplyCurrencyUnit` **先跑**
+（它给三个语言都 merge 了货币文案）→ 紧接着的 `ensureLocale` 全部误判
+⇒ **泰文/英文语言包从来没被真正加载过**。
+第 54 轮那段注释说「th-TH 语言包一直完整维护着，却是完全不可达的」——
+其实**打开之后也是空的**：切到泰文，看到的还是中文。
+
+**改法**：「是否已加载」必须由**我们自己**记账，不能问 vue-i18n：
+
+```js
+const loadedLocales = new Set(['zh-CN'])       // 自己记账
+export async function ensureLocale (locale) {
+  if (!locale || loadedLocales.has(locale)) return   // ← 不再问 messages
+  ...
+}
+```
+
+顺带修另一处被这个 bug 掩盖的问题：`setLocaleMessage` 是**整段替换**（不是深合并），
+语言包加载完会把之前 merge 进去的货币文案冲掉 → 切语言后金额符号会退回语言包默认值（฿）。
+所以加载完要**再补一次**货币文案（新增 `applyCurrencyCodeToLocale`）。
+
+### 78.5 根因四：语言码是「能被写坏的字段」，但没人校验它
+
+`localStorage.language` 会被用户（或 bug）写坏，而三端都**直接信任**它。
+一旦写坏，整站语言机制就跟着废掉，而且**没有任何兜底**。
+
+### 78.6 改法
+
+| 层 | 改动 |
+|---|---|
+| **取值** | 三端 `i18n/index.js` 各加 `resolveLocale(raw)`：**只认白名单**（`zh-CN`/`th-TH`/`en-US`），其余一律回退默认 |
+| **取值** | 门户 `utils/language.js` 的默认值原先是 `'th-TH'`（i18n 是 `'zh-CN'`）→ 同一页面上「界面语言」和「商品字段语言」各走各的默认值 → 统一成 i18n 的默认值 |
+| **落盘** | 门户语言下拉改成 `@change="changeLanguage($event.target.value)"`；`changeLanguage` 再挡一层白名单 |
+| **落盘** | 合作方登录页的 `persistLocale` 读的是 `locale.value`，而 locale 是**异步**切过去的（先拉语言包）→ 事件触发时它还是**旧值** → 存的是旧语言码。改用事件里带的新值 |
+| **落盘** | 合作方 App.vue 的下拉原先直接 `v-model="locale"`（同步切 locale，包还没到 → 闪一下中文）→ 改成「先拉包再切」 |
+| **取值** | 门户 `main.js` 补上 `ensureLocale(...).finally(() => app.mount(...))`，与 partner/admin 对齐 |
+| **取值** | 门户 `api/*.js` 发的 `Accept-Language` 也走白名单 |
+| **加载** | 三端 `ensureLocale` 改用**自己记账**的 `loadedLocales`（不再问 `messages[locale]`）—— 见 78.4 |
+| **加载** | 新增 `applyCurrencyCodeToLocale(i18n, locale)`：语言包加载完**再补一次**货币文案（`setLocaleMessage` 是整段替换，会把 merge 进去的货币文案冲掉） |
+
+### 78.7 护栏
+
+**`tests/vue/i18n.localeResolve.test.js`（16 例）**
+
+- 三端 `resolveLocale`：合法值原样返回；`'[object Event]'` / `'undefined'` / `''` / `'fr-FR'` / 非字符串 → 一律回退默认
+- 三端的白名单必须一致（否则某一端会偷偷回退）
+- 三端 `main.js`：**`ensureLocale` 必须出现在 `app.mount` 之前**（结构性护栏）
+- 三端「**已加载不能靠 `messages[locale]` 判断**」：先把触发条件摆出来
+  （`mergeLocaleMessage('en-US', {common:{…}})` 造一个残缺条目），
+  再调 `ensureLocale('en-US')` → 断言**真正的语言包**到位了
+  （残缺条目只有 `common` 一段；真包有几十上百段）
+
+**`tests/e2e/portal-language-switch.spec.js`（8 例 × 2 project）**
+
+- LG-1 切到泰文 → localStorage 存的是**合法语言码**（不是 Event 对象）
+- LG-2 带泰文语言码打开 → 首屏框架**没有中文残留**
+- LG-3 语言码是脏值 → 页面正常打开、语言回退默认，并**顺手把脏值改回来**
+- LG-4 切到英文 → 刷新后仍然是英文
+- **LG-5 会话中切到英文 → 界面立刻变英文**（这条是补上的：前四条只查了
+  localStorage 与刷新后的状态，**漏掉了"当场切完是什么样子"** —— 而真凶就藏在那儿）
+- LG-P1/LG-P2 合作方端同上两条
+- **LG-A1 管理端切到泰文 → 侧边栏变泰文**（管理端之前是 100% 命中：泰文包从没加载过）
+
+> 断言里有个坑：语言下拉的**选项名「中文」**在泰语界面里也该写作「中文」
+> （那是语言名本身，不是没翻译）→ 所以取文案时必须**把 `<select>` 排除掉**，
+> 否则这条护栏永远红、最后就会被当成"已知问题"忽略掉。
+
+### 78.8 反向验证（四处，逐个撤掉修复看护栏变红）
+
+| 撤掉什么 | 谁变红 | 现象 |
+|---|---|---|
+| 门户 `@change` 改回传 Event + 去掉白名单 | LG-1、LG-4 | `Expected "th-TH"` / **`Received "[object Event]"`** —— 与生产事故一模一样 |
+| 门户 `main.js` 的「先 ensureLocale 再 mount」 | LG-2、LG-4 + vue 顺序护栏 | 首屏混语重现（หน้าแรก + 登录/注册/用户协议） |
+| 合作方 `persistLocale` 改回读 `locale.value` | LG-P1 | 存的是**旧**语言码 |
+| 三端 `ensureLocale` 改回用 `messages[locale]` 判断 | LG-5、LG-A1 + vue 三端各 1 例 | 界面回退中文；vue 端报「现在只有 **1 个 key**」（正是那个残缺条目） |
+
+四次都只红对应的用例，没有波及别的护栏。
+
+> 反向验证这一轮才明白：**前三条护栏全是"假绿"** ——
+> 它们查的是 localStorage 与刷新后的状态，而真 bug 发生在
+> 「**当场切换的那一刻**」。所以补了 LG-5 / LG-A1 两条会话内断言。
+
+### 78.9 顺带查清的一件事（不是本轮的锅）
+
+生产商品的内容现状（只读查询，2026-12-03）：
+
+- 17 个上架商品，**全部没有泰文名**（`name_th` 全空）
+- **16 个没有描述**；唯一有描述的那个写的是 `"MBAR 9K"`（等于没写）
+- 4 个分类里 **3 个是空的**（MBAR 10K / 12K / WEED 都没有商品）
+
+也就是说：这套站目前**一个商品详情页的内容都是空的**。这是**运营内容债**（D6），
+不是代码债 —— 但它比本轮修的任何代码问题都更影响成交。
+
+### 78.10 生产对照（修复前 → 修复后）
+
+在生产上实测管理端登录页切泰文（**不需要管理员密码**就能验）：
+
+| | 修复前 | 修复后 |
+|---|---|---|
+| `<html lang>` | `th-TH` | `th-TH` |
+| 下拉框自身 | ไทย | ไทย |
+| 「商城管理系统 / 请使用管理员账户登录 / 记住我 / 立即登录」 | **中文** | **泰文** |
+| 真正下载的语言包 | 无（en-US/th-TH 的 chunk 根本没请求） | 有 |
+
+修复前那一屏正是"用户以为切了、其实没切"的典型样子：
+**只有下拉框变了，页面没变**。
+
+### 78.11 顺手查清：语言包本身到底翻没翻？
+
+管理端的泰文/英文包**从来没被加载过**（见 78.4），
+那 1234 个 key 一次都没在浏览器里出现过 —— 也就没人知道它翻没翻。
+
+写了 `scripts/audit/i18n-untranslated-scan.mjs` 逐 key 比对三份包
+（判据：与中文**逐字相同** = 确定没翻；值里**仍有汉字** = 需人工确认）：
+
+| 端 | key 总数 | 与中文逐字相同 | 目标语言里仍含汉字 |
+|---|---|---|---|
+| portal | 667 | 11 | **0** |
+| partner | 206 | 4 | **0** |
+| admin | 1234 | 9 | **0** |
+
+那 11 / 4 / 9 条「逐字相同」的，全都是**本来就该一样**的：
+
+- `language.chinese` / `language.thai` / `language.english` —— **语言名本身**
+- `common.currency` / `product.fxUSD` / `currencyThbSymbol` —— **货币符号**
+- `*.sku` / `*.ip` / `*.id` / `formatXlsx` —— **缩写**
+
+**结论：语言包是翻好的，坏的只是"从来没被加载"。**
+这也说明这一轮的修复不是"翻译没做"，而是**把已经做好的东西接上了**。

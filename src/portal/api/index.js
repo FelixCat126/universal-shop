@@ -1,6 +1,7 @@
 import axios from 'axios'
 import config from '../../config/index.js'
 import { useUserStore } from '../stores/user.js'
+import { resolveLocale } from '../i18n/index.js'
 // 移除循环依赖 - 在拦截器中动态导入
 
 // 创建axios实例
@@ -22,7 +23,8 @@ api.interceptors.request.use(
     }
 
     // 添加语言头
-    const language = localStorage.getItem('language') || 'th-TH'
+    // 语言码只认白名单（第 78 轮：脏值会让整站语言失效）
+    const language = resolveLocale(localStorage.getItem('language'))
     config.headers['Accept-Language'] = language
 
     // 开发环境下打印请求信息

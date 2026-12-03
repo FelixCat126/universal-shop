@@ -62,10 +62,11 @@
             -->
             <div class="hidden sm:flex flex-nowrap items-center gap-1 sm:gap-2">
               <span class="text-xs text-gray-500 whitespace-nowrap hidden lg:inline">{{ t('language.label') }}</span>
-              <select 
+              <select
                 v-model="currentLanguage"
-                @change="changeLanguage"
-                class="portal-lang-select border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+                data-testid="language-select"
+                @change="changeLanguage($event.target.value)"
+                class="portal-lang-select border border-gray-300 rounded-md focus:ring-blue-500 focus:ring-blue-500"
               >
                 <option value="zh-CN">{{ t('language.chinese') }}</option>
                 <option value="th-TH">{{ t('language.thai') }}</option>
@@ -208,9 +209,10 @@
       <div class="sm:hidden mb-3 flex items-center justify-center gap-2">
         <select
           v-model="currentLanguage"
-          @change="changeLanguage"
+          data-testid="language-select"
+          @change="changeLanguage($event.target.value)"
           :aria-label="t('language.label')"
-          class="portal-lang-select border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+          class="portal-lang-select border border-gray-300 rounded-md focus:ring-blue-500 focus:ring-blue-500"
         >
           <option value="zh-CN">{{ t('language.chinese') }}</option>
           <option value="th-TH">{{ t('language.thai') }}</option>
@@ -271,7 +273,7 @@ import ToastContainer from './components/ui/Toast/ToastContainer.vue'
 import CookieBanner from './components/CookieBanner.vue'
 import i18n from './i18n'
 import { fetchAndApplyCurrencyUnit } from '../utils/currencyI18n.js'
-import { ensureLocale } from './i18n/index.js'
+import { ensureLocale, resolveLocale } from './i18n/index.js'
 import { usePortalCurrencyStore } from './stores/portalCurrency.js'
 
 // 门户端主应用组件已加载
@@ -316,9 +318,12 @@ const portalCurrency = usePortalCurrencyStore()
 const currentLanguage = computed({
   get: () => locale.value,
   set: (val) => {
+    // 只认白名单里的语言码（第 78 轮：脏值会把整站语言带崩）
+    const safe = resolveLocale(val, '')
+    if (!safe) return
     // 语言包是按需加载的：切到未加载的语言前先把它拉下来，
     // 否则那一瞬间界面会显示成 fallback（中文）或裸 key
-    ensureLocale(val).then(() => { locale.value = val })
+    ensureLocale(safe).then(() => { locale.value = safe })
   }
 })
 
@@ -397,10 +402,17 @@ const updatePageTitle = () => {
 
 // 切换语言：**不**动展示币种。
 // 语言是给人看的，币种是钱的事 —— 用户手动选过就尊重他，没选过就跟随站点配置的结算币种。
+//
+// ⚠️ 第 78 轮修的真实事故：
+//   以前模板写的是 `@change="changeLanguage"` —— 原生 `<select>` 的 change 事件
+//   传给回调的是 **Event 对象**，不是选中的值 → `localStorage.language`
+//   被写成 `'[object Event]'` → 之后每次打开站点语言都废掉（回退中文），
+//   页面上却没有任何提示。
+//   现在模板传的是 `$event.target.value`；这里再挡一层：**只接受白名单里的语言码**，
+//   宁可这次不落盘，也不能把脏值写进去把整站语言机制带崩。
 const changeLanguage = (val) => {
-  // 用事件带的新值，不要读 currentLanguage.value ——
-  // 语言包是异步加载的，setter 还没把 locale 换过去，读到的会是旧值
-  const lang = val ?? currentLanguage.value
+  const lang = resolveLocale(val, '')
+  if (!lang) return
   localStorage.setItem('language', lang)
 
   window.dispatchEvent(new CustomEvent('language-changed', {
@@ -522,10 +534,13 @@ onMounted(async () => {
   window.addEventListener('scroll', onScroll, { passive: true })
 
   // 从localStorage恢复语言设置，默认中文
-  const savedLanguage = localStorage.getItem('language') || 'zh-CN'
+  // ⚠️ 必须过白名单：localStorage 里的语言码可能已经被写坏了
+  //    （第 78 轮实测到 '[object Event]'），脏值会让整站语言直接废掉。
+  const savedLanguage = resolveLocale(localStorage.getItem('language'))
   localStorage.setItem('language', savedLanguage)
 
   // 语言包按需加载：恢复的语言若还没下过，先加载再切（避免闪一下 fallback）
+  // （main.js 已在 mount 前预载过，这里是幂等兜底）
   await ensureLocale(savedLanguage)
   locale.value = savedLanguage
   // <html lang> 跟着界面语言走（保存的语言可能与默认值相同 → watcher 不触发，这里兜底）

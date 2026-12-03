@@ -2,7 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
-import i18n from './i18n'
+import i18n, { ensureLocale } from './i18n'
 import { registerMotionParallax } from './composables/useScrollParallax.js'
 import './style.css'
 
@@ -115,6 +115,28 @@ window.addEventListener('vite:preloadError', (event) => {
   reloadForStaleChunk()
 })
 
-app.mount('#app')
+/**
+ * 语言包**先加载再挂载**（与 partner / admin 同一套做法，第 78 轮补齐）。
+ *
+ * ## 为什么门户以前不一样（后果是什么）
+ *
+ * `createI18n` 的初始 locale 直接取 localStorage，
+ * 但 `messages` 里**只有 zh-CN** —— 于是：
+ *
+ *   1. 首帧渲染时 locale 已经是 'th-TH'，可 th-TH 的语言包还在下载
+ *      → vue-i18n 回退到 zh-CN → **首帧必然是中文**
+ *   2. 语言包到位后 App.vue 执行 `locale.value = savedLanguage`
+ *      —— 那是**同值赋值**，Vue 的响应式**不触发** → 部分文案停在中文
+ *      → 首屏出现「หน้าแรก（泰文）+ 登录/注册/用户协议（中文）」的混语
+ *
+ * partner / admin 早就是「先 ensureLocale 再 mount」，所以只有门户犯这个毛病。
+ *
+ * 现在：语言包在挂载前就位 → **首帧就是用户上次选的语言**；
+ * 且 locale 是在 createI18n 之后**真的改过一次**（zh-CN → 目标语言），
+ * 响应式正常触发，不会再有"一半一半"。
+ */
+ensureLocale(i18n.global.locale.value).finally(() => {
+  app.mount('#app')
+})
 
 // 应用已挂载到DOM

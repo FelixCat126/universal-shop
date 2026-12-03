@@ -56,12 +56,20 @@ function displayFor (locale, code) {
 }
 
 /**
+ * 上一次应用的货币代码。
+ *
+ * 用来在**语言包加载之后**把货币文案补回去（见 applyCurrencyCodeToLocale）。
+ */
+let lastCurrencyCode = 'THB'
+
+/**
  * @param {import('vue-i18n').I18n} i18n
  * @param {unknown} code
  */
 export function applyCurrencyCodeToI18n (i18n, code) {
   if (!i18n?.global?.mergeLocaleMessage) return
   const c = normalizeCurrencyCode(code)
+  lastCurrencyCode = c
   for (const loc of CURRENCY_I18N_LOCALES) {
     const row = displayFor(loc, c)
     i18n.global.mergeLocaleMessage(loc, {
@@ -71,6 +79,34 @@ export function applyCurrencyCodeToI18n (i18n, code) {
       }
     })
   }
+}
+
+/**
+ * 给**单个**语言补上货币文案（第 78 轮）。
+ *
+ * ## 为什么需要它
+ *
+ * `setLocaleMessage` 是**整段替换**（不是深合并）：
+ * 语言包加载完成时会把这个语言的消息整个换掉 →
+ * 之前 merge 进去的 `common.currency` 就被冲掉了 →
+ * **切语言后金额符号会退回语言包里的默认值（฿）**，
+ * 而站点实际结算币种可能是 USD。
+ *
+ * 所以语言包加载完要**再补一次**货币文案。
+ *
+ * @param {import('vue-i18n').I18n} i18n
+ * @param {string} locale
+ */
+export function applyCurrencyCodeToLocale (i18n, locale) {
+  if (!i18n?.global?.mergeLocaleMessage) return
+  if (!CURRENCY_I18N_LOCALES.includes(locale)) return
+  const row = displayFor(locale, lastCurrencyCode)
+  i18n.global.mergeLocaleMessage(locale, {
+    common: {
+      currency: row.currency,
+      currencyName: row.currencyName
+    }
+  })
 }
 
 /**

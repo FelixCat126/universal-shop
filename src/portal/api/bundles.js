@@ -3,6 +3,7 @@
  */
 import axios from 'axios'
 import config from '../../config/index.js'
+import { resolveLocale } from '../i18n/index.js'
 
 // 创建axios实例
 const api = axios.create({
@@ -15,7 +16,8 @@ api.interceptors.request.use(
   (config) => {
     // 套餐接口为公开接口，无需认证头
     // 添加语言标识
-    const language = localStorage.getItem('language') || 'th-TH'
+    // 语言码只认白名单（第 78 轮：脏值会让整站语言失效）
+    const language = resolveLocale(localStorage.getItem('language'))
     config.headers['Accept-Language'] = language
 
     return config
