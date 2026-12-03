@@ -36,8 +36,19 @@ export function uniqueName (prefix) {
   return `${prefix} ${String(Date.now()).slice(-6)}`
 }
 
+/**
+ * 管理员令牌**按 worker 缓存**。
+ *
+ * 为什么缓存：每个合作方用例都要造夹具商品 → 都要管理员令牌 → 都要调一次
+ * `/api/admin/login`。而登录接口有**每 IP 10 次/15 分钟**的限流，
+ * 反复登录既慢又可能撞限流（登录成功后计数会被扣掉，但**失败的**登录会累计）。
+ * 一个 worker 只登录一次 → 令牌复用。
+ */
+let adminTokenCache = null
+
 /** 拿一个管理员 token（合作方用例要通过管理端接口造商品） */
 export async function adminToken (request) {
+  if (adminTokenCache) return adminTokenCache
   // ⚠️ username 要的是**字符串**，不是整个对象
   // （写成 ADMIN_USER 会把 {username,password} 整个当用户名发出去 → Sequelize 报 500）
   const login = await request.post('/api/admin/login', {
@@ -46,7 +57,8 @@ export async function adminToken (request) {
   if (!login.ok()) {
     throw new Error(`管理员登录失败：${login.status()} ${(await login.text()).slice(0, 150)}`)
   }
-  return (await login.json()).data.token
+  adminTokenCache = (await login.json()).data.token
+  return adminTokenCache
 }
 
 /**

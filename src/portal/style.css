@@ -128,14 +128,21 @@ body {
 }
 
 /* ===== 复选框（第 74 轮）=====
- * 点击/聚焦**不得出现边框环**。
+ * 点击时**不得出现边框环**，但**键盘导航必须看得见焦点**。
+ *
+ * 为什么不能一刀切 `:focus { outline: none }`：
+ * 那样**键盘用户 Tab 到复选框时完全看不到焦点在哪**
+ * —— 自己在第 74 轮踩了这个坑（初版把 :focus-visible 也清了）。
+ *
+ * 正确的区分靠 `:focus-visible`：
+ *   · **鼠标点击** → 只匹配 :focus，不匹配 :focus-visible → 去掉边框环 ✓
+ *   · **键盘 Tab / Space** → 匹配 :focus-visible → 保留焦点指示 ✓
  *
  * Tailwind forms 插件给原生复选框默认加 focus ring（蓝色一圈），
  * 模板里的 focus:ring-* 类已移除，这里再兜底：
  * 未分层 CSS 优先于任何 layer → 能压过插件与工具类，不需要逐个改模板。
  */
-input[type='checkbox']:focus,
-input[type='checkbox']:focus-visible {
+input[type='checkbox']:focus:not(:focus-visible) {
   outline: none !important;
   box-shadow: none !important;
 }

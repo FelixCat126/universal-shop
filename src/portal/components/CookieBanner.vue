@@ -19,24 +19,34 @@
     role="region"
     :aria-label="t('cookie.title')"
   >
-    <div class="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div class="min-w-0 text-sm text-gray-700">
-        <p class="font-medium text-gray-900">{{ t('cookie.title') }}</p>
-        <p class="mt-1 leading-relaxed">{{ t('cookie.body') }}</p>
-        <router-link
-          to="/privacy"
-          class="mt-1 inline-flex items-center min-h-[32px] text-blue-600 underline hover:text-blue-700"
-        >{{ t('legal.privacyLink') }}</router-link>
-      </div>
-      <div class="flex shrink-0 items-center gap-2">
+    <!--
+      布局（第 75 轮）：**标题与按钮同一行**，正文另起一行。
+      原来手机端是"标题+正文+链接"一块、按钮再单独一行 →
+      横幅在手机上占掉约 1/3 屏，**商品列表被挡在下面**（首次访客第一眼看到的是声明，不是货）。
+      现在按钮右上、正文两行 → 省下一整行（约 48px）。
+    -->
+    <div class="mx-auto flex max-w-5xl flex-col gap-1.5">
+      <div class="flex items-start justify-between gap-3">
+        <p class="font-medium text-gray-900 text-sm">{{ t('cookie.title') }}</p>
         <button
           type="button"
-          class="min-h-[44px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          class="shrink-0 min-h-[44px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
           @click="accept"
         >
           {{ t('cookie.accept') }}
         </button>
       </div>
+      <p class="text-xs leading-relaxed text-gray-600">
+        {{ t('cookie.body') }}
+        <!--
+          链接单独占一行、给 32px 热区（ML-6 的底线）：
+          塞进正文里它只有 20px 高（text-xs 的行高）→ 违反触控热区护栏。
+        -->
+        <router-link
+          to="/privacy"
+          class="mt-0.5 inline-flex items-center min-h-[32px] text-blue-600 underline hover:text-blue-700"
+        >{{ t('legal.privacyLink') }}</router-link>
+      </p>
     </div>
   </div>
 </template>

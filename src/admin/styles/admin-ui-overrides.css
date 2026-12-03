@@ -276,6 +276,15 @@ html body .el-checkbox__original:focus + .el-checkbox__inner {
   box-shadow: none !important;
 }
 
+/*
+ * 但**键盘导航必须看得见焦点**（第 74 轮自己踩的坑）：
+ * 初版一刀切清了 focus 环 → Tab 过去完全不知道焦点在哪。
+ * 区分办法：键盘操作时原生 input 会匹配 :focus-visible → 这时把焦点环加回来。
+ */
+html body .el-checkbox__original:focus-visible + .el-checkbox__inner {
+  box-shadow: 0 0 0 2px #409eff !important;
+}
+
 html body .el-checkbox__label {
   pointer-events: none;
 }

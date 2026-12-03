@@ -19,6 +19,7 @@
  *   CK-2 行为：点文字**不**切换勾选；点勾选框本身切换
  *   CK-3 样式：点击后 computed box-shadow === 'none'（无 focus ring）
  *   CK-4 管理端 el-checkbox：点文字不切换、点框切换、无 box-shadow
+ *   CK-5 **键盘导航时焦点必须可见**（第 74 轮自己踩的坑）
  */
 import { test, expect } from '@playwright/test'
 
@@ -78,6 +79,46 @@ test.describe('复选框交互契约', () => {
         `第 ${i + 1} 个勾选框：点击后不该有 outline`
       ).toBe(true)
     }
+  })
+
+  test('CK-5 键盘 Tab 导航时焦点必须可见（不能一刀切清 focus 环）', async ({ page }) => {
+    await page.goto('/portal/register')
+    await page.waitForLoadState('domcontentloaded')
+
+    const box = page.locator('input[type="checkbox"]').first()
+    await expect(box).toBeVisible({ timeout: 15_000 })
+
+    // 用**键盘**到达（el.focus() 在无鼠标上下文时也会匹配 :focus-visible，
+    // 测不出区别 → 后面再按 Tab/Shift+Tab 制造真实键盘上下文）
+    await box.focus()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+    await page.waitForTimeout(300)
+
+    const focusState = await page.evaluate(() => {
+      const el = document.activeElement
+      if (!el || el.type !== 'checkbox') return { onCheckbox: false }
+      const cs = getComputedStyle(el)
+      return {
+        onCheckbox: true,
+        focusVisible: el.matches(':focus-visible'),
+        boxShadow: cs.boxShadow,
+        outlineStyle: cs.outlineStyle,
+        outlineWidth: cs.outlineWidth
+      }
+    })
+
+    expect(focusState.onCheckbox, '焦点应落在复选框上').toBe(true)
+    expect(focusState.focusVisible, '键盘操作时应匹配 :focus-visible').toBe(true)
+
+    const hasIndicator =
+      (focusState.boxShadow && focusState.boxShadow !== 'none') ||
+      (focusState.outlineStyle !== 'none' && focusState.outlineWidth !== '0px')
+    expect(
+      hasIndicator,
+      `键盘导航到复选框时必须有焦点指示（box-shadow=${focusState.boxShadow} outline=${focusState.outlineStyle} ${focusState.outlineWidth}）—— ` +
+      '不能为了"点击不出现边框"把键盘焦点也一起清掉'
+    ).toBe(true)
   })
 
   test('CK-4 管理端 el-checkbox：文字区不可点、点框切换、无 box-shadow', async ({ page }) => {

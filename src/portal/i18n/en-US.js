@@ -714,7 +714,7 @@ export default {
   },
   cookie: {
     title: 'About cookies and local storage',
-    body: 'This site uses browser local storage (localStorage) to keep you signed in and remember your language and currency preferences. It is not used for advertising tracking and your personal information is never shared with third parties. Clearing your browser data will sign you out.',
+    body: 'We use browser local storage (localStorage) to keep you signed in and remember your language and currency. It is not used for ad tracking, and your data is never shared with third parties. Clearing browser data signs you out.',
     accept: 'Got it',
     learnMore: 'Learn more'
   },
