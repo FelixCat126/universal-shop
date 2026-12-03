@@ -27,7 +27,11 @@
         <AppIcon name="download" />
         {{ t('exportTasks.submit') }}
       </el-button>
-      <el-button :loading="loading" @click="load">
+      <!--
+        纯图标按钮：**必须有可读的名字**（屏幕阅读器读不出图标），
+        悬停也要能看到提示（第 74 轮换图标后更明显）。
+      -->
+      <el-button :loading="loading" @click="load" :aria-label="t('common.refresh')" :title="t('common.refresh')">
         <AppIcon name="refresh" />
       </el-button>
     </div>

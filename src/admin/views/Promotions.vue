@@ -198,6 +198,8 @@
                     class="tier-remove"
                     :disabled="promotionForm.tiers.length <= 1"
                     @click="removeTier(index)"
+                    :aria-label="t('promotions.removeTier')"
+                    :title="t('promotions.removeTier')"
                   >
                     <AppIcon name="delete" />
                   </el-button>

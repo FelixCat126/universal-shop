@@ -234,6 +234,8 @@
                   class="item-remove"
                   :disabled="bundleForm.items.length <= 1"
                   @click="removeItem(index)"
+                  :aria-label="t('bundles.removeItem')"
+                  :title="t('bundles.removeItem')"
                 >
                   <AppIcon name="delete" />
                 </el-button>
