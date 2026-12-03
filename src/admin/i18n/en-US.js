@@ -957,12 +957,16 @@ export default {
     },
     nameTh: 'Thai name',
     nameThHint: 'The name Thai customers see in the Thai interface. Leave empty to use the name above.',
+    descriptionTh: 'Thai description',
+    descriptionThHint: 'The product description Thai customers see on the Thai interface. Leave empty to fall back to the description above.',
+    descriptionEn: 'English description',
+    descriptionEnHint: 'The product description English customers see on the English interface. Leave empty to fall back to the description above.',
     content: {
       missingNameTh: 'Missing Thai name',
       missingDescription: 'Missing description'
     },
     viewDetails: 'View details',
-    csvHint: 'The first row must be a header. Supported columns: id / name / name_th / category / price / stock / points / description / image. Rows with an id update that product; rows without an id create a new one. The image column accepts a remote image URL (http/https) which is downloaded and stored locally; URLs pointing at internal addresses are rejected during preview.',
+    csvHint: 'The first row must be a header. Supported columns: id / name / name_th / category / price / stock / points / description / description_th / description_en / image. Rows with an id update that product; rows without an id create a new one. The image column accepts a remote image URL (http/https) which is downloaded and stored locally; URLs pointing at internal addresses are rejected during preview.',
     bulkActivate: 'Activate',
     bulkDeactivate: 'Deactivate',
     bulkSelected: '{count} product(s) selected',
@@ -1051,6 +1055,8 @@ export default {
       enterName: 'Please enter product name',
       enterAlias: 'Please enter product alias (optional)',
       enterDescription: 'Please enter product description',
+      enterDescriptionTh: 'Enter the Thai description (optional)',
+      enterDescriptionEn: 'Enter the English description (optional)',
       enterPrice: 'Price in THB',
       enterPoints: 'Points required to purchase; 0 = no requirement',
       enterStock: 'Please enter stock quantity'

@@ -214,7 +214,11 @@ class ProductController {
             'status',
             'created_at',
             // 摘要：LEFT 按**字符**截断（不是字节），中文不会被切坏
-            [sequelize.literal('LEFT("Product"."description", 200)'), 'description']
+            [sequelize.literal('LEFT("Product"."description", 200)'), 'description'],
+            // 多语言描述（第 79 轮）：门户按语言取 description_th / description_en，
+            // 列表接口不返回的话，卡片上就会退回基础字段（泰语顾客看到中文文案）。
+            [sequelize.literal('LEFT("Product"."description_th", 200)'), 'description_th'],
+            [sequelize.literal('LEFT("Product"."description_en", 200)'), 'description_en']
           ]
 
       /**
@@ -497,6 +501,8 @@ class ProductController {
         name_th: nameTh,        // 泰文名（第 54 轮）：泰国顾客看到的名字
         alias,
         description,
+        description_th: descriptionTh,   // 泰文描述（第 79 轮）
+        description_en: descriptionEn,   // 英文描述（第 79 轮）
         category_id: category_id_raw,
         price,
         stock,
@@ -606,6 +612,9 @@ class ProductController {
         name_th: nameTh || null,   // 泰文名（第 54 轮）
         alias: alias || null,
         description,
+        // 多语言描述（第 79 轮）：空串视为"清空"
+        description_th: descriptionTh || null,
+        description_en: descriptionEn || null,
         category_id: cid,
         price: priceNum,
         stock: stockNum,
@@ -660,6 +669,8 @@ class ProductController {
         name_th: nameTh,        // 泰文名（第 54 轮）
         alias,
         description,
+        description_th: descriptionTh,   // 泰文描述（第 79 轮）
+        description_en: descriptionEn,   // 英文描述（第 79 轮）
         category_id: patchCidRaw,
         price,
         stock,
@@ -803,6 +814,9 @@ class ProductController {
         name_th: nameTh !== undefined ? (nameTh || null) : product.name_th,
         alias: alias !== undefined ? (alias || null) : product.alias,
         description: description !== undefined ? description : product.description,
+        // 多语言描述（第 79 轮）：传空串视为"清空"（与 name_th 同款口径）
+        description_th: descriptionTh !== undefined ? (descriptionTh || null) : product.description_th,
+        description_en: descriptionEn !== undefined ? (descriptionEn || null) : product.description_en,
         category_id: nextCategoryId,
         price: nextPrice,
         // 库存走**原子增量**（delta 为 0 时不写，省一次无谓的写）
@@ -900,13 +914,34 @@ class ProductController {
           failed.push({ id: item?.id ?? null, reason: '无效的商品 ID' })
           continue
         }
-        const nameTh = typeof item?.name_th === 'string' ? item.name_th.trim() : ''
-        if (!nameTh) {
-          failed.push({ id, reason: '泰文名为空（不覆盖原有内容）' })
+        /**
+         * 四个内容字段（第 79 轮扩展：原来只有 name_th）。
+         *
+         * 口径统一：**留空 = 不动它**；给了值 = 写入（覆盖）。
+         * 要"只填空位"是**调用方**的责任（脚本会先查库再决定发什么）。
+         */
+        const asText = (v) => (typeof v === 'string' ? v.trim() : '')
+        const fields = {
+          name_th: asText(item?.name_th),
+          description: asText(item?.description),
+          description_th: asText(item?.description_th),
+          description_en: asText(item?.description_en)
+        }
+        const present = Object.entries(fields).filter(([, v]) => v)
+        if (!present.length) {
+          failed.push({ id, reason: '没有要补的内容字段（留空表示不覆盖原有内容）' })
           continue
         }
-        if (nameTh.length > 200) {
+        if (fields.name_th.length > 200) {
           failed.push({ id, reason: '泰文名超过 200 字' })
+          continue
+        }
+        if (
+          fields.description.length > 2000 ||
+          fields.description_th.length > 2000 ||
+          fields.description_en.length > 2000
+        ) {
+          failed.push({ id, reason: '描述超过 2000 字' })
           continue
         }
 
@@ -917,16 +952,16 @@ class ProductController {
           continue
         }
 
-        product.name_th = nameTh
+        for (const [field, value] of present) product[field] = value
         await product.save()
-        updated.push({ id, name_th: nameTh })
+        updated.push({ id, ...Object.fromEntries(present) })
       }
 
       if (updated.length) await clearResponseCache()
 
       res.json({
         success: true,
-        message: `已补 ${updated.length} 个商品的泰文名`,
+        message: `已补 ${updated.length} 个商品的文案`,
         data: { updated, failed }
       })
     } catch (error) {

@@ -239,8 +239,8 @@ const template = computed(() => {
     }
   }
   return {
-    header: 'id,name,name_th,category,price,stock,points,description,image',
-    sample: ',示例商品,ตัวอย่าง,电子烟,100,50,0,这是一个示例,/uploads/products/example.png'
+    header: 'id,name,name_th,category,price,stock,points,description,description_th,description_en,image',
+    sample: ',示例商品,ตัวอย่าง,电子烟,100,50,0,这是一个示例,คำอธิบายภาษาไทย,English description,/uploads/products/example.png'
   }
 })
 

@@ -244,7 +244,7 @@ describe('CSV 导出', () => {
     }))
 
     const text = await exportProductsCsv()
-    expect(text).toContain('id,name,name_th,category,price,stock,points,description,image')
+    expect(text).toContain('id,name,name_th,category,price,stock,points,description,description_th,description_en,image')
     expect(text).toContain('往返商品')
     expect(text).toContain('รอบตัว')
 

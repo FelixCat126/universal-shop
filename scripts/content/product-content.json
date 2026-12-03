@@ -1,0 +1,130 @@
+{
+  "_说明": [
+    "生产商品的文案底稿（第 79 轮）。",
+    "",
+    "**键是商品名称，不是 id** ——",
+    "  用 id 定位是危险的：库里删掉再重建一个商品，id 就会错位，",
+    "  脚本会把文案写到**别的商品**上（实测过一次）。",
+    "  按名称定位找不到就跳过并报告，绝不猜。",
+    "",
+    "事实来源（**不是编的**）：商品包装图上印着 ——",
+    "  · 品牌：MBAR 9K（子品牌 Salt hub）",
+    "  · 规格：9000 PUFF（9000 口气）",
+    "  · 口味：包装正面印着的大写英文口味名",
+    "",
+    "所以这里的描述只复述这三件包装上已经写明的事，",
+    "**不写**电池容量、尼古丁含量、保质期等任何图上没写的东西。",
+    "",
+    "填表规则（脚本会遵守）：",
+    "  · **只填空位**，绝不覆盖运营已经改过的内容",
+    "  · description 写中文（基础字段，默认语言）",
+    "  · description_th / description_en 是按语言分列的描述"
+  ],
+  "products": {
+    "Apple ALOE-MBAR 9K": {
+      "name_th": "แอปเปิ้ลอาโล่ - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 苹果芦荟口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสแอปเปิ้ลอาโล่ · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Apple Aloe flavor · 9000 puffs",
+      "_overwrite": [
+        "description"
+      ]
+    },
+    "GRAPE ALOE-MBAR 9K": {
+      "name_th": "องุ่นอาโล่ - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 葡萄芦荟口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสองุ่นอาโล่ · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Grape Aloe flavor · 9000 puffs"
+    },
+    "BLUE ICE-MBAR 9K": {
+      "name_th": "บลูไอซ์ - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 蓝冰口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสบลูไอซ์ · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Blue Ice flavor · 9000 puffs"
+    },
+    "GRAPE LYCHEE-MBAR 9K": {
+      "name_th": "องุ่นลิ้นจี่ - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 葡萄荔枝口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสองุ่นลิ้นจี่ · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Grape Lychee flavor · 9000 puffs"
+    },
+    "KYOHO GRAPE-MBAR 9K": {
+      "name_th": "องุ่นเกียวโฮ - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 巨峰葡萄口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสองุ่นเกียวโฮ · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Kyoho Grape flavor · 9000 puffs"
+    },
+    "GRAPE-MBAR 9K": {
+      "name_th": "องุ่น - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 葡萄口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสองุ่น · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Grape flavor · 9000 puffs"
+    },
+    "MENTHOL FREEZE-MBAR 9K": {
+      "name_th": "เมนทอลฟรีซ - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 冰凉薄荷口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสเมนทอลเย็นสุขุม · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Menthol Freeze flavor · 9000 puffs"
+    },
+    "MIXBERRY-MBAR 9K": {
+      "name_th": "มิกซ์เบอร์รี่ - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 混合莓果口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสมิกซ์เบอร์รี่ · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Mixed Berry flavor · 9000 puffs"
+    },
+    "PEACH STRAWBERRY-MBAR 9K": {
+      "name_th": "พีชสตรอว์เบอร์รี่ - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 蜜桃草莓口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสพีชสตรอว์เบอร์รี่ · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Peach Strawberry flavor · 9000 puffs"
+    },
+    "PEACH-MBAR 9K": {
+      "name_th": "พีช - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 蜜桃口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสพีช · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Peach flavor · 9000 puffs"
+    },
+    "PINK BERRY-MBAR 9K": {
+      "name_th": "พิงค์เบอร์รี่ - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 粉红莓果口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสพิงค์เบอร์รี่ · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Pink Berry flavor · 9000 puffs"
+    },
+    "RAINBOW CANDY-MBAR 9K": {
+      "name_th": "เรนโบว์แคนดี้ - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 彩虹糖果口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสเรนโบว์แคนดี้ · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Rainbow Candy flavor · 9000 puffs"
+    },
+    "SOUR GUMMY-MBAR 9K": {
+      "name_th": "ซาวร์กัมมี - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 酸软糖口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสซาวร์กัมมี · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Sour Gummy flavor · 9000 puffs"
+    },
+    "SPARKLING LEMON-MBAR 9K": {
+      "name_th": "สปาร์กกลิงเลมอน - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 气泡柠檬口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสเลมอนซับเฟรช · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Sparkling Lemon flavor · 9000 puffs"
+    },
+    "STRAWBERRY MILKSHAKE-MBAR 9K": {
+      "name_th": "สตรอว์เบอร์รี่มิลค์เชค - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 草莓奶昔口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสสตรอว์เบอร์รี่มิลค์เชค · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Strawberry Milkshake flavor · 9000 puffs"
+    },
+    "WATERMELON BUBBLEGUM-MBAR 9K": {
+      "name_th": "แตงโมบับเบิลกัม - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · 西瓜泡泡糖口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสแตงโมบับเบิลกัม · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Watermelon Bubblegum flavor · 9000 puffs"
+    },
+    "ZAPPLE-MBAR 9K": {
+      "name_th": "ซัปเปิ้ล - MBAR 9K",
+      "description": "MBAR 9K（Salt hub）一次性电子烟 · Zapple 苹果口味 · 9000 口气",
+      "description_th": "MBAR 9K (Salt hub) บุหรี่อิเล็กทรอนิกส์แบบใช้แล้วทิ้ง · รสซัปเปิ้ล (Zapple) · 9000 พัฟ",
+      "description_en": "MBAR 9K (Salt hub) disposable vape · Zapple apple flavor · 9000 puffs"
+    }
+  }
+}

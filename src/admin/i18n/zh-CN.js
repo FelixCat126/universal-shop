@@ -956,12 +956,16 @@ export default {
     },
     nameTh: '泰文名',
     nameThHint: '泰国顾客在泰语界面上看到的名字。留空则显示上面的商品名称。',
+    descriptionTh: '泰文描述',
+    descriptionThHint: '泰语界面上顾客看到的商品描述。留空则回退到上面的描述。',
+    descriptionEn: '英文描述',
+    descriptionEnHint: '英语界面上顾客看到的商品描述。留空则回退到上面的描述。',
     content: {
       missingNameTh: '缺泰文名',
       missingDescription: '缺描述'
     },
     viewDetails: '查看详情',
-    csvHint: 'CSV 第一行必须是表头，支持的列：id / name / name_th / category / price / stock / points / description / image。带 id 的行会更新对应商品，不带 id 的行会新建。image 列可以填远程图片地址（http/https），系统会下载并转存到本地；指向内网的地址会在预览阶段被拦下。',
+    csvHint: 'CSV 第一行必须是表头，支持的列：id / name / name_th / category / price / stock / points / description / description_th / description_en / image。带 id 的行会更新对应商品，不带 id 的行会新建。image 列可以填远程图片地址（http/https），系统会下载并转存到本地；指向内网的地址会在预览阶段被拦下。',
     bulkActivate: '批量上架',
     bulkDeactivate: '批量下架',
     bulkSelected: '已选 {count} 个商品',
@@ -1050,6 +1054,8 @@ export default {
       enterName: '请输入产品名称',
       enterAlias: '请输入产品别名（可选）',
       enterDescription: '请输入产品描述',
+      enterDescriptionTh: '请输入泰文描述（可选）',
+      enterDescriptionEn: '请输入英文描述（可选）',
       enterPrice: '请输入泰铢价格',
       enterPoints: '购买所需积分，0 表示不要求',
       enterStock: '请输入库存数量'

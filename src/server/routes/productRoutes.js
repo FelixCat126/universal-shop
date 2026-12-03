@@ -92,14 +92,22 @@ router.delete(
 // 批量操作：上下架 / 删除（一次最多 200 个）
 router.post('/bulk', authenticateAdmin, requirePermission('products'), logOperation('bulk_update_product', 'product'), ProductController.bulkUpdate)
 /**
- * 批量补泰文名（第 69 轮）：只改 name_th 这一个短字段。
- * 描述那种长文本走 CSV 往返（第 63 轮已打通）。
+ * 批量补商品文案（第 69 轮起；第 79 轮扩展到四个字段）。
+ *
+ *   name_th / description / description_th / description_en
+ *
+ * 口径：**留空 = 不动它**；给了值 = 写入。
+ * "只填空位"是调用方的责任（脚本会先查库再决定发什么）。
+ *
+ * 第 79 轮之前只支持 name_th 一个字段，描述要走 CSV 往返 ——
+ * 而生产实测 17 个上架商品**全部没有泰文名、16 个没有描述**
+ * （商品详情页全是空白的），所以把它扩成了"一次补齐四个字段"。
  */
 router.patch(
   '/bulk-content',
   authenticateAdmin,
   requirePermission('products'),
-  logOperation('bulk_fill_product_name_th', 'product'),
+  logOperation('bulk_fill_product_content', 'product'),
   ProductController.bulkContent
 )
 /**

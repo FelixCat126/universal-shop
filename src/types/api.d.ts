@@ -17,6 +17,8 @@ export interface Product {
   name_th?: string | null
   alias?: string | null
   description?: string | null
+  description_th?: string | null
+  description_en?: string | null
   category_id?: number | null
   price: number
   points: number

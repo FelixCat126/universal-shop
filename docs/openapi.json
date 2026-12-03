@@ -79,7 +79,17 @@
           "description": {
             "type": "string",
             "nullable": true,
-            "description": "产品描述"
+            "description": "产品描述（基础字段，默认语言用）"
+          },
+          "description_th": {
+            "type": "string",
+            "nullable": true,
+            "description": "泰文描述（门户 th-TH 用）"
+          },
+          "description_en": {
+            "type": "string",
+            "nullable": true,
+            "description": "英文描述（门户 en-US 用）"
           },
           "category_id": {
             "type": "integer",

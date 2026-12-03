@@ -48,6 +48,8 @@ export const CSV_COLUMNS = [
   'stock',
   'points',
   'description',
+  'description_th',
+  'description_en',
   'image'
 ]
 
@@ -66,6 +68,9 @@ const HEADER_ALIASES = {
   stock: ['stock', '库存', '数量'],
   points: ['points', '积分', '抵扣积分'],
   description: ['description', '描述', '说明', '简介'],
+  // 多语言描述（第 79 轮）：与 name_th 同一套思路 —— 单独一列，别塞进一格里
+  description_th: ['description_th', 'descriptionth', '泰文描述', '泰语描述', 'thai description'],
+  description_en: ['description_en', 'descriptionen', '英文描述', 'english description'],
   image: ['image', '图片', '图片url', 'image url', '图片地址']
 }
 
@@ -130,6 +135,9 @@ export function validateRow (cells, categoryMap) {
 
   values.name_th = cells.name_th == null ? '' : String(cells.name_th).trim().slice(0, 200)
   values.description = cells.description == null ? '' : String(cells.description).trim().slice(0, 2000)
+  // 多语言描述（第 79 轮）：与 description 同样的上限（2000 字）
+  values.description_th = cells.description_th == null ? '' : String(cells.description_th).trim().slice(0, 2000)
+  values.description_en = cells.description_en == null ? '' : String(cells.description_en).trim().slice(0, 2000)
   const rawImage = cells.image == null ? '' : String(cells.image).trim().slice(0, 500)
   values.image = rawImage
   values.image_is_remote = /^https?:\/\//i.test(rawImage)
@@ -363,6 +371,8 @@ export async function importProductCsv (buffer, options = {}) {
         if (present.has('name')) patch.name = values.name
         if (present.has('name_th')) patch.name_th = values.name_th || null
         if (present.has('description')) patch.description = values.description || null
+        if (present.has('description_th')) patch.description_th = values.description_th || null
+        if (present.has('description_en')) patch.description_en = values.description_en || null
         if (present.has('category')) patch.category_id = values.category_id
         if (present.has('price')) patch.price = values.price
         if (present.has('stock')) patch.stock = values.stock
@@ -383,6 +393,8 @@ export async function importProductCsv (buffer, options = {}) {
           name: values.name,
           name_th: values.name_th || null,
           description: values.description || null,
+          description_th: values.description_th || null,
+          description_en: values.description_en || null,
           category_id: values.category_id,
           price: values.price,
           stock: values.stock,
@@ -434,6 +446,8 @@ function productCsvLine (p) {
       case 'stock': return raw.stock == null ? '' : String(raw.stock)
       case 'points': return raw.points == null ? '' : String(raw.points)
       case 'description': return csvEscape(raw.description)
+      case 'description_th': return csvEscape(raw.description_th)
+      case 'description_en': return csvEscape(raw.description_en)
       case 'image': return csvEscape(raw.image)
       default: return ''
     }

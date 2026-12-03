@@ -506,6 +506,37 @@
           />
         </el-form-item>
 
+        <!--
+          多语言描述（第 79 轮）。
+
+          门户**早就**按语言取描述了（`getCurrentLanguageValue(product, 'description')`
+          会找 description_th / description_en / description_zh），
+          可库里**只有基础字段 description** —— 于是泰语/英语顾客
+          点进详情页，看到的是同一段中文文案。
+
+          生产实测：17 个上架商品**全部没有泰文名、16 个没有描述**
+          → 商品详情页目前全是空白的。这两个字段就是补上那条路。
+        -->
+        <el-form-item :label="t('products.descriptionTh')" prop="description_th">
+          <el-input
+            type="textarea"
+            v-model="productForm.description_th"
+            :placeholder="t('products.placeholders.enterDescriptionTh')"
+            :rows="3"
+          />
+          <p class="mt-1 text-xs text-gray-500">{{ t('products.descriptionThHint') }}</p>
+        </el-form-item>
+
+        <el-form-item :label="t('products.descriptionEn')" prop="description_en">
+          <el-input
+            type="textarea"
+            v-model="productForm.description_en"
+            :placeholder="t('products.placeholders.enterDescriptionEn')"
+            :rows="3"
+          />
+          <p class="mt-1 text-xs text-gray-500">{{ t('products.descriptionEnHint') }}</p>
+        </el-form-item>
+
         <!-- 第一行：分类和价格 -->
         <el-row :gutter="20" class="form-row">
           <el-col :span="12">
@@ -783,6 +814,8 @@ export default {
       name_th: '', // 泰文名（第 54 轮）
       alias: '', // 产品别名
       description: '',
+      description_th: '', // 泰文描述（第 79 轮）
+      description_en: '', // 英文描述（第 79 轮）
       category_id: '',
       price: 0,
       discount: null,
@@ -942,6 +975,9 @@ export default {
       Object.assign(productForm, {
         ...product,
         category_id: product.category?.id ?? product.category_id,
+        // 多语言描述（第 79 轮）：库里可能是 null → 表单里统一用空串
+        description_th: product.description_th || '',
+        description_en: product.description_en || '',
         points: product.points != null ? Number(product.points) : 0,
         // 记住弹窗打开时的库存原值（提交时带上 → 后端按增量改，不覆盖并发扣减）
         stock_prev: product.stock,
@@ -970,6 +1006,8 @@ export default {
       productForm.name_th = '' // 泰文名（第 54 轮）
       productForm.alias = ''
       productForm.description = ''
+      productForm.description_th = '' // 泰文描述（第 79 轮）
+      productForm.description_en = '' // 英文描述（第 79 轮）
       productForm.category_id = categoryOptions.value[0]?.id ?? ''
       productForm.price = 0
       productForm.discount = null

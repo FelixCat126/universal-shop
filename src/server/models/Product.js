@@ -27,7 +27,27 @@ const Product = sequelize.define('Product', {
   description: {
     type: DataTypes.TEXT,
     allowNull: true,
-    comment: '产品描述'
+    comment: '产品描述（基础字段，默认语言用）'
+  },
+  /**
+   * 泰文描述（第 79 轮）。
+   *
+   * 门户**早就**按语言取描述了（`getCurrentLanguageValue(product, 'description')`
+   * 会找 `description_th` / `description_en` / `description_zh`），
+   * 但库里**只有基础字段 description** —— 于是所有语言看到的都是同一段中文，
+   * 泰语顾客点进详情页看到的是中文文案。
+   *
+   * 这两列就是补上那个"只做了一半"的多语言能力。
+   */
+  description_th: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    comment: '泰文描述（门户 th-TH 用）'
+  },
+  description_en: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    comment: '英文描述（门户 en-US 用）'
   },
   category_id: {
     type: DataTypes.INTEGER,

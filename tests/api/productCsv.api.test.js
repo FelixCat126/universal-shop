@@ -132,7 +132,7 @@ describe('商品 CSV 导入 / 导出 接口', () => {
     expect(res.headers['content-type']).toMatch(/text\/csv/)
     expect(res.headers['content-disposition']).toMatch(/attachment/)
     expect(res.text).toContain('导出商品')
-    expect(res.text).toContain('id,name,name_th,category,price,stock,points,description,image')
+    expect(res.text).toContain('id,name,name_th,category,price,stock,points,description,description_th,description_en,image')
   })
 
   it('PA-9 导出内容能被原样导回（往返）', async () => {
