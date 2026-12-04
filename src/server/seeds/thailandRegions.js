@@ -7,7 +7,16 @@
 import AdministrativeRegion from '../models/AdministrativeRegion.js'
 
 // 完整的泰国行政区数据
-const THAILAND_REGIONS_DATA = [
+/**
+ * 完整行政区数据（第 82 轮导出）。
+ *
+ * 之前只有 `importThailandData()` 用它，外部拿不到 ——
+ * 于是「库里这一行和种子对不对得上」没人能查（生产上 Lampang 少一个县，
+ * 根因就是这里的一行录错了：邮编字段里塞了省名、sort_order 是 null、is_active 是 0）。
+ *
+ * 导出后，`scripts/db/sync-regions.mjs`（对齐库）与种子数据门禁都能直接读它。
+ */
+export const THAILAND_REGIONS_DATA = [
   {
     "id": 1,
     "country_code": "TH",
@@ -8133,9 +8142,9 @@ const THAILAND_REGIONS_DATA = [
     "level": 2,
     "name_local": "แม่ทะ",
     "name_alias": "Mae Tha",
-    "postal_code": " Lampang",
-    "sort_order": null,
-    "is_active": 0
+    "postal_code": null,
+    "sort_order": 662,
+    "is_active": 1
   },
   {
     "id": 740,

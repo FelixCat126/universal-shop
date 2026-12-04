@@ -617,6 +617,63 @@ const CHECKS = [
           WHERE pt.order_id = o.id AND pt.type = 'redeem_order'
         )
     `
+  },
+
+  // ── 行政区划（第 82 轮）────────────────────────────────
+  //
+  // 起因：生产上 Lampang 省**少了一个县**（แม่ทะ / Mae Tha）——
+  // 当地顾客在地址选择器里**选不到自己的县** → 填不了地址 → **下不了单**。
+  // 根因是种子数据里那一行录错了：邮编字段里塞了省名、sort_order 是 null、
+  // is_active 是 0（全表仅此一处同时有这三处异常）。
+  {
+    name: 'region_postal_code_valid',
+    title: '区划的邮编要么为空、要么是 5 位数字（不能是地名）',
+    selfTest: async (m) => {
+      await m.AdministrativeRegion.create({
+        country_code: 'TH', level: 2, name_local: '自证乱邮编', name_alias: 'SelfTest Bad Postal',
+        postal_code: ' Lampang', sort_order: 999999, is_active: 1
+      })
+    },
+    sql: `
+      SELECT id, name_alias, postal_code
+      FROM administrative_regions
+      WHERE postal_code IS NOT NULL AND postal_code !~ '^[0-9]{5}$'
+    `
+  },
+  {
+    name: 'region_sort_order_present',
+    title: '区划的排序值不能为空（否则列表顺序不定）',
+    selfTest: async (m) => {
+      await m.AdministrativeRegion.create({
+        country_code: 'TH', level: 2, name_local: '自证无排序', name_alias: 'SelfTest No Sort',
+        postal_code: null, sort_order: null, is_active: 1
+      })
+    },
+    sql: `
+      SELECT id, name_alias, sort_order
+      FROM administrative_regions
+      WHERE sort_order IS NULL
+    `
+  },
+  {
+    name: 'region_no_inactive_parent_with_active_children',
+    title: '区划不能「父级停用但子级启用」（子级就永远选不到）',
+    selfTest: async (m) => {
+      const parent = await m.AdministrativeRegion.create({
+        country_code: 'TH', level: 1, name_local: '自证父省', name_alias: 'SelfTest Parent Province',
+        postal_code: null, sort_order: 999998, is_active: 0
+      })
+      await m.AdministrativeRegion.create({
+        country_code: 'TH', parent_id: parent.id, level: 2, name_local: '自证子县',
+        name_alias: 'SelfTest Child District', postal_code: null, sort_order: 999997, is_active: 1
+      })
+    },
+    sql: `
+      SELECT c.id AS id, c.name_alias AS child, p.name_alias AS parent
+      FROM administrative_regions c
+      JOIN administrative_regions p ON p.id = c.parent_id
+      WHERE p.is_active = 0 AND c.is_active = 1
+    `
   }
 ]
 
