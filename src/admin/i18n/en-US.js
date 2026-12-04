@@ -358,6 +358,8 @@ export default {
 
   // System configuration
   systemConfig: {
+    homeLongImageAlt: 'Home banner (long image)',
+    paymentQrAlt: 'Payment QR code',
     smsNotify: 'SMS notifications',
     smsNotifySubtitle: 'Tell customers by SMS when their order ships, arrives, or an after-sales request is decided',
     smsNotifyOn: 'Enabled',
@@ -575,6 +577,9 @@ export default {
 
   operationLogs: {
     exportCsv: 'Export CSV',
+    dataChangeDetail: 'Data change details',
+    beforeChange: 'Before:',
+    afterChange: 'After:',
     title: 'Operation Logs',
     refresh: 'Refresh',
     administrator: 'Administrator',
@@ -722,6 +727,7 @@ export default {
     referralCount: 'Referral Count',
     messages: {
       loadFailed: 'Failed to load user data',
+      addressLoadFailed: 'Failed to load the user\'s addresses',
       exportFailed: 'Export failed',
       exportSuccess: 'Export successful',
       exporting: 'Exporting user data...',
@@ -787,6 +793,7 @@ export default {
 
   // Order management
   orders: {
+    orderNotes: 'Order Notes',
     bulkTrackingPlaceholder: 'Tracking numbers (one per line, matching the selected orders from top to bottom)',
     bulkTrackingNone: 'No tracking numbers filled ({count} orders will be submitted) — fine when the courier number only arrives at pickup; add it to the order later',
     bulkTrackingMatched: '{count} tracking numbers filled, matches the number of selected orders',
@@ -1074,7 +1081,9 @@ export default {
       confirmUpdate: 'Are you sure you want to update this product?',
       confirmRestore: 'Relist this product? It will appear on the storefront again.',
       restoreSuccess: 'Product relisted successfully',
-      restoreFailed: 'Failed to relist product'
+      restoreFailed: 'Failed to relist product',
+      stockAdjustSuccess: 'Stock adjusted',
+      stockAdjustFailed: 'Failed to adjust stock'
     },
     // Stock adjustment
     stockAdjustment: {
@@ -1096,6 +1105,8 @@ export default {
       uploadTips: 'Support JPG, PNG formats, file size no more than 2MB',
       productImage: 'Product Image',
       uploadFailed: 'Image upload failed',
+      uploadSuccess: 'Image uploaded',
+      clearSuccess: 'Image cleared',
       onlyImageAllowed: 'Only image files are allowed!',
       imageTooLarge: 'Image size cannot exceed 2MB!'
     },

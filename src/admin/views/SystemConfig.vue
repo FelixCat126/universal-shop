@@ -95,7 +95,7 @@
           <div class="current-image" v-if="homeBanner">
             <h4>{{ t('systemConfig.currentImage') }}</h4>
             <div class="image-preview">
-              <img :src="getImageUrl(homeBanner)" alt="首页长图" />
+              <img :src="getImageUrl(homeBanner)" :alt="t('systemConfig.homeLongImageAlt')" />
               <div class="image-actions">
                 <el-button type="danger" size="small" @click="deleteHomeBanner" :loading="deleting.homeBanner">
                   <AppIcon name="delete" />
@@ -145,7 +145,7 @@
           <div class="current-image" v-if="paymentQR">
             <h4>{{ t('systemConfig.currentQR') }}</h4>
             <div class="image-preview qr-preview">
-              <img :src="getImageUrl(paymentQR)" alt="支付二维码" />
+              <img :src="getImageUrl(paymentQR)" :alt="t('systemConfig.paymentQrAlt')" />
               <div class="image-actions">
                 <el-button type="danger" size="small" @click="deletePaymentQR" :loading="deleting.paymentQR">
                   <AppIcon name="delete" />

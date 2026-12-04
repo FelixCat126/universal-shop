@@ -829,7 +829,7 @@ const loadUserAddresses = async (userId) => {
     }
   } catch (error) {
     console.error('获取用户地址失败:', error)
-    ElMessage.error('获取用户地址失败')
+    ElMessage.error(t('users.messages.addressLoadFailed'))
   } finally {
     loadingAddresses.value = false
   }

@@ -210,10 +210,10 @@
         <!-- 第 49 轮：详情按需取（列表不再带快照），取回前显示加载态 -->
         <div v-loading="detailLoading" class="log-detail-body">
         <div v-if="currentLog.old_data || currentLog.new_data" class="data-changes">
-          <h4>数据变更详情</h4>
+          <h4>{{ t('operationLogs.dataChangeDetail') }}</h4>
           <el-row :gutter="20">
             <el-col v-if="currentLog.old_data" :span="12">
-              <h5>变更前：</h5>
+              <h5>{{ t('operationLogs.beforeChange') }}</h5>
               <el-input
                 type="textarea"
                 :rows="15"
@@ -223,7 +223,7 @@
               />
             </el-col>
             <el-col v-if="currentLog.new_data" :span="currentLog.old_data ? 12 : 24">
-              <h5>变更后：</h5>
+              <h5>{{ t('operationLogs.afterChange') }}</h5>
               <el-input
                 type="textarea"
                 :rows="15"

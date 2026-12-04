@@ -612,7 +612,7 @@
           <template #header>
             <div class="card-header">
               <AppIcon name="chat" class="header-icon" color="#909399"/>
-              <span>订单备注</span>
+              <span>{{ t('orders.orderNotes') }}</span>
             </div>
           </template>
           <el-text class="notes-text">{{ selectedOrder.notes }}</el-text>

@@ -1167,13 +1167,13 @@ export default {
         })
         
         if (response.data.success) {
-          ElMessage.success('库存调整成功')
+          ElMessage.success(t('products.messages.stockAdjustSuccess'))
           showStockAdjustDialog.value = false
           loadProducts() // 重新加载产品列表
         }
       } catch (error) {
         console.error('库存调整失败:', error)
-        ElMessage.error('库存调整失败: ' + (error.response?.data?.message || error.message))
+        ElMessage.error(t('products.messages.stockAdjustFailed') + ': ' + (error.response?.data?.message || error.message))
       }
     }
 
@@ -1229,7 +1229,7 @@ export default {
             })
           )
         } else {
-          ElMessage.success('图片上传成功')
+          ElMessage.success(t('products.image.uploadSuccess'))
         }
       } else {
         ElMessage.error(response.message || t('products.image.uploadFailed'))
@@ -1245,7 +1245,7 @@ export default {
     const clearImage = () => {
       productForm.image = ''
       productForm.imagePreview = ''
-      ElMessage.info('图片已清除')
+      ElMessage.info(t('products.image.clearSuccess'))
     }
 
     /** 表格引用（批量操作后要清空勾选） */
@@ -1479,7 +1479,7 @@ export default {
       } catch (error) {
         if (seq !== loadSeq) return
         console.error('加载产品数据失败:', error)
-        ElMessage.error('加载产品数据失败: ' + (error.response?.data?.message || error.message))
+        ElMessage.error(t('products.messages.loadFailed') + ': ' + (error.response?.data?.message || error.message))
       } finally {
         if (seq === loadSeq) loading.value = false
       }

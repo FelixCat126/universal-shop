@@ -1,9 +1,13 @@
 import axios from 'axios'
+import { installServerMessageLocale } from '../../utils/serverMessageLocale.js'
 
 const api = axios.create({
   baseURL: '/api',
   timeout: 15000
 })
+
+// 服务端消息只有中文：界面不是中文时降级，让调用点用本地化文案（第 81 轮）
+installServerMessageLocale(api, () => localStorage.getItem('admin-language'))
 
 // 请求拦截：自动附带管理员令牌
 api.interceptors.request.use((config) => {

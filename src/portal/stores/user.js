@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api from '../api/index.js'
+import i18n from '../i18n/index.js'
 
 export const useUserStore = defineStore('user', () => {
   // 状态
@@ -89,9 +90,9 @@ export const useUserStore = defineStore('user', () => {
       
       if (response.data.success) {
         setAuth(response.data.data.user, response.data.data.token)
-        return { success: true, message: '登录成功' }
+        return { success: true, message: i18n.global.t('user.loginSuccess') }
       } else {
-        return { success: false, message: response.data.message || '登录失败' }
+        return { success: false, message: response.data.message || i18n.global.t('user.loginFailed') }
       }
     } catch (error) {
       console.error('Login error:', error)
@@ -100,7 +101,7 @@ export const useUserStore = defineStore('user', () => {
         // 透传 HTTP 状态与业务码（如 428 CAPTCHA_REQUIRED / CAPTCHA_INVALID），供登录页触发滑块验证码
         status: error.response?.status,
         code: error.response?.data?.code,
-        message: error.response?.data?.message || '登录失败，请检查网络连接'
+        message: error.response?.data?.message || i18n.global.t('error.network')
       }
     } finally {
       isLoading.value = false
@@ -115,15 +116,15 @@ export const useUserStore = defineStore('user', () => {
       
       if (response.data.success) {
         setAuth(response.data.data.user, response.data.data.token)
-        return { success: true, message: '注册成功' }
+        return { success: true, message: i18n.global.t('user.registerSuccess') }
       } else {
-        return { success: false, message: response.data.message || '注册失败' }
+        return { success: false, message: response.data.message || i18n.global.t('user.registerFailed') }
       }
     } catch (error) {
       console.error('Register error:', error)
       return { 
         success: false, 
-        message: error.response?.data?.message || '注册失败，请检查网络连接' 
+        message: error.response?.data?.message || i18n.global.t('error.network') 
       }
     } finally {
       isLoading.value = false
@@ -152,15 +153,15 @@ export const useUserStore = defineStore('user', () => {
       if (response.data.success) {
         user.value = { ...user.value, ...response.data.data }
         localStorage.setItem('user', JSON.stringify(user.value))
-        return { success: true, message: '资料更新成功' }
+        return { success: true, message: i18n.global.t('user.profileUpdated') }
       } else {
-        return { success: false, message: response.data.message || '更新失败' }
+        return { success: false, message: response.data.message || i18n.global.t('user.updateFailed') }
       }
     } catch (error) {
       console.error('Update profile error:', error)
       return { 
         success: false, 
-        message: error.response?.data?.message || '更新失败，请检查网络连接' 
+        message: error.response?.data?.message || i18n.global.t('error.network') 
       }
     } finally {
       isLoading.value = false
@@ -174,7 +175,7 @@ export const useUserStore = defineStore('user', () => {
       return response.data
     } catch (error) {
       console.error('Verify referral code error:', error)
-      return { success: false, message: '推荐码验证失败' }
+      return { success: false, message: i18n.global.t('referral.invalidCode') }
     }
   }
 

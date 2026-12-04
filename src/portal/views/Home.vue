@@ -22,7 +22,7 @@
         >
           <img
             :src="getImageUrl(homeBanner)"
-            alt="首页横幅"
+            :alt="t('common.homeBannerAlt')"
             class="w-full h-auto rounded-lg shadow-sm object-cover"
             style="max-height: 300px;"
             @error="handleBannerError"

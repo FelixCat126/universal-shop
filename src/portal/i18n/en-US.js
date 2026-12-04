@@ -16,6 +16,7 @@ export default {
     autoRegisterFailed: 'Automatic registration failed. Please register manually before checking out.',
     phoneInputPlaceholder: 'Enter your phone number',
     loadFailed: 'Failed to load',
+    homeBannerAlt: 'Home banner',
     networkUnstable: 'The connection looks unstable. Please try again.',
     somethingWentWrong: 'Something went wrong',
     tryAgainHint: 'A refresh usually fixes it. If it keeps happening, please send us the error below.',
@@ -101,6 +102,7 @@ export default {
     /* 与 zh-CN 对齐 */
     oldPassword: 'Current password',
     profileUpdated: 'Profile updated successfully',
+    updateFailed: 'Failed to update profile',
     nicknamePlaceholder: 'Please enter nickname',
     emailPlaceholder: 'Please enter email address',
     passwordPlaceholder: 'Please enter password',

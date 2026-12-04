@@ -603,7 +603,7 @@ const handleImageSuccess = (response, file) => {
     // 使用服务器返回的图片URL
     bundleForm.image = response.data.url
     bundleForm.imagePreview = response.data.url
-    ElMessage.success('图片上传成功')
+    ElMessage.success(t('products.image.uploadSuccess'))
   } else {
     ElMessage.error(response.message || t('products.image.uploadFailed'))
   }
@@ -617,7 +617,7 @@ const handleImageError = (error, file) => {
 const clearImage = () => {
   bundleForm.image = ''
   bundleForm.imagePreview = ''
-  ElMessage.info('图片已清除')
+  ElMessage.info(t('products.image.clearSuccess'))
 }
 
 const beforeImageUpload = (file) => {

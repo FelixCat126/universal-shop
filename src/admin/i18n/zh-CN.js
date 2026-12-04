@@ -357,6 +357,8 @@ export default {
 
   // 系统配置页面
   systemConfig: {
+    homeLongImageAlt: '首页长图',
+    paymentQrAlt: '支付二维码',
     smsNotify: '短信通知',
     smsNotifySubtitle: '下单后用短信告知客户（发货 / 送达 / 售后结论）',
     smsNotifyOn: '已开启',
@@ -574,6 +576,9 @@ export default {
 
   operationLogs: {
     exportCsv: '导出 CSV',
+    dataChangeDetail: '数据变更详情',
+    beforeChange: '变更前：',
+    afterChange: '变更后：',
     title: '操作日志',
     refresh: '刷新',
     administrator: '管理员',
@@ -721,6 +726,7 @@ export default {
     referralCount: '推荐人数',
     messages: {
       loadFailed: '加载用户数据失败',
+      addressLoadFailed: '获取用户地址失败',
       exportFailed: '导出数据失败',
       exportSuccess: '导出数据成功',
       exporting: '正在导出用户数据...',
@@ -786,6 +792,7 @@ export default {
 
   // 订单管理页面
   orders: {
+    orderNotes: '订单备注',
     bulkTrackingPlaceholder: '物流单号（每行一个，按表格从上到下与选中订单一一对应）',
     bulkTrackingNone: '未填物流单号（{count} 单都会提交）—— 货代上门取件后才拿到单号时可以先提交，事后在订单里补',
     bulkTrackingMatched: '已填 {count} 个物流单号，与选中订单数一致',
@@ -1073,7 +1080,9 @@ export default {
       confirmUpdate: '确定要更新这个产品吗？',
       confirmRestore: '确定重新上架该商品吗？前台将恢复展示。',
       restoreSuccess: '商品已重新上架',
-      restoreFailed: '重新上架失败'
+      restoreFailed: '重新上架失败',
+      stockAdjustSuccess: '库存调整成功',
+      stockAdjustFailed: '库存调整失败'
     },
     // 库存调整
     stockAdjustment: {
@@ -1095,6 +1104,8 @@ export default {
       uploadTips: '支持 JPG、PNG 格式，文件大小不超过 2MB',
       productImage: '产品图片',
       uploadFailed: '图片上传失败',
+      uploadSuccess: '图片上传成功',
+      clearSuccess: '图片已清除',
       onlyImageAllowed: '只能上传图片文件!',
       imageTooLarge: '图片大小不能超过 2MB!'
     },

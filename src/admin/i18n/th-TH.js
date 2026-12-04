@@ -358,6 +358,8 @@ export default {
 
   // 系统配置页面
   systemConfig: {
+    homeLongImageAlt: 'แบนเนอร์หน้าหลัก (แนวนอน)',
+    paymentQrAlt: 'คิวอาร์โค้ดชำระเงิน',
     smsNotify: 'การแจ้งเตือนทาง SMS',
     smsNotifySubtitle: 'แจ้งลูกค้าทาง SMS เมื่อคำสั่งซื้อจัดส่ง ส่งถึง หรือผลการพิจารณาหลังการขาย',
     smsNotifyOn: 'เปิดใช้งาน',
@@ -574,6 +576,9 @@ export default {
   },
 
   operationLogs: {
+    dataChangeDetail: 'รายละเอียดการเปลี่ยนแปลงข้อมูล',
+    beforeChange: 'ก่อนเปลี่ยน:',
+    afterChange: 'หลังเปลี่ยน:',
     exportCsv: 'ส่งออก CSV',
     title: 'บันทึกการดำเนินการ',
     refresh: 'รีเฟรช',
@@ -722,6 +727,7 @@ export default {
     referralCount: 'จำนวนการแนะนำ',
     messages: {
       loadFailed: 'โหลดข้อมูลผู้ใช้ล้มเหลว',
+      addressLoadFailed: 'โหลดที่อยู่ของผู้ใช้ล้มเหลว',
       exportFailed: 'ส่งออกข้อมูลล้มเหลว',
       exportSuccess: 'ส่งออกข้อมูลสำเร็จ',
       exporting: 'กำลังส่งออกข้อมูลผู้ใช้...',
@@ -787,6 +793,7 @@ export default {
 
   // 订单管理页面
   orders: {
+    orderNotes: 'หมายเหตุคำสั่งซื้อ',
     bulkTrackingPlaceholder: 'เลขพัสดุ์ (หนึ่งบรรทัดต่อหนึ่งใบ ตามลำดับตารางจากบนลงล่างให้ตรงกับคำสั่งซื้อที่เลือก)',
     bulkTrackingNone: 'ยังไม่ได้กรอกเลขพัสดุ์ (จะส่ง {count} รายการ) — กรณีที่ได้เลขพัสดุ์ตอนขนส่ง สามารถส่งก่อนแล้วมาเติมทีหลังได้',
     bulkTrackingMatched: 'กรอกเลขพัสดุ์แล้ว {count} รายการ ตรงกับจำนวนคำสั่งซื้อที่เลือก',
@@ -1074,7 +1081,9 @@ export default {
       confirmUpdate: 'คุณแน่ใจหรือไม่ที่จะอัปเดตสินค้านี้?',
       confirmRestore: 'วางขายสินค้านี้อีกครั้งหรือไม่? จะแสดงในร้านค้าอีกครั้ง',
       restoreSuccess: 'วางขายอีกครั้งสำเร็จ',
-      restoreFailed: 'วางขายอีกครั้งล้มเหลว'
+      restoreFailed: 'วางขายอีกครั้งล้มเหลว',
+      stockAdjustSuccess: 'ปรับจำนวนสินค้าสำเร็จ',
+      stockAdjustFailed: 'ปรับจำนวนสินค้าไม่สำเร็จ'
     },
     // 库存调整
     stockAdjustment: {
@@ -1096,6 +1105,8 @@ export default {
       uploadTips: 'รองรับรูปแบบ JPG, PNG ขนาดไฟล์ไม่เกิน 2MB',
       productImage: 'ภาพสินค้า',
       uploadFailed: 'อัปโหลดภาพล้มเหลว',
+      uploadSuccess: 'อัปโหลดรูปภาพสำเร็จ',
+      clearSuccess: 'ลบรูปภาพแล้ว',
       onlyImageAllowed: 'อนุญาตเฉพาะไฟล์ภาพเท่านั้น!',
       imageTooLarge: 'ขนาดภาพต้องไม่เกิน 2MB!'
     },

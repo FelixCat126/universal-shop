@@ -2,6 +2,7 @@ import axios from 'axios'
 import config from '../../config/index.js'
 import { useUserStore } from '../stores/user.js'
 import { resolveLocale } from '../i18n/index.js'
+import { installServerMessageLocale } from '../../utils/serverMessageLocale.js'
 // 移除循环依赖 - 在拦截器中动态导入
 
 // 创建axios实例
@@ -12,6 +13,9 @@ const api = axios.create({
     'Content-Type': 'application/json'
   }
 })
+
+// 服务端消息只有中文：界面不是中文时降级，让调用点用本地化文案（第 81 轮）
+installServerMessageLocale(api, () => localStorage.getItem('language'))
 
 // 请求拦截器 - 简化版本，避免循环依赖
 api.interceptors.request.use(
