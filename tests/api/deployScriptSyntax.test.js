@@ -47,6 +47,25 @@ describe('部署脚本里的两类坏写法', () => {
     expect(hits, '发现坏的参数替换写法（应写成 $( ... )）').toEqual([])
   })
 
+  it('DS-4 内嵌 node 脚本（$(cat <<\'NODE_EOF\' …)）里不得出现单引号', () => {
+    // bash 3.2 解析命令替换时会把 heredoc 里的单引号当成引号开始 → 一路找到文件尾，
+    // 报 `unexpected EOF while looking for matching '`；而默认 bash 5.x 能过，
+    // 所以 `bash -n` 查不出来（RP-13 只在 macOS 上才会暴露）。这里做静态检查，CI 也能抓。
+    const file = path.join(ROOT, 'scripts/deploy-on-server.sh')
+    const src = fs.readFileSync(file, 'utf8')
+    const start = src.indexOf("<<'NODE_EOF'")
+    expect(start, '找不到 NODE_EOF heredoc（脚本结构变了？）').toBeGreaterThan(-1)
+    const bodyStart = src.indexOf('\n', start) + 1
+    const end = src.indexOf('\nNODE_EOF', bodyStart)
+    expect(end, '找不到 NODE_EOF 结束标记').toBeGreaterThan(bodyStart)
+    const body = src.slice(bodyStart, end)
+    const hits = []
+    body.split('\n').forEach((line, i) => {
+      if (line.includes("'")) hits.push('第 ' + (i + 1) + ' 行: ' + line.trim())
+    })
+    expect(hits, '内嵌 node 脚本里出现了单引号（bash 3.2 会解析失败）').toEqual([])
+  })
+
   it('DS-3 没有「$var 紧跟全角字符」（UTF-8 locale 下会被并进变量名，set -u 直接退出）', () => {
     // 不用 [^\x00-\x7F] 这种控制字符区间（eslint no-control-regex 会拦），
     // 改成「先找出 $var，再看它后面那个字符是不是非 ASCII」

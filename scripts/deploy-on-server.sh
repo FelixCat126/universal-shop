@@ -149,7 +149,11 @@ const appliedSet = await (async () => {
         const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line)
         if (!m) continue
         let v = m[2].trim()
-        v = v.replace(/^["']|["']$/g, "")
+        // ⚠️ 这段 node 脚本在 $(cat <<NODE_EOF …) 里，**一个单引号都不能出现**（第 86 轮踩过）：
+        //   bash 3.2 解析命令替换时会把 heredoc 里的单引号当成引号开始 → 一路找到文件尾，
+        //   报 unexpected EOF while looking for matching quote（默认 bash 5.x 能过，bash -n 查不出来）。
+        //   所以首尾引号用字符码判断：34 = 双引号，39 = 单引号。
+        if (v.length >= 2 && (v.charCodeAt(0) === 34 || v.charCodeAt(0) === 39) && v.charCodeAt(v.length - 1) === v.charCodeAt(0)) v = v.slice(1, -1)
         if (process.env[m[1]] === undefined) process.env[m[1]] = v
       }
     } catch { /* 没有 .env 就靠继承的环境变量 */ }
