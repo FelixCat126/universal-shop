@@ -192,6 +192,9 @@ const loadLogs = async () => {
   // seq 必须在 try 外声明：finally 块会访问它
   const seq = ++auditLogLoadSeq
   loading.value = true
+  // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+  // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+  logs.value = []
   try {
     const params = {
       page: pagination.page,

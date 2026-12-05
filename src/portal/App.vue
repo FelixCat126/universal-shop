@@ -274,6 +274,7 @@ import { useToast } from './composables/useToast.js'
 import CookieBanner from './components/CookieBanner.vue'
 import i18n from './i18n'
 import { fetchAndApplyCurrencyUnit } from '../utils/currencyI18n.js'
+import { setPageSeo } from './utils/seo.js'
 import { ensureLocale, resolveLocale } from './i18n/index.js'
 import { usePortalCurrencyStore } from './stores/portalCurrency.js'
 
@@ -406,7 +407,15 @@ const updatePageTitle = () => {
     titleKey = route.meta.titleKey
   }
 
-  document.title = t(titleKey)
+  /**
+   * 标题统一走 `setPageSeo()`（第 86 轮 · L6）
+   *
+   * 原来这里写的是 `document.title = t(titleKey)`（**没有**站点名后缀），
+   * 而 router 守卫 / NotFound / seo.js 三处各自写一遍、格式还不一样
+   * （router 那句还紧跟着被这里的 watcher 覆盖 → 死代码）。
+   * 现在**只有一个**入口写标题，格式统一成「标题 - Universal Shop」。
+   */
+  setPageSeo({ title: t(titleKey) })
 }
 
 // 切换语言：**不**动展示币种。
@@ -474,9 +483,18 @@ const notifyMergeResult = (result) => {
   if (!result || !result.message) return
 
   const params = result.messageParams || {}
-  const text = t(`cart.${result.message}`, params)
-  // t() 未命中会原样返回 'cart.xxx' —— 这种就退回裸 key 交给 map 处理
-  const message = text.startsWith('cart.') ? result.message : text
+  const i18nKey = `cart.${result.message}`
+  const text = t(i18nKey, params)
+  /**
+   * t() 未命中会**原样返回 key**（插值参数也一起丢了）。
+   *
+   * 原来这里回落成裸 key（'mergeFailed'）→ 用户在界面上看到的是
+   * 一个机器标识，而不是一句话。
+   * 现在：兜底到一句**固定的本地化文案**（命中时插值参数照常生效）。
+   */
+  const message = (text === i18nKey || text.startsWith('cart.'))
+    ? t('cart.mergeFailed')
+    : text
 
   if (result.success && !result.failedCount) {
     showToast(message, 'success')

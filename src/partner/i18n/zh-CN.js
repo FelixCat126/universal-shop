@@ -10,7 +10,8 @@ export default {
     welcome: '欢迎，{name}',
     menu: '菜单',
     menuAria: '打开主导航菜单',
-    menuCloseAria: '收起菜单'
+    menuCloseAria: '收起菜单',
+    primaryAria: '主导航'
   },
   locale: {
     zh: '中文',

@@ -21,14 +21,30 @@
  *
  * 原文**不丢**（挪到 `messageRaw`），要查具体原因时还能拿到。
  *
- * ## 只降级「错误」响应，成功响应不动
+ * ## 成功响应也降级（第 86 轮 · M11）
  *
- * 成功的提示里常常**带数据**（"导入成功：更新 5 个，新增 2 个"），
- * 降级就等于把有用信息丢了 —— 而错误提示才是"用户看不懂、以为坏了"的那一类。
+ * 原来口径是"只降级**错误**响应，成功响应原样保留" ——
+ * 理由是成功的提示常常**带数据**（"导入成功：更新 5 个，新增 2 个"），
+ * 降级等于把有用信息丢了。
  *
- * 所以口径是：
- *   · `success === false` 或 HTTP >= 400 → 降级
- *   · 成功响应 → 原样保留
+ * 但真实的服务端成功响应**大部分不带 `data`**：
+ *
+ *     { success: true, message: '密码重置成功，请使用新密码登录' }
+ *     { success: true, message: '如果该手机号可以重置密码，验证码将发送到您的手机（10 分钟内有效）' }
+ *
+ * 这些是**纯文案型**成功消息 —— 在泰文/英文界面里照样是一整句中文
+ * （门户找回密码页就会把那句甩给用户）。
+ *
+ * 所以现在的口径是：
+ *
+ *   · 界面是中文 → 一律不动
+ *   · 界面不是中文：
+ *       · **带 `data` 载荷**的成功响应 → 保留（信息在数据里，message 只是句前缀）
+ *       · **纯 `message` 文案**的成功响应 → 降级（挪到 messageRaw）
+ *       · 错误响应（`success === false` / HTTP >= 400）→ 降级（不变）
+ *
+ * 降级后调用点的 `data.message || t('...')` 自动走本地化文案，
+ * 原文仍在 `messageRaw` 里（调试用）。
  *
  * ## 为什么不做成"逐个调用点把优先级反过来"
  *
@@ -66,13 +82,32 @@ export function looksChinese (text) {
 export function demoteServerMessage (payload, locale) {
   if (!payload || typeof payload !== 'object') return payload
   if (locale === 'zh-CN') return payload
-  // 成功响应里的消息常带数据（"更新 5 个，新增 2 个"）→ 不降级
-  if (payload.success === true) return payload
   const msg = payload.message
   if (!looksChinese(msg)) return payload
+  // 成功响应：带 data 载荷的保留（信息在数据里），纯文案的成功消息也降级（第 86 轮）
+  if (payload.success === true && hasDataPayload(payload)) return payload
   if (payload.messageRaw === undefined) payload.messageRaw = msg
   delete payload.message
   return payload
+}
+
+/**
+ * 这个成功响应里有没有**数据载荷**。
+ *
+ * 有 → message 只是句前缀（"图片上传成功" + data:{url}），降级它不影响信息完整性。
+ * 没有 → message 就是全部信息，但它是**纯文案**（多半是中文）
+ *        → 在非中文界面里降级掉，调用点改用本地化文案。
+ *
+ * @param {object} payload
+ * @returns {boolean}
+ */
+function hasDataPayload (payload) {
+  const data = payload?.data
+  if (data === undefined || data === null) return false
+  // 空对象/空数组不算"有载荷" —— 那种 message 仍是唯一的信息
+  if (Array.isArray(data)) return data.length > 0
+  if (typeof data === 'object') return Object.keys(data).length > 0
+  return true
 }
 
 /**
@@ -86,11 +121,9 @@ export function installServerMessageLocale (axiosInstance, getLocale) {
   axiosInstance.interceptors.response.use(
     (response) => {
       try {
-        // 只降级**错误**响应（成功响应里的消息常带数据，见文件头说明）
-        const status = Number(response?.status || 0)
-        if (status >= 400 || response?.data?.success === false) {
-          demoteServerMessage(response?.data, getLocale())
-        }
+        // 成功响应**也**要降级（纯文案型成功消息在非中文界面里仍是中文），
+        // 带 data 载荷的成功响应由 demoteServerMessage 自己放行。
+        demoteServerMessage(response?.data, getLocale())
       } catch (e) {
         // 降级失败不能影响正常响应
       }

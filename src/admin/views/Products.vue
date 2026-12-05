@@ -476,7 +476,8 @@
 
         <el-table-column :label="t('products.actions')" width="100" align="center" fixed="right">
           <template #default="scope">
-            <el-dropdown trigger="click" @command="(cmd) => handleProductAction(cmd, scope.row)">
+            <!-- 加载中禁用（第 86 轮 · M6）：旧行还在时操作会作用在错的行上 -->
+            <el-dropdown trigger="click" :disabled="loading" @command="(cmd) => handleProductAction(cmd, scope.row)">
               <el-button size="small">
                 {{ t('products.actions') }}<AppIcon name="chevronDown" class="el-icon--right"/>
               </el-button>
@@ -769,7 +770,7 @@
 
 <script>
 import AppIcon from '../components/AppIcon.vue'
-import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { formatAmount } from '../../shared/money.js'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
@@ -1260,17 +1261,17 @@ export default {
     }
 
     const handleSearch = () => {
-      // 清掉待执行的防抖，避免立即搜索后又被防抖重复触发
-      clearTimeout(searchTimeout.value)
+      // 手动搜索：记下「当前条件已搜过」并取消待执行的自动搜索 ——
+      // 否则 300ms 后 useAutoSearch 会用同一组条件**再发一次**请求（第 86 轮修）
+      autoSearch?.markSearched?.()
       currentPage.value = 1
       loadProducts()
     }
 
     // 筛选条件改动 → 自动搜索（debounce 300ms），省掉每次"打字后再点搜索"
-    useAutoSearch(searchForm, handleSearch)
+    const autoSearch = useAutoSearch(searchForm, handleSearch)
 
     const resetSearch = () => {
-      clearTimeout(searchTimeout.value)
       Object.assign(searchForm, {
         name: '',
         category_id: '',
@@ -1279,6 +1280,8 @@ export default {
       })
       currentPage.value = 1
       loadProducts()
+      // 必须在**清空表单之后**再标记：快照要记新条件，否则去重失效
+      autoSearch?.markSearched?.()
     }
 
     const handleSizeChange = (val) => {
@@ -1561,6 +1564,9 @@ export default {
       const seq = ++loadSeq
       try {
         loading.value = true
+        // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+        // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+        products.value = []
         const params = {
           page: currentPage.value,
           pageSize: pageSize.value,
@@ -1594,25 +1600,10 @@ export default {
       }
     }
 
-    // 搜索输入与下拉筛选统一走 500ms 防抖单通道（watch 触发），避免 @input/@change + watch 双发
-    const searchTimeout = ref(null)
-
-    // 监听搜索条件变化
-    watch(
-      () => [searchForm.name, searchForm.category_id, searchForm.stockStatus, searchForm.listingStatus, searchForm.content],
-      () => {
-        clearTimeout(searchTimeout.value)
-        searchTimeout.value = setTimeout(() => {
-          handleSearch()
-        }, 500)
-      },
-      { deep: true }
-    )
-
-    // 卸载时清理搜索防抖定时器，避免对已卸载组件发请求
-    onUnmounted(() => {
-      if (searchTimeout.value) clearTimeout(searchTimeout.value)
-    })
+    // ⚠️ 第 86 轮删掉了这里原先的一套**本地 500ms watch 防抖**：
+    //    页面同时还挂着 useAutoSearch（300ms），输入一次会**发两次请求**。
+    //    第二次加载会让列表重渲染，刚打开的行内操作下拉被关掉（E2E CI-3 就是这么挂的）。
+    //    现在只保留 useAutoSearch 一条通道。
 
     onMounted(async () => {
       /**

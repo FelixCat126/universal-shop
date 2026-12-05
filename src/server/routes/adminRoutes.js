@@ -5,7 +5,8 @@ import PasswordResetController from '../controllers/passwordResetController.js'
 import AdministratorController from '../controllers/administratorController.js'
 import AddressController from '../controllers/addressController.js'
 import { authenticateAdmin, requirePermission, requireSuperAdmin, logOperation } from '../middlewares/adminAuthMiddleware.js'
-import { loginLimiter, exportLimiter, writeLimiter } from '../middlewares/security.js'
+import { loginLimiter, exportLimiter, writeLimiter, passwordChangeLimiter } from '../middlewares/security.js'
+import { summarizeFailureList, failureTruncatedCount } from '../utils/auditData.js'
 import { requireCaptchaAfterFailures } from '../middlewares/loginGuard.js'
 
 import ProductCategoryController from '../controllers/productCategoryController.js'
@@ -33,25 +34,45 @@ const router = express.Router()
  * 导入结果里带 `created[].initialPassword`（每个新建账号的**初始明文密码**），
  * 一次最多 500 条 —— 这些一旦原样写进 operation_logs.new_data，
  * 等于在审计表里存了一份「所有新账号的密码」清单（保留期 730 天）。
- * 所以这类路由只让日志记条数，不记明细。
+ * 所以**成功明细**不记，只记条数。
+ *
+ * 但**失败明细要留**（第 85 轮）：
+ * 只记条数的话，「第 7 行登录名已被占用」这条唯一的线索就整段消失了 ——
+ * 事后既不知道哪一行失败，也不知道失败原因。
+ * 所以这里保留去凭证后的失败明细（行号 + 原因），条数与体积都有上限。
  */
 const summarizeImportResult = (detail) => {
   if (!detail || typeof detail !== 'object') return null
   // dry_run 预览与正式导入的返回形状不同，分别给摘要
   if (detail.totalRows !== undefined) {
-    return {
+    const preview = {
       preview: true,
       totalRows: detail.totalRows,
       validCount: detail.validCount ?? null,
       invalidCount: detail.invalidCount ?? null
     }
+    // 预览也要留"哪几行有问题"
+    const invalid = summarizeFailureList(detail.invalid)
+    if (invalid && invalid.length) preview.invalid = invalid
+    const invalidTruncated = failureTruncatedCount(detail.invalid)
+    if (invalidTruncated > 0) preview.invalidTruncated = invalidTruncated
+    return preview
   }
-  return {
+  const summary = {
     createdCount: detail.createdCount ?? 0,
     updatedCount: detail.updatedCount ?? 0,
     failedCount: detail.failedCount ?? 0,
     skippedCount: Array.isArray(detail.skipped) ? detail.skipped.length : 0
   }
+  const failed = summarizeFailureList(detail.failed)
+  if (failed && failed.length) summary.failed = failed
+  const failedTruncated = failureTruncatedCount(detail.failed)
+  if (failedTruncated > 0) summary.failedTruncated = failedTruncated
+  const skipped = summarizeFailureList(detail.skipped)
+  if (skipped && skipped.length) summary.skipped = skipped
+  const skippedTruncated = failureTruncatedCount(detail.skipped)
+  if (skippedTruncated > 0) summary.skippedTruncated = skippedTruncated
+  return summary
 }
 
 /**
@@ -102,7 +123,7 @@ router.get('/me', authenticateAdmin, (req, res) => {
  * 用户端同类接口早就挂上了（userRoutes.js 的 /profile/password），
  * 这里之前是漏的 —— 同样的防护不该只做一半。
  */
-router.put('/me/password', writeLimiter, authenticateAdmin, AdministratorController.changeMyPassword)
+router.put('/me/password', writeLimiter, passwordChangeLimiter, authenticateAdmin, AdministratorController.changeMyPassword)
 
 // 验证token（需要认证）
 router.get('/validate-token', authenticateAdmin, (req, res) => {

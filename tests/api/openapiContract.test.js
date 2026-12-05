@@ -21,6 +21,7 @@ const OPENAPI = path.join(ROOT, 'docs/openapi.json')
 const TYPES = path.join(ROOT, 'src/types/api.d.ts')
 
 const doc = JSON.parse(fs.readFileSync(OPENAPI, 'utf8'))
+const appSrc = fs.readFileSync(path.join(ROOT, 'src/server/app.js'), 'utf8')
 const schemas = doc.components?.schemas || {}
 
 describe('OpenAPI 契约', () => {
@@ -139,4 +140,42 @@ describe('OpenAPI 契约', () => {
     // 至少要有一部分是 defined —— 否则说明登记表没接上
     expect(ops.filter(o => o.op['x-schema'] === 'defined').length).toBeGreaterThan(20)
   })
+
+  it('OA-8 每一个挂在 app 上的 router 都被契约文档覆盖', () => {
+    /** app.js 里的 import 映射：标识符 → routes 文件 */
+    const imports = {}
+    for (const m of appSrc.matchAll(/import\s+(\w+)\s+from\s+['"]\.\/routes\/([^'"]+)['"]/g)) {
+      imports[m[1]] = m[2]
+    }
+
+    /** app.use('/api/xxx', xxxRoutes) 的挂载点 */
+    const mounts = []
+    for (const m of appSrc.matchAll(/app\.use\(\s*['"]([^'"]+)['"]\s*,\s*(\w+)\s*\)/g)) {
+      if (imports[m[2]]) mounts.push({ prefix: m[1], file: imports[m[2]] })
+    }
+    expect(mounts.length, '应至少认出一个挂载的 router').toBeGreaterThan(0)
+
+    /** 契约文档里的路径（{id} → :id） */
+    const docPaths = new Set(Object.keys(doc.paths).map(p => p.replace(/\{([^}]+)\}/g, ':$1')))
+
+    const missing = []
+    let declared = 0
+    for (const mount of mounts) {
+      const routerSrc = fs.readFileSync(path.join(ROOT, 'src/server/routes', mount.file), 'utf8')
+      for (const m of routerSrc.matchAll(/router\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]/g)) {
+        declared++
+        const full = mount.prefix + (m[2] === '/' ? '' : m[2])
+        if (!docPaths.has(full)) {
+          missing.push(`${m[1].toUpperCase()} ${full}（${mount.file}）`)
+        }
+      }
+    }
+
+    expect(declared, '应至少认出一条路由').toBeGreaterThan(0)
+    expect(
+      missing,
+      '这些路由没进契约文档（前端拿不到它们的类型/说明）：\n' + missing.join('\n')
+    ).toEqual([])
+  })
+
 })

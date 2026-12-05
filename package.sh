@@ -18,6 +18,70 @@ GIT_SHA_FULL="$(git rev-parse HEAD 2>/dev/null || echo "")"
 #   同一个版本号反复打包，服务器上根本分不清"这次部署的到底是哪份代码"。
 PACKAGE_DIR="${PROJECT_NAME}-v${VERSION}-${GIT_SHA}"
 
+# 本脚本自身所在目录（迁移探测要按脚本位置找 migrations，与 CWD 无关）
+PKG_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# ---------------------------------------------------------------------------
+# 不可逆迁移探测（第 85 轮）
+# ---------------------------------------------------------------------------
+# 为什么要有：
+#   **自动回滚只回滚代码，不回滚数据库结构** —— scripts/deploy-on-server.sh 的
+#   rollback_to_previous() 只做两件事：切 current 软链 + pm2 reload。
+#   它不会把数据库结构退回去。
+#   所以一旦这次发布里含有"回不去"的迁移，健康检查失败后的自动回滚会留下
+#   一个**结构比代码新**的半拉子状态（代码回滚了，列/表/索引留在新结构上；
+#   或者反过来：新代码依赖新列，而旧代码根本不用它）。
+#
+#   判定规则（扫 src/server/migrations/*.js）：
+#     - 没有 down() 的
+#     - down() 是空壳、而 up() 真的改了结构的
+#     - down() 里明确声明"不回退/不还原"的（例如只打一行日志说"不回退"）
+#
+#   用法：
+#     bash package.sh --print-irreversible-migrations   # 只打印清单，退出码 0
+#     bash package.sh                                    # 正常打包（顺带告警）
+print_irreversible_migrations () {
+  local dir="${1:-${PKG_SELF_DIR}/src/server/migrations}"
+  [[ -d "$dir" ]] || return 0
+  node --input-type=module -e '
+    import fs from "node:fs"
+    import path from "node:path"
+    import { pathToFileURL } from "node:url"
+    const dir = process.argv[1]
+    const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")
+    const bodyOf = (fn) => {
+      if (typeof fn !== "function") return null
+      const src = fn.toString()
+      const i = src.indexOf("{")
+      const j = src.lastIndexOf("}")
+      if (i < 0 || j <= i) return ""
+      return strip(src.slice(i + 1, j)).trim()
+    }
+    const isNoop = (fn) => { const b = bodyOf(fn); return b === null || b === "" }
+    const declines = (fn) => typeof fn === "function" && /不回退|不还原|不做类型还原|不可回滚|无法回滚/.test(fn.toString())
+    let files = []
+    try { files = fs.readdirSync(dir) } catch { files = [] }
+    const out = []
+    for (const f of files.filter((x) => x.endsWith(".js") && x !== "index.js").sort()) {
+      let mod
+      try { mod = await import(pathToFileURL(path.join(dir, f)).href) } catch { continue }
+      const m = mod.default || {}
+      let reason = ""
+      if (typeof m.down !== "function") reason = "没有 down()"
+      else if (isNoop(m.down) && !isNoop(m.up)) reason = "down() 是空壳"
+      else if (declines(m.down)) reason = "down() 明确声明不还原"
+      if (reason) out.push(f.replace(/\.js$/, "") + "|" + reason)
+    }
+    process.stdout.write(out.join("\n"))
+  ' "$dir" 2>/dev/null || true
+}
+
+# 只打印清单的用法（给 deploy-aliyun.sh 调用）
+if [[ "${1:-}" == "--print-irreversible-migrations" ]]; then
+  print_irreversible_migrations
+  exit 0
+fi
+
 echo "📦 Universal Shop 打包"
 echo "====================="
 echo "版本: ${VERSION}"
@@ -65,6 +129,27 @@ echo "🧹 清理环境..."
 # 顺带清掉**旧命名**的产物（不带 sha 的那个），免得上传时传错文件
 rm -rf dist/ ${PACKAGE_DIR}/ ${PACKAGE_DIR}.tar.gz "${PROJECT_NAME}-v${VERSION}.tar.gz" "${PROJECT_NAME}-v${VERSION}"
 
+# ---------------------------------------------------------------------------
+# 不可逆迁移告警（第 85 轮）
+# ---------------------------------------------------------------------------
+# 自动回滚**只回滚代码，不回滚数据库结构**。
+# 含不可逆迁移时，健康检查失败后的自动回滚会留下"结构比代码新"的半拉子状态。
+# 这里先把清单算出来（后面写进 .release-info），并明确告警。
+IRREVERSIBLE_DETAIL="$(print_irreversible_migrations)"
+# .release-info 里只记迁移名（逗号分隔）；详情留给屏幕与日志
+IRREVERSIBLE_LIST="$(printf '%s\n' "$IRREVERSIBLE_DETAIL" | grep -v '^$' | cut -d'|' -f1 | tr '\n' ',' | sed 's/,$//')"
+if [[ -n "$IRREVERSIBLE_LIST" ]]; then
+  echo ""
+  echo "⚠️  本次发布含**不可逆迁移**（down() 回不去，回滚代码时数据库结构不会跟着退）："
+  printf '%s\n' "$IRREVERSIBLE_DETAIL" | grep -v '^$' | while IFS='|' read -r mig_name mig_reason; do
+    [[ -z "$mig_name" ]] && continue
+    echo "   - ${mig_name} —— ${mig_reason}"
+  done
+  echo "   → 自动回滚只能回滚代码 → 结构会留在新版本上 → 部署前请人工确认"
+  echo "   → 详见 deploy/RUNTIME.md「自动回滚不回滚数据库结构」"
+  echo ""
+fi
+
 # 安装依赖并构建前端
 # 用 npm ci（不是 npm install）：
 #   npm install 会**改写 package-lock.json** —— 打出来的包里 lock 和本地不一样，
@@ -72,7 +157,16 @@ rm -rf dist/ ${PACKAGE_DIR}/ ${PACKAGE_DIR}.tar.gz "${PROJECT_NAME}-v${VERSION}.
 #   更糟的是 lock 被悄悄改掉后，谁都说不清生产上装的到底是哪个依赖树。
 # npm ci 严格按 lock 装，lock 与 package.json 不一致时立刻报错 —— 这正是我们要的。
 echo "🔨 构建前端..."
-npm ci --silent
+# npm 源：默认走仓库根目录的 .npmrc（国内镜像 + replace-registry-host=npmjs）。
+# 临时换源（CI / 境外机器）：NPM_REGISTRY=https://registry.npmjs.org ./package.sh
+# 也可以在 deploy.env 里写 DEPLOY_NPM_REGISTRY=...（deploy-aliyun.sh 会导出它）。
+NPM_REGISTRY="${NPM_REGISTRY:-${DEPLOY_NPM_REGISTRY:-}}"
+if [[ -n "$NPM_REGISTRY" ]]; then
+  echo "   npm registry: ${NPM_REGISTRY}"
+  npm ci --silent --registry="$NPM_REGISTRY"
+else
+  npm ci --silent
+fi
 npm run build:portal
 npm run build:admin
 npm run build:partner
@@ -100,6 +194,12 @@ cp compose.prod.pg.yml "${PACKAGE_DIR}/" 2>/dev/null || true
 # 复制文档目录
 cp -r docs "${PACKAGE_DIR}/" 2>/dev/null || true
 
+# 复制部署资产目录（第 85 轮补）
+# 以前产物里**没有** deploy/ —— 而服务器上的 deploy-on-server.sh 结尾会提示
+# "回滚方法见 deploy/RUNTIME.md"，那个文件在服务器上根本不存在；
+# systemd 单元 / logrotate 规则 / nginx 片段也无法从产物安装。
+cp -r deploy "${PACKAGE_DIR}/"
+
 # 复制脚本目录（含 migrate-prod-to-postgres.sh、deploy-on-server.sh、迁移工具脚本等）
 cp -r scripts "${PACKAGE_DIR}/" 2>/dev/null || true
 chmod +x "${PACKAGE_DIR}/scripts/deploy-on-server.sh" 2>/dev/null || true
@@ -125,6 +225,21 @@ module.exports = {
      * 而 logs/ 是指向共享目录的软链 → 日志仍然集中在一处，轮转规则只需要一份。
      */
     cwd: __dirname,
+    /**
+     * interpreter：Node 可执行文件的**绝对路径**。
+     *
+     * 为什么必须写死：
+     *   不写的话，PM2 会用**自己那个 node**（PM2 装在哪个 node 下就用哪个）
+     *   去启动应用。而 pm2 reload ecosystem.config.cjs 会**重新应用**这份配置 ——
+     *   于是每次部署/回滚，应用都可能被重启到 PM2 自己的 node 上。
+     *   如果 PM2 装在系统 Node 18 下，而本项目要 Node 22
+     *   （sharp@0.35.5 要求 Node ≥20.9），应用**启动即崩**：
+     *   健康检查红 → 自动回滚 → 旧版本同样崩 → 死循环。
+     *
+     *   覆盖方式：部署时 export DEPLOY_NODE_BIN=/usr/local/bin/node
+     *   （ecosystem.config.cjs 是运行时读的 .cjs，可以在文件里读 env）
+     */
+    interpreter: process.env.DEPLOY_NODE_BIN || '/usr/local/bin/node',
     instances: 1,
     autorestart: true,
     watch: false,
@@ -174,6 +289,9 @@ fi
   echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "dirty=${DIRTY_FLAG}"
   echo "dirty_count=${DIRTY_COUNT}"
+  # 不可逆迁移清单（逗号分隔；空 = 全部可回滚）
+  # 部署脚本据此判断"能不能自动回滚"，运维据此判断"要不要人工介入"
+  echo "irreversible_migrations=${IRREVERSIBLE_LIST}"
 } > "${PACKAGE_DIR}/.release-info"
 echo "📝 版本信息: ${PACKAGE_DIR}/.release-info（commit=${GIT_SHA} dirty=${DIRTY_FLAG}）"
 

@@ -2,17 +2,6 @@ import AdministrativeRegion from '../models/AdministrativeRegion.js'
 import sequelize from '../config/database.js'
 import { logger } from '../utils/logger.js'
 
-// Helper to format region data based on locale
-const formatRegion = (region, locale) => {
-  const name = locale === 'th-TH' ? region.name_local : region.name_alias
-  return {
-    id: region.id,
-    name: name,
-    postal_code: region.postal_code,
-    level: region.level
-  }
-}
-
 export const getProvinces = async (req, res) => {
   try {
     const { locale = 'th-TH' } = req.query

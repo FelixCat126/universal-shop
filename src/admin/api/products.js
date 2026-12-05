@@ -6,6 +6,7 @@
 import axios from 'axios'
 import config from '../../config/index.js'
 import { installServerMessageLocale } from '../../utils/serverMessageLocale.js'
+import { getAdminLocale } from '../utils/locale.js'
 
 /**
  * API 基址**用共享的那一份**（src/config/index.js）。
@@ -21,7 +22,9 @@ const api = axios.create({
 })
 
 // 服务端消息只有中文：界面不是中文时降级，让调用点用本地化文案（第 81 轮）
-installServerMessageLocale(api, () => localStorage.getItem('admin-language'))
+// 口径与 `src/admin/api/index.js` / `src/admin/stores/admin.js` 一致（第 86 轮）：
+// 都走 `getAdminLocale()`，不直接读 localStorage（那个键启动时并不存在）。
+installServerMessageLocale(api, getAdminLocale)
 
 // 请求拦截器
 api.interceptors.request.use(

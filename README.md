@@ -2,7 +2,7 @@
 
 > Vue 3 + Node.js + PostgreSQL 16 全栈电商系统：用户门户 / 合作方门户（批发 + MOQ）/ 管理后台 三端独立 SPA，支持 zh-CN / en-US / th-TH 三语 + 多币种结算。
 
-[![Tests](https://img.shields.io/badge/tests-1953%2B-brightgreen)]() [![PostgreSQL](https://img.shields.io/badge/postgres-16-blue)]() [![Vue](https://img.shields.io/badge/vue-3.5-42b883)]() [![Node](https://img.shields.io/badge/node-%E2%89%A520.9-339933)]()
+[![Tests](https://img.shields.io/badge/tests-2118%2B-brightgreen)]() [![PostgreSQL](https://img.shields.io/badge/postgres-16-blue)]() [![Vue](https://img.shields.io/badge/vue-3.5-42b883)]() [![Node](https://img.shields.io/badge/node-%E2%89%A520.9-339933)]()
 
 ## 1. 项目结构
 
@@ -68,28 +68,32 @@ npm run dev
 ## 4. 运行测试
 
 ```bash
-npm run test:api          # 后端接口/单元（1446 例，PG 实库）
-npm run test:integration  # 并发 / 跨端集成（105 例，PG 实库）
-npm run test:vue          # 前端组件 + Pinia（273 例，happy-dom）
-npm run test:e2e          # 真实浏览器 E2E（129 例，48 个 spec）
+npm run test:api          # 后端接口/单元（PG 实库）
+npm run test:integration  # 并发 / 跨端集成（PG 实库）
+npm run test:vue          # 前端组件 + Pinia（happy-dom）
+npm run test:e2e          # 真实浏览器 E2E（Playwright）
 npm run test:all          # 全量
 npm run test:coverage     # 带覆盖率（后端口径，vitest.coverage.config.js）
+
+> 用例数**不在这里手抄** —— 见下面的「测试矩阵全景」（由脚本生成，任何机器上算得出来）。
 ```
 
 测试矩阵全景（数字由 `scripts/docs/gen-test-counts.mjs` 生成，别手抄）：
 
 <!-- test-counts:start -->
-| 类别 | 路径 | 用例数 | 文件数 | 备注 |
-|---|---|---|---|---|
-| 接口 / 单元 | `tests/api/**` | 1446（上次实测） | 208 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
-| 集成（并发 / 跨端） | `tests/integration/**` | 105（上次实测） | 13 | Vitest + 真实 PG |
-| 前端单元 | `tests/vue/**` | 273（上次实测） | 45 | Vitest + happy-dom（vitest.vue.config.js） |
-| E2E | `tests/e2e/**` | 129（上次实测） | 48 | Playwright（playwright.config.js） |
-| **合计** | | **1953** | **314** | |
+| 类别 | 路径 | 定义数 | 执行数 | 文件数 | 备注 |
+|---|---|---|---|---|---|
+| 接口 / 单元 | `tests/api/**` | 1584 | 1584 | 218 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
+| 集成（并发 / 跨端） | `tests/integration/**` | 105 | 105 | 13 | Vitest + 真实 PG |
+| 前端单元 | `tests/vue/**` | 298 | 298 | 56 | Vitest + happy-dom（vitest.vue.config.js） |
+| E2E | `tests/e2e/**` | 131 | 262 | 48 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
+| **合计** | | **2118** | **2249** | **335** | |
 <!-- test-counts:end -->
 
-> 刷新数字：`node scripts/docs/gen-test-counts.mjs --report=api=… --write`
-> （用法见 `docs/test-counts.md`）。CI 里用 `--check` 防止再次漂移。
+> 刷新数字：`node scripts/docs/gen-test-counts.mjs --write`
+> （用法与「定义数 / 执行数」两个口径见 `docs/test-counts.md`）。
+> CI（`.github/workflows/ci.yml`）里跑 `npm run docs:test-counts:check` ——
+> 文档里的数字和源码对不上，**流水线直接红**，别再手抄。
 >
 > ⚠️ 共享状态层的用例需要 Redis，**没有 Redis 会直接判失败**（不再静默跳过）：
 > `docker compose --profile test up -d redis`，
@@ -98,6 +102,33 @@ npm run test:coverage     # 带覆盖率（后端口径，vitest.coverage.config
 > 测试环境与生产结构一致：`tests/setup/test-setup.js` 在建表后会调用
 > `prepareSchema()` 补建自定义索引（如 `uniq_orders_user_client_key`），
 > 否则并发幂等等依赖索引的行为在测试中无法被验证。
+
+> ⚠️ **lint 现状（如实写，别写成"lint 干净"）**：
+> `npx eslint src --ext .js,.vue` → **0 error / 1041 warning**，
+> 其中 `no-unused-vars` **0**（第 84 轮体检时是 28 处，后端线已清零），
+> 剩下的是 `indent`（843）/ `quotes`（173）/ `comma-dangle`（25）这类风格项。
+> `npm run lint` 以 **error** 为阻断条件，所以这些 warning 不会让流水线红，
+> 但它们确实存在 —— 权威数字请自己跑一次 eslint 看
+> （`docs/production-readiness.md` 的「回归基线」一节也有同样口径）。
+
+> 🔒 **测试用的 Redis 只认 `TEST_REDIS_URL`**：没设就用独立的 db 15，
+> **不会**回退 `REDIS_URL`（应用侧那个可能指着共享/生产库）。
+> `tests/api/sharedState.test.js` 的 SR-0b 会挡住"测试写进非测试 Redis"。
+
+> 🔍 **三类契约门禁，别混着引用**（它们的覆盖面完全不同）：
+>
+> | 门禁 | 看什么 | 覆盖不到的 |
+> |---|---|---|
+> | **前端 ↔ 后端字段**（`apiContract.test.js` CT-1） | 跨文件扫三端调用点，**真实调接口**核对前端读的字段 | 写操作（有副作用，不实际调用） |
+> | **契约自检**（`apiContract.test.js` CT-2~CT-6） | **只看 `docs/openapi.json`**：凭证字段 / requestBody / schema 登记 / 白名单期限与反向检查 | ⚠️ 发现不了"路由表 ↔ 文档"不一致（生成器自己写 `x-schema: defined`，恒绿） |
+> | **契约对齐**（`openapiContract.test.js` OC-1~OC-8） | **文档 ↔ 代码**：路由表一致 / 类型文件一致 / $ref 不悬空 / 无多余 schema / 每个 router 都被文档覆盖 | 响应字段的真实形状（那是 CT-1 的活） |
+
+> 🧪 **CI 里的接口测试走 flaky 识别器**（`npm run ci:test` → `scripts/ci-run-tests.mjs`）：
+> 第 1 轮失败 → 只重跑失败的那些文件 → 重跑通过判定为 **flaky**（日志里标 FLAKY），
+> 重跑仍失败才算真失败。
+> ⚠️ flaky 默认**不让流水线红**（要强制收敛就设 `CI_FLAKY_STRICT=1`）——
+> 也就是说 CI **会分类**偶发失败，但**不做**严格的 flaky 阻断；
+> 集成测试与前端单测仍是一次跑过即判。
 
 ## 5. 生产部署
 
@@ -154,6 +185,19 @@ LOG_DIR=/var/log/universal-shop
 
 完整安全配置（Nginx + WAF + helmet 调优）见 `docs/security-and-edge-defense.md`。
 
+### 5.4 阿里云一键部署（可选）
+
+`scripts/deploy-aliyun.sh` **已经进仓库**（不再是仓库外的示例文件），
+新克隆的仓库直接可用：
+
+```bash
+npm run deploy:aliyun
+```
+
+密钥仍**只**放在服务器的 `deploy.env` 里 —— 脚本本身不含任何硬编码凭据。
+（旧的 `scripts/deploy-aliyun.example.sh` 已删除：它与正式版已经分叉，
+留着只会让人改错文件。）
+
 ## 6. 文档导航
 
 | 文档 | 内容 |
@@ -162,6 +206,8 @@ LOG_DIR=/var/log/universal-shop
 | `docs/business-features.md` | 业务功能与操作流程详解 |
 | `docs/security-and-edge-defense.md` | 安全栈 + Nginx + WAF 部署指南 |
 | `docs/postgres-migration-plan.md` | 从 SQLite 切到 PostgreSQL 的完整记录 |
+| `docs/test-counts.md` | 测试用例数快照（自动生成，勿手改） |
+| `docs/production-readiness.md` | 上线清单（每项都带证据） |
 | `docs/CHANGELOG.md` | 版本更新日志 |
 
 ## 7. 默认账户

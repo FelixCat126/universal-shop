@@ -65,7 +65,7 @@
             <el-button 
               size="small" 
               :type="row.is_active ? 'warning' : 'success'"
-              :disabled="isProtectedAdmin(row)"
+              :disabled="isProtectedAdmin(row) || loading"
               @click="toggleActive(row)"
             >
               {{ row.is_active ? t('operators.disabled') : t('operators.enabled') }}
@@ -75,16 +75,16 @@
               但前端只能发 is_active（启停）→ **角色改不了 = 权限分配不了**：
               一个 operator 想升成 admin，只能删掉重建（连用户名都换）。
             -->
-            <el-button size="small" type="warning" @click="openEdit(row)">
+            <el-button size="small" type="warning" :disabled="loading" @click="openEdit(row)">
               {{ t('operators.edit') }}
             </el-button>
-            <el-button size="small" type="primary" @click="showResetPassword(row)">
+            <el-button size="small" type="primary" :disabled="loading" @click="showResetPassword(row)">
               {{ t('operators.resetPassword') }}
             </el-button>
             <el-button 
               size="small" 
               type="danger" 
-              :disabled="isProtectedAdmin(row)"
+              :disabled="isProtectedAdmin(row) || loading"
               @click="confirmDelete(row)"
             >
               {{ t('operators.delete') }}
@@ -394,6 +394,9 @@ const loadAdmins = async () => {
   const seq = ++operatorLoadSeq
   try {
     loading.value = true
+    // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+    // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+    administrators.value = []
     const res = await adminStore.apiRequest('/api/admin/administrators?limit=200')
     const data = await res.json()
     if (seq !== operatorLoadSeq) return   // 已有更新的请求在途，丢弃过期响应

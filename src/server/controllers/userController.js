@@ -1,8 +1,6 @@
 import User from '../models/User.js'
 import { anonymizeUserAccount } from '../services/userAccountService.js'
 import { withDeadlockRetry } from '../utils/dbRetry.js'
-import Address from '../models/Address.js'
-import Cart from '../models/Cart.js'
 import sequelize from '../config/database.js'
 import jwt from 'jsonwebtoken'
 import { Op } from 'sequelize'
@@ -104,6 +102,8 @@ class UserController {
         }
         return res.status(400).json({
           success: false,
+          // 结构化 code：前端按 code 分流，不靠中文文案（第 85 轮补）
+          code: 'PHONE_ALREADY_REGISTERED',
           message: '该手机号已被注册'
         })
       }
@@ -121,6 +121,8 @@ class UserController {
         if (existingEmail) {
           return res.status(400).json({
             success: false,
+            // 结构化 code：前端按 code 分流，不靠中文文案（第 85 轮补）
+            code: 'EMAIL_ALREADY_REGISTERED',
             message: '该邮箱已被注册'
           })
         }
@@ -199,6 +201,8 @@ class UserController {
       if (isUniqueViolation) {
         return res.status(400).json({
           success: false,
+          // 并发注册撞唯一约束：与预检命中同一个 code，前端只需处理一种（第 85 轮补）
+          code: 'DUPLICATE',
           message: '该手机号已被注册'
         })
       }

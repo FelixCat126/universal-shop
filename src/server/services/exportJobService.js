@@ -12,7 +12,6 @@ import PartnerOrderItem from '../models/PartnerOrderItem.js'
 import Product from '../models/Product.js'
 import ProductCategory from '../models/ProductCategory.js'
 import User from '../models/User.js'
-import UserCoupon from '../models/UserCoupon.js'
 import { createStreamingExport } from '../utils/excelWorkbook.js'
 import { createStreamingCsvExport } from '../utils/csvExporter.js'
 import { sanitizeCell } from '../utils/sanitizeCell.js'
@@ -348,7 +347,7 @@ function buildPartnerOrderFilter (params = {}, tz) {
   return where
 }
 
-function buildProductFilter (params = {}, tz) {
+function buildProductFilter (params = {}, _tz) {
   const where = {}
   const status = buildStatusCondition(params)
   if (status) where.status = status
@@ -377,7 +376,7 @@ function buildPartnerFilter (params = {}) {
   return where
 }
 
-function buildUserFilter (params = {}, tz) {
+function buildUserFilter (params = {}, _tz) {
   /**
    * 条件用 **Op.and 数组**（与列表 getAllUsers 同一构造）。
    *

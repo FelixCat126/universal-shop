@@ -42,10 +42,10 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import sequelize from './config/database.js'
-import { DataTypes } from 'sequelize'
 import { prepareSchema } from './utils/schemaEnsures.js'
 import { bindSchemaExecutor, resetSchemaExecutor } from './utils/schemaExecutor.js'
 import { pinSequelizeToConnection } from './utils/pinnedSequelize.js'
+import { ADVISORY_LOCK_ID } from './utils/schemaLock.js'
 import {
   buildCorsOptions,
   globalLimiter,
@@ -53,7 +53,7 @@ import {
 } from './middlewares/security.js'
 import { authenticateAdmin, requireSuperAdmin } from './middlewares/adminAuthMiddleware.js'
 import { logger, requestLogger } from './utils/logger.js'
-import { observabilityMiddleware, getRuntimeMetrics } from './middlewares/observability.js'
+import { observabilityMiddleware } from './middlewares/observability.js'
 import productRoutes from './routes/productRoutes.js'
 import productCategoryRoutes from './routes/productCategoryRoutes.js'
 import uploadRoutes from './routes/uploadRoutes.js'
@@ -274,8 +274,7 @@ app.use((req, res, next) => {
   next()
 })
 
-/** 部署/启动共用的 advisory lock id（与 scripts/production-deploy-setup.mjs 保持一致） */
-const ADVISORY_LOCK_ID = 862427113
+// 部署/启动共用的 advisory lock id 见 utils/schemaLock.js（与种子脚本、生产部署脚本同一把）
 
 // pinSequelizeToConnection 已抽到 utils/pinnedSequelize.js —— 部署脚本（scripts/production-deploy-setup.mjs）
 // 必须用**同一套**实现：历史上两边各写各的，部署脚本那份就漏掉了"固定连接"。
@@ -331,6 +330,25 @@ async function runSchemaPhase () {
       }
       if (migrationResult.applied.length) {
         console.log(`✅ 已执行迁移: ${migrationResult.applied.join(', ')}`)
+      }
+      /**
+       * 迁移"**没做成**"（up() 返回 'skipped'）—— 第 85 轮补的告警。
+       *
+       * 以前这里只打一行 warn 就继续往下走：
+       * 生产 DB 账号缺 CREATE INDEX 权限、或表不存在时，每次启动都这样，
+       * 服务照常对外、**没有任何告警** ——
+       * 而 022 加的正是"门户商品描述"，缺列后门户继续空白，谁也不知道。
+       *
+       * 现在提升为 error 级结构化日志 + 醒目文案（不阻断启动：
+       * 停机比"少一列"更贵，但必须让人知道）。
+       */
+      if (migrationResult.deferred?.length) {
+        const names = migrationResult.deferred.join(', ')
+        logger.error('迁移未完成', {
+          migrations: migrationResult.deferred,
+          reason: 'up() 返回 skipped（未写入 schema_migrations，下次启动会重试）'
+        })
+        console.error(`⚠️ 迁移未完成：${names} —— 下次启动会重试（缺权限/表不存在时需要人工处理）`)
       }
     } finally {
       resetSchemaExecutor()
@@ -468,8 +486,17 @@ app.get('/healthz', (req, res) => {
 
 /** 就绪探针（readiness）：数据库可用才算就绪 */
 app.get('/readyz', async (req, res) => {
+  /**
+   * 形状与 /api/health **保持一致**（success / ready / message / timestamp / port）。
+   *
+   * 为什么：探针脚本（生产巡检、负载均衡、监控）只该有一套解析逻辑 ——
+   * 早先 /readyz 只有 status/ready，脚本要写两套判断，
+   * 于是"换个探针"就悄悄失配（这次巡检就改成探 /readyz）。
+   * `status` 保留：老脚本可能还在读它。
+   */
   if (dbReadyState !== 'ready') {
     return res.status(503).json({
+      success: false,
       status: 'not_ready',
       ready: false,
       message: '数据库未就绪',
@@ -481,6 +508,7 @@ app.get('/readyz', async (req, res) => {
     await sequelize.query('SELECT 1', { timeout: 2000 })
   } catch (err) {
     return res.status(503).json({
+      success: false,
       status: 'not_ready',
       ready: false,
       message: '数据库连接不可用',
@@ -489,8 +517,10 @@ app.get('/readyz', async (req, res) => {
     })
   }
   res.json({
+    success: true,
     status: 'ok',
     ready: true,
+    message: '服务器运行正常 (HTTP模式)',
     timestamp: new Date().toISOString(),
     port: PORT
   })

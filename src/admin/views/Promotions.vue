@@ -114,10 +114,10 @@
             <el-table-column :label="t('promotions.actions')" width="170" fixed="right">
               <template #default="scope">
                 <div class="action-buttons">
-                  <el-button size="small" @click="editPromotion(scope.row)">
+                  <el-button size="small" :disabled="loading" @click="editPromotion(scope.row)">
                     {{ t('promotions.edit') }}
                   </el-button>
-                  <el-button size="small" type="danger" @click="deletePromotion(scope.row)">
+                  <el-button size="small" type="danger" :disabled="loading" @click="deletePromotion(scope.row)">
                     {{ t('promotions.delete') }}
                   </el-button>
                 </div>
@@ -769,17 +769,19 @@ const handleStatusToggle = async (row, val) => {
 }
 
 const handleSearch = () => {
+  autoSearch?.markSearched?.()
   currentPage.value = 1
   loadPromotions()
 }
 
 // 筛选条件改动 → 自动搜索（debounce 300ms），省掉每次"打字后再点搜索"
-useAutoSearch(searchForm, handleSearch)
+const autoSearch = useAutoSearch(searchForm, handleSearch)
 
 const resetSearch = () => {
   Object.assign(searchForm, { status: '', type: '' })
   currentPage.value = 1
   loadPromotions()
+  autoSearch?.markSearched?.()
 }
 
 const handleSizeChange = (val) => {
@@ -801,6 +803,9 @@ const loadPromotions = async () => {
   const seq = ++promotionLoadSeq
   try {
     loading.value = true
+    // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+    // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+    promotions.value = []
     const params = {
       page: currentPage.value,
       pageSize: pageSize.value,

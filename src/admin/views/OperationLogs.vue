@@ -156,6 +156,7 @@
           <template #default="scope">
             <el-button 
               v-if="scope.row.old_data || scope.row.new_data"
+              :disabled="loading"
               @click="showLogDetail(scope.row)" 
               type="primary" 
               size="small"
@@ -323,7 +324,9 @@ const loadLogs = async () => {
   const seq = ++operationLogLoadSeq
   try {
     loading.value = true
-    
+    // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+    // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+    logs.value = []
     const params = new URLSearchParams({
       page: pagination.page,
       limit: pagination.limit,

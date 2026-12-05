@@ -33,8 +33,8 @@ function currentLocale () {
  * 服务端消息的语言降级（第 83 轮：合作方端也接上）。
  *
  * 第 81 轮只在门户/管理端接了（它们用 axios），合作方端用 `fetch` 所以没接。
- * 口径与共享工具一致：**只降级错误响应**（成功提示常带数据），
- * 界面是中文时一律不动（服务端那句更具体）。
+ * 口径与共享工具一致：错误响应与**纯文案型成功响应**都降级
+ * （带 data 载荷的成功响应保留），界面是中文时一律不动（服务端那句更具体）。
  *
  * 纯函数（不碰 fetch / store），便于门禁直接测。
  *
@@ -44,7 +44,9 @@ function currentLocale () {
  */
 export function applyServerMessageLocale (status, json, locale) {
   if (!json || typeof json !== 'object') return json
-  if (status >= 400 || json.success === false) demoteServerMessage(json, locale)
+  // 错误响应与**纯文案型成功响应**都降级（第 86 轮）：
+  // 带 data 载荷的成功响应由 demoteServerMessage 自己放行。
+  demoteServerMessage(json, locale)
   return json
 }
 
@@ -92,7 +94,6 @@ async function demotedResponse (res) {
     const contentType = res.headers.get('content-type') || ''
     if (!contentType.includes('application/json')) return res
     const json = await res.clone().json()
-    if (res.status < 400 && json?.success !== false) return res
     demoteServerMessage(json, locale)
     return new Response(JSON.stringify(json), {
       status: res.status,

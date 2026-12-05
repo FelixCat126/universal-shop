@@ -181,6 +181,24 @@ export const writeLimiter = createRateLimiter({
   max: 60
 })
 
+/**
+ * 改密类（防在线爆破）：每 IP 10 次/15 分，**只数失败的**。
+ *
+ * 为什么单独做一个：
+ *   - writeLimiter 是 60 次/分，且**不区分成功失败** —— 令牌被窃取后，
+ *     攻击者可以拿着令牌在线爆破旧密码（改密接口要验旧密码）；
+ *   - 登录接口早就挂了 loginLimiter（10 次/15 分、只数失败），
+ *     改密却挂着 60 次/分 —— 同一把"钥匙"（旧密码）一个入口严、一个入口松。
+ *
+ * skipSuccessfulRequests: true → 正常改密成功不计数，用户不会被打扰。
+ */
+export const passwordChangeLimiter = createRateLimiter({
+  namespace: 'password-change',
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true
+})
+
 /** 查询枚举类（check-phone/verify-referral 等）：每 IP 30 次/分 */
 export const enumerationLimiter = createRateLimiter({
   namespace: 'enumeration',

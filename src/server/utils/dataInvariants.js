@@ -25,6 +25,34 @@ import { QueryTypes } from 'sequelize'
 export const RECENT_DAYS = 30
 
 /**
+ * 单条检查的 statement_timeout（毫秒）—— 默认 30 秒。
+ *
+ * ## 为什么要有
+ *
+ * 以前一条慢检查就能把整个校验拖到巡检的 180 秒上限 → 巡检被 SIGTERM 杀掉
+ * → 被判成「**校验脚本跑不起来**」（看不出是数据坏了，还是只是查不动）。
+ * 现在每条检查**单独**一个超时：查不动的那一条明确报「超时」，
+ * 其余检查照常跑完 → 报告里「数据坏了」与「这一条没查成」是分开的。
+ *
+ * 可用环境变量覆盖：INVARIANTS_STATEMENT_TIMEOUT_MS（毫秒）。
+ *
+ * ⚠️ 与**连接级**超时（PG_STATEMENT_TIMEOUT，默认 15s）的关系：
+ *    本模块用 `SET LOCAL statement_timeout` **显式覆盖**它 ——
+ *    校验脚本的预算不该被业务连接的设置牵着走。
+ *    但这也意味着默认的 30s **比**连接级的 15s 更宽松：
+ *    生产上若要保证「25 条 × 超时 < 巡检的 180 秒」，
+ *    建议把 INVARIANTS_STATEMENT_TIMEOUT_MS 调到 5000（25 × 5s = 125s < 180s）。
+ */
+export const DEFAULT_STATEMENT_TIMEOUT_MS = 30000
+
+/** 单条检查超时的环境变量名 */
+export const INVARIANTS_STATEMENT_TIMEOUT_ENV = 'INVARIANTS_STATEMENT_TIMEOUT_MS'
+/** 跳过「重检查」（无过滤反连接）的环境变量名 */
+export const INVARIANTS_SKIP_HEAVY_ENV = 'INVARIANTS_SKIP_HEAVY'
+/** 跳过「防御项」（外键已保证、应用层造不出）的环境变量名 */
+export const INVARIANTS_SKIP_DEFENSIVE_ENV = 'INVARIANTS_SKIP_DEFENSIVE'
+
+/**
  * 每条检查 = { name, title, sql, recent?, filter? }
  * sql 必须返回「违规行」的明细（通常带一个 id 便于定位）。
  */
@@ -440,6 +468,12 @@ const CHECKS = [
     // 防御项：由数据库约束保证，应用层造不出这种数据
     defensive: true,
     defensiveReason: 'order_items.order_id → orders 是 NO ACTION 外键：删父行会被数据库直接拒绝，孤儿行产生不出来',
+    /**
+     * 重检查（heavy）：**无过滤**的反连接 —— 每次巡检对大表做全表扫描，
+     * 开销随订单量线性增长（数据涨上去巡检就会超时）。
+     * 需要减负时：INVARIANTS_SKIP_HEAVY=1（默认**不**跳，避免静默少查）。
+     */
+    heavy: true,
     sql: `SELECT i.id AS id, i.order_id AS order_id FROM order_items i
           LEFT JOIN orders o ON o.id = i.order_id WHERE o.id IS NULL`
   },
@@ -449,11 +483,23 @@ const CHECKS = [
     // 防御项：由数据库约束保证，应用层造不出这种数据
     defensive: true,
     defensiveReason: 'order_items.product_id → products 是 NO ACTION 外键：删商品会被数据库拒绝',
+    /**
+     * 重检查（heavy）：**无过滤**的反连接 —— 每次巡检对大表做全表扫描，
+     * 开销随订单量线性增长（数据涨上去巡检就会超时）。
+     * 需要减负时：INVARIANTS_SKIP_HEAVY=1（默认**不**跳，避免静默少查）。
+     */
+    heavy: true,
     sql: `SELECT i.id AS id, i.product_id AS product_id FROM order_items i
           LEFT JOIN products p ON p.id = i.product_id WHERE p.id IS NULL`
   },
   {
     name: 'after_sale_order_exists',
+    /**
+     * 重检查（heavy）：**无过滤**的反连接 —— 每次巡检对大表做全表扫描，
+     * 开销随订单量线性增长（数据涨上去巡检就会超时）。
+     * 需要减负时：INVARIANTS_SKIP_HEAVY=1（默认**不**跳，避免静默少查）。
+     */
+    heavy: true,
     title: '售后单必须挂在存在的订单上',
     /**
      * ⚠️ 之前这里被标成"防御项（由外键保证，应用层造不出）" —— **那是错的**。
@@ -479,6 +525,12 @@ const CHECKS = [
   },
   {
     name: 'after_sale_user_exists',
+    /**
+     * 重检查（heavy）：**无过滤**的反连接 —— 每次巡检对大表做全表扫描，
+     * 开销随订单量线性增长（数据涨上去巡检就会超时）。
+     * 需要减负时：INVARIANTS_SKIP_HEAVY=1（默认**不**跳，避免静默少查）。
+     */
+    heavy: true,
     // ⚠️ after_sales.user_id **没有外键保护** → 这项是真能报出来的检查
     // （注意：不是"全库唯一"—— after_sales.order_id 与 user_coupons.used_by_order_id
     //   同样没有外键；全库无外键的 *_id 列共 14 个，见 docs/bug-hunt-round7-11.md）
@@ -513,6 +565,12 @@ const CHECKS = [
     // 所以本项只是防止将来有人去掉外键后悄悄产生孤儿
     defensive: true,
     defensiveReason: 'carts.product_id → products 有外键，插入时指向不存在的商品会被直接拒绝（生产库 NO ACTION / 测试库 SET NULL，两个库都不会产生孤儿行）',
+    /**
+     * 重检查（heavy）：**无过滤**的反连接 —— 每次巡检对大表做全表扫描，
+     * 开销随订单量线性增长（数据涨上去巡检就会超时）。
+     * 需要减负时：INVARIANTS_SKIP_HEAVY=1（默认**不**跳，避免静默少查）。
+     */
+    heavy: true,
     sql: `SELECT c.id AS id, c.product_id AS product_id FROM carts c
           LEFT JOIN products p ON p.id = c.product_id
           WHERE c.product_id IS NOT NULL AND p.id IS NULL`
@@ -523,6 +581,12 @@ const CHECKS = [
     // 防御项：由数据库约束保证，应用层造不出这种数据
     defensive: true,
     defensiveReason: 'point_transactions.user_id → users 是 CASCADE 外键：删用户时流水一并删除',
+    /**
+     * 重检查（heavy）：**无过滤**的反连接 —— 每次巡检对大表做全表扫描，
+     * 开销随订单量线性增长（数据涨上去巡检就会超时）。
+     * 需要减负时：INVARIANTS_SKIP_HEAVY=1（默认**不**跳，避免静默少查）。
+     */
+    heavy: true,
     sql: `SELECT pt.id AS id, pt.user_id AS user_id FROM point_transactions pt
           LEFT JOIN users u ON u.id = pt.user_id WHERE u.id IS NULL`
   },
@@ -532,6 +596,12 @@ const CHECKS = [
     // 防御项：由数据库约束保证，应用层造不出这种数据
     defensive: true,
     defensiveReason: 'orders.user_id → users 是 NO ACTION 外键',
+    /**
+     * 重检查（heavy）：**无过滤**的反连接 —— 每次巡检对大表做全表扫描，
+     * 开销随订单量线性增长（数据涨上去巡检就会超时）。
+     * 需要减负时：INVARIANTS_SKIP_HEAVY=1（默认**不**跳，避免静默少查）。
+     */
+    heavy: true,
     sql: `SELECT o.id AS id, o.user_id AS user_id FROM orders o
           LEFT JOIN users u ON u.id = o.user_id WHERE u.id IS NULL`
   },
@@ -541,6 +611,12 @@ const CHECKS = [
     // 防御项：由数据库约束保证，应用层造不出这种数据
     defensive: true,
     defensiveReason: 'partner_orders.partner_id → partners 是 NO ACTION 外键',
+    /**
+     * 重检查（heavy）：**无过滤**的反连接 —— 每次巡检对大表做全表扫描，
+     * 开销随订单量线性增长（数据涨上去巡检就会超时）。
+     * 需要减负时：INVARIANTS_SKIP_HEAVY=1（默认**不**跳，避免静默少查）。
+     */
+    heavy: true,
     sql: `SELECT po.id AS id, po.partner_id AS partner_id FROM partner_orders po
           LEFT JOIN partners p ON p.id = po.partner_id WHERE p.id IS NULL`
   },
@@ -678,30 +754,178 @@ const CHECKS = [
 ]
 
 /**
+ * 环境变量是不是「打开」了。
+ *
+ * 只认明确的肯定值（1/true/yes/on）—— 空字符串、"0"、"false" 都是关。
+ * 为什么这么严：这两个开关决定「**少查了哪些东西**」，
+ * 含糊的写法（例如 "no"、"off"）被当成「开」就会静默少查 —— 比多查危险得多。
+ */
+export function envFlagEnabled (name) {
+  const raw = String(process.env?.[name] ?? '').trim().toLowerCase()
+  return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'on'
+}
+
+/**
+ * 单条检查的 statement_timeout（毫秒）。
+ *
+ * 默认 DEFAULT_STATEMENT_TIMEOUT_MS（30s）；
+ * INVARIANTS_STATEMENT_TIMEOUT_MS 可覆盖（非法值 → 退回默认，不报错）。
+ */
+export function resolveStatementTimeoutMs () {
+  const raw = process.env?.[INVARIANTS_STATEMENT_TIMEOUT_ENV]
+  if (raw === undefined || String(raw).trim() === '') return DEFAULT_STATEMENT_TIMEOUT_MS
+  const n = Number(String(raw).trim())
+  if (!Number.isFinite(n) || n <= 0) {
+    console.warn(
+      `⚠️  ${INVARIANTS_STATEMENT_TIMEOUT_ENV}=${raw} 不是正整数毫秒 —— 用默认值 ${DEFAULT_STATEMENT_TIMEOUT_MS}ms`
+    )
+    return DEFAULT_STATEMENT_TIMEOUT_MS
+  }
+  return Math.floor(n)
+}
+
+/**
+ * 要跳过哪些检查（**默认一个都不跳过**）。
+ *
+ * 为什么默认不跳：跳过 = 少查 = 覆盖面变小。
+ * 静默地少查比多查危险（体检全绿却其实没查）→
+ * 所以默认全查，要少查必须**显式**打开环境变量。
+ */
+export function resolveSkipOptions () {
+  return {
+    skipHeavy: envFlagEnabled(INVARIANTS_SKIP_HEAVY_ENV),
+    skipDefensive: envFlagEnabled(INVARIANTS_SKIP_DEFENSIVE_ENV)
+  }
+}
+
+/**
+ * 这条检查要不要跳过；不跳过返回 null，跳过返回**原因**（会写进结果里）。
+ *
+ * heavy = 无过滤的反连接（每次巡检对大表做全表扫描，开销随数据量线性增长）
+ * defensive = 外键已保证一致性（应用层造不出这种数据）
+ */
+export function skipReasonOf (check, skip = {}) {
+  const reasons = []
+  if (check?.heavy && skip.skipHeavy) reasons.push(`heavy（${INVARIANTS_SKIP_HEAVY_ENV}=1）`)
+  if (check?.defensive && skip.skipDefensive) reasons.push(`defensive（${INVARIANTS_SKIP_DEFENSIVE_ENV}=1）`)
+  return reasons.length ? reasons.join('+') : null
+}
+
+/**
+ * 这个错误是不是「statement_timeout 打掉了这条查询」。
+ *
+ * PG 的错误码 57014 = query_canceled —— statement_timeout 与 pg_cancel_backend 共用它，
+ * 所以还要看消息里有没有 "statement timeout"（取消别的东西不算超时）。
+ */
+export function isStatementTimeoutError (err) {
+  if (!err) return false
+  const code = err?.parent?.code || err?.original?.code || err?.code
+  const message = String(err?.message || err?.parent?.message || '')
+  if (/statement timeout/i.test(message)) return true
+  return code === '57014'
+}
+
+/**
+ * 跑一条检查的查询，**带单条 statement_timeout**。
+ *
+ * 做法：每条检查单独开一个事务，事务里先 `SET LOCAL statement_timeout`，
+ * 再跑查询 —— SET LOCAL 只在当前事务内生效，跑完自动失效，
+ * **不会**把超时设置泄漏到连接池的下一条语句上。
+ *
+ * 为什么不直接 SET（会话级）：连接是**从池子里借的**，
+ * 会话级 SET 会跟着连接漂到别的业务查询上 → 业务 SQL 被莫名超时。
+ *
+ * 查不动时抛的是 PG 的 57014，由调用方标成「超时」（不是违规、也不是通过）。
+ */
+async function runCheckQuery (sequelize, sql, replacements, statementTimeoutMs) {
+  const ms = Number(statementTimeoutMs)
+  const useTimeout = Number.isFinite(ms) && ms > 0
+  if (!useTimeout || typeof sequelize.transaction !== 'function') {
+    // 没有超时上限（或没有事务能力）→ 直接查
+    // （没有事务能力时由连接级 PG_STATEMENT_TIMEOUT 兜底，默认 15s）
+    return sequelize.query(sql, { type: QueryTypes.SELECT, replacements })
+  }
+  return sequelize.transaction(async (t) => {
+    await sequelize.query(`SET LOCAL statement_timeout = ${ms}`, { transaction: t })
+    return sequelize.query(sql, { type: QueryTypes.SELECT, replacements, transaction: t })
+  })
+}
+
+/**
+ * 把错误消息整理成给人看的一句话。
+ *
+ * 超时必须**一眼能认出来**（不能与普通查询失败混在一起）：
+ * 「超时」≠「数据违规」≠「查完了没问题」。
+ */
+function formatCheckError (err, { timedOut, statementTimeoutMs }) {
+  if (timedOut) {
+    return `超时：这条检查的查询超过 ${statementTimeoutMs}ms 仍未完成（statement_timeout）—— 这次没查成，**不是数据违规**`
+  }
+  return String(err?.message || err)
+}
+
+/**
  * 跑一遍全部不变量检查。
  *
  * @param {object} opts
  * @param {import('sequelize').Sequelize} opts.sequelize 连接实例（只读使用）
  * @param {number} [opts.limit] 每条检查最多取多少行明细（防止生产上拉出十万行）
  * @param {number} [opts.recentDays] 近期窗口天数
+ * @param {number} [opts.statementTimeoutMs] 单条检查的 statement_timeout（默认取环境变量）
+ * @param {{skipHeavy?: boolean, skipDefensive?: boolean}} [opts.skip] 要跳过哪些检查（默认取环境变量）
  * @returns {Promise<Array<{name, title, scope, violations, detail}>>}
  */
-export async function checkDataInvariants ({ sequelize, limit = 20, recentDays = RECENT_DAYS } = {}) {
+export async function checkDataInvariants ({
+  sequelize,
+  limit = 20,
+  recentDays = RECENT_DAYS,
+  statementTimeoutMs = resolveStatementTimeoutMs(),
+  skip = resolveSkipOptions()
+} = {}) {
   if (!sequelize) throw new Error('checkDataInvariants 需要 sequelize 实例')
   setInvariantSequelizeRef({ models: sequelize.models })
   const results = []
   for (const check of CHECKS) {
+    const skipReason = skipReasonOf(check, skip)
+    if (skipReason) {
+      /**
+       * 跳过的检查**照样出现在结果里**（status='skipped'）——
+       * 静默消失会让人以为「全都查过了」（覆盖面变小了却看不出来）。
+       * 标题里也标出来，人看的输出（不是 JSON）同样能看出来少查了。
+       */
+      results.push({
+        name: check.name,
+        title: `${check.title}（已跳过：${skipReason}）`,
+        scope: check.recent ? `近 ${recentDays} 天` : '全部',
+        violations: 0,
+        error: null,
+        errorCode: null,
+        timedOut: false,
+        skipped: true,
+        skipReason,
+        status: 'skipped',
+        heavy: !!check.heavy,
+        defensive: !!check.defensive,
+        durationMs: 0,
+        detail: []
+      })
+      continue
+    }
     let list = []
     let error = null
+    let timedOut = false
+    let errorCode = null
+    const startedAt = Date.now()
     try {
       if (check.custom) {
         // 自定义异步检查（如 bcrypt 比对默认口令）：直接给违规行
         list = (await check.custom()) || []
       } else {
-        const out = await sequelize.query(check.sql, {
-          type: QueryTypes.SELECT,
-          replacements: { days: String(recentDays) }
-        })
+        // 每条检查**单独**一个 statement_timeout：查不动的那一条超时，
+        // 其余检查照常跑完（不会整体卡到巡检的 180 秒上限）
+        const out = await runCheckQuery(sequelize, check.sql, {
+          days: String(recentDays)
+        }, statementTimeoutMs)
         const rows = Array.isArray(out?.[0]) ? out[0] : (Array.isArray(out) ? out : [])
         list = Array.isArray(rows) ? rows : []
         if (check.filter) {
@@ -712,26 +936,46 @@ export async function checkDataInvariants ({ sequelize, limit = 20, recentDays =
     } catch (err) {
       error = err
       list = []
+      timedOut = isStatementTimeoutError(err)
+      errorCode = timedOut ? 'STATEMENT_TIMEOUT' : (err?.parent?.code || err?.code || null)
     }
+    const durationMs = Date.now() - startedAt
     results.push({
       name: check.name,
       title: check.title,
       scope: check.recent ? `近 ${recentDays} 天` : '全部',
       // 查询出错也算不通过 —— 「查不了」不等于「没问题」
+      // （超时也是 -1：它既不是违规，也不是通过；靠 timedOut/status 区分是哪一种）
       violations: error ? -1 : list.length,
-      error: error ? String(error.message || error) : null,
+      error: error ? formatCheckError(error, { timedOut, statementTimeoutMs }) : null,
+      errorCode,
+      timedOut,
+      skipped: false,
+      status: error
+        ? (timedOut ? 'timeout' : 'error')
+        : (list.length > 0 ? 'violations' : 'passed'),
+      heavy: !!check.heavy,
+      defensive: !!check.defensive,
+      durationMs,
       detail: list.slice(0, limit)
     })
   }
   return results
 }
 
-/** 导出全部检查项的名称与范围（给 CLI 单独查某一条用） */
+/**
+ * 导出全部检查项的名称、范围与**开销元数据**（给 CLI 单独查某一条用）。
+ *
+ * heavy：无过滤的反连接（每次巡检对大表做全表扫描，开销随数据量线性增长）
+ * defensive：外键已保证一致性（应用层造不出这种数据）
+ */
 export function listInvariantNames () {
   return CHECKS.map(c => ({
     name: c.name,
     title: c.title,
-    scope: c.recent ? `近 ${RECENT_DAYS} 天` : '全部'
+    scope: c.recent ? `近 ${RECENT_DAYS} 天` : '全部',
+    heavy: !!c.heavy,
+    defensive: !!c.defensive
   }))
 }
 

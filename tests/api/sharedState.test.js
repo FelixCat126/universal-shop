@@ -28,14 +28,44 @@
  *
  *   怎么准备 Redis：
  *     docker compose --profile test up -d redis      # 本仓库自带的测试用 Redis
- *     TEST_REDIS_URL=redis://127.0.0.1:6379/0 npm run test:api
+ *     TEST_REDIS_URL=redis://127.0.0.1:6379/15 npm run test:api
  *   端口被占用就改 TEST_REDIS_PORT（compose 侧）与 TEST_REDIS_URL（测试侧）保持一致。
+ *   ⚠️ 测试**只认 TEST_REDIS_URL**：不设就用独立的 db 15，
+ *   **不会**回退到 REDIS_URL（应用侧那个可能是共享/生产库，见 SR-0b）。
  */
 import { describe, it, expect } from 'vitest'
 import net from 'node:net'
 import { createMemoryStore, createRedisStore } from '@server/utils/sharedState.js'
 
-const REDIS_URL = process.env.TEST_REDIS_URL || process.env.REDIS_URL || 'redis://127.0.0.1:6379/0'
+/**
+ * 测试用的 Redis 地址：**只认 TEST_REDIS_URL**，绝不回退 REDIS_URL。
+ *
+ * 以前这里是 `TEST_REDIS_URL || REDIS_URL || 默认` —— 而 src/server/app.js 里有
+ * `import 'dotenv/config'`（测试进程会加载仓库 .env），于是开发机 .env 里的
+ * REDIS_URL（可能指着**共享/生产** Redis）会被测试直接用上：
+ *   - SR-1~SR-4 会 set/del 真实键（ct:s、ct2:k、redis-window-test:w、redis-setnx-test:cc）；
+ *   - 整个 api 套件的限流/验证码 nonce 也会切到那个 Redis → 随机红。
+ *
+ * 现在：
+ *   - 设了 TEST_REDIS_URL → 只用它；
+ *   - 没设 → 用**独立的 db 号**（默认 db 15），绝不回退 REDIS_URL；
+ *   - 万一有效地址和 REDIS_URL 撞上 → SR-0b 直接判失败（这是红线，见下）。
+ */
+const DEFAULT_TEST_REDIS_URL = 'redis://127.0.0.1:6379/15'
+const REDIS_URL = process.env.TEST_REDIS_URL || DEFAULT_TEST_REDIS_URL
+
+/** 比较两个 Redis 地址是不是同一个库（忽略末尾斜杠） */
+function sameRedisTarget (a, b) {
+  const norm = (u) => {
+    try {
+      const parsed = new URL(u)
+      return `${parsed.hostname}:${parsed.port || 6379}/${parsed.pathname.replace(/^\//, '') || '0'}`
+    } catch {
+      return String(u).replace(/\/+$/, '')
+    }
+  }
+  return norm(a) === norm(b)
+}
 
 /** 探测 Redis 是否真的可达（连不上 → 下面的 SR-0 会判失败，不再静默跳过） */
 function probeRedis (url) {
@@ -167,6 +197,28 @@ describe('SharedState.redisContract', () => {
       '  准备 Redis：docker compose --profile test up -d redis\n' +
       '  指定地址：TEST_REDIS_URL=redis://127.0.0.1:6379/0 npm run test:api'
     ).toBe(true)
+  })
+
+  /**
+   * SR-0b：测试用的 Redis 必须与应用用的 REDIS_URL **隔离**。
+   *
+   * 这是「测试写进非测试 Redis」的红线：应用侧（src/server/app.js → sharedState）
+   * 认的是 REDIS_URL，而测试进程会加载仓库 .env → 开发机上这两个很容易指向同一个库。
+   * 一旦撞上，SR-1~SR-4 的 set/del 会打在**共享/生产** Redis 上。
+   */
+  it('SR-0b 测试用的 Redis 必须与 REDIS_URL 隔离（不许回退到它）', () => {
+    const appRedis = process.env.REDIS_URL
+    if (!appRedis) {
+      // 没配 REDIS_URL → 应用侧走内存后端，测试用的地址天然隔离
+      expect(REDIS_URL).toBeTruthy()
+      return
+    }
+    expect(
+      sameRedisTarget(REDIS_URL, appRedis),
+      `测试用的 Redis（${REDIS_URL}）与应用用的 REDIS_URL（${appRedis}）是同一个库 —— ` +
+      '测试会 set/del 真实键（ct:s、ct2:k、redis-window-test:w、redis-setnx-test:cc），' +
+      '还会让整个 api 套件的限流/验证码 nonce 切过去。请显式指定 TEST_REDIS_URL（换个 db 号即可）。'
+    ).toBe(false)
   })
 
   const maybe = hasRedis ? it : it.skip

@@ -99,14 +99,6 @@ export interface OrderItem {
 }
 
 /**
- * 订单详情（含订单行与关联用户）
- */
-export interface OrderDetail extends Order {
-  items?: OrderItem[]
-  user?: User
-}
-
-/**
  * 下单结果：订单本体；游客下单时可能附带账号信息
  */
 export interface OrderCreateResponse {
@@ -182,6 +174,51 @@ export interface Cart {
   price: number
   created_at: string
   updated_at: string
+}
+
+/**
+ * 购物车行（带商品/组合包快照）
+ */
+export interface CartRow extends Cart {
+  product?: {
+    id?: number
+    name?: string
+    description?: string | null
+    price?: string
+    points?: number
+    discount?: string | null
+    stock?: number
+    image?: string | null
+    image_url?: string
+    category_id?: number
+    status?: string
+    productCategory?: {
+      id?: number
+      name?: string
+    } | null
+  } | null
+  bundle?: {
+    id?: number
+    name?: string
+    name_th?: string | null
+    image?: string | null
+    image_url?: string
+    price?: string
+    status?: string
+    items?: {
+      id?: number
+      product_id?: number
+      quantity?: number
+      product?: {
+        id?: number
+        name?: string
+        name_th?: string | null
+        price?: string
+        discount?: string | null
+        stock?: number
+      } | null
+    }[]
+  } | null
 }
 
 /**
@@ -275,24 +312,21 @@ export interface PartnerOrder {
 }
 
 /**
- * 异步导出任务
+ * 导出任务（不暴露磁盘绝对路径与发起人 id）
  */
 export interface ExportJob {
-  id?: number
-  admin_id: number
-  admin_username: string
+  id: number
   type: string
   status: string
-  params?: Record<string, unknown> | null
   row_count?: number | null
   file_name?: string | null
-  file_path?: string | null
   file_size?: number | null
   error_message?: string | null
+  params?: Record<string, unknown>
+  created_at?: string
   started_at?: string | null
   completed_at?: string | null
-  created_at: string
-  updated_at: string
+  downloadable: boolean
 }
 
 /**
@@ -486,17 +520,6 @@ export interface UserCoupon {
 }
 
 /**
- * 用户积分余额
- */
-export interface UserPointBalance {
-  user_id?: number | null
-  balance: number
-  archived_delta: number
-  created_at: string
-  updated_at: string
-}
-
-/**
  * 站内通知
  */
 export interface Notification {
@@ -555,23 +578,6 @@ export interface AdminPointAdjustResult {
   delta?: number
   balance_before?: number
   balance_after?: number
-}
-
-/**
- * 行政区划
- */
-export interface AdministrativeRegion {
-  id?: number
-  country_code: string
-  parent_id?: number | null
-  level: number
-  name_local: string
-  name_alias: string
-  postal_code?: string | null
-  sort_order?: number
-  is_active?: number
-  created_at?: string
-  updated_at?: string
 }
 
 /**
@@ -658,10 +664,9 @@ export interface ProfileMetricsEnvelope {
   message: string
   code?: string
   data?: {
-    orderCount?: number
-    totalSpent?: string
-    couponCount?: number
-    points?: number
+    order_count?: number
+    spent_thb?: number
+    points_balance?: number
   }
 }
 
@@ -673,8 +678,10 @@ export interface ReferralInfoEnvelope {
   message: string
   code?: string
   data?: {
-    username?: string
-    referral_code?: string
+    referrer?: {
+      username?: string
+      referral_code?: string
+    } | null
   }
 }
 
@@ -833,6 +840,53 @@ export interface PasswordResetLinkCheck {
 export interface PasswordResetLinkSubmitRequest {
   token: string
   password: string
+}
+
+/**
+ * 用户端订单详情（含订单行；不含内部备注 admin_note）
+ */
+export type OrderDetail = {
+  id?: number
+  order_no: string
+  user_id: number
+  total_amount: number
+  total_amount_thb?: number | null
+  discount_amount: number
+  currency_code: string
+  payment_method: string
+  points_redeemed?: number | null
+  pricing_version?: string | null
+  discount_snapshot?: Record<string, unknown> | null
+  status: string
+  contact_name?: string | null
+  contact_phone?: string | null
+  delivery_address?: string | null
+  province?: string | null
+  city?: string | null
+  district?: string | null
+  postal_code?: string | null
+  tracking_number?: string | null
+  shipped_at?: string | null
+  notes?: string | null
+  exchange_rate: number
+  online_paid_at?: string | null
+  client_order_key?: string | null
+  created_at: string
+  updated_at: string
+} & {
+  items?: OrderItem[]
+  user?: {
+    id?: number
+    nickname?: string
+    phone?: string
+  } | null
+}
+
+/**
+ * 积分余额（只有余额值）
+ */
+export interface UserPointBalance {
+  balance: number
 }
 
 /**

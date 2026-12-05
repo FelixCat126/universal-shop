@@ -1,4 +1,3 @@
-import { Op } from 'sequelize'
 import Notification from '../models/Notification.js'
 import { parseId } from '../utils/params.js'
 import { resolvePagination } from '../utils/pagination.js'

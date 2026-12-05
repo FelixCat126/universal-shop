@@ -1,17 +1,30 @@
+/* ------------------------------------------------------------------ */
+/* 前后端字段契约（CT-1）                                              */
+/* ------------------------------------------------------------------ */
+
 /**
  * 前后端字段契约自动核对
  *
- * 背景：前端把响应解构成 `data.data.orders`，后端返回的是 `data.data.list`
+ * 背景：前端把响应解构成 data.data.orders，后端返回的是 data.data.list
  * —— 这种不一致**不会报任何错**，前端只是拿到 undefined，
  * 页面空白或显示"暂无数据"，极难排查（前后端各看自己那半边都"没问题"）。
  *
  * 这个测试的做法：
  *   1. 扫前端源码，找出每个 API 调用点**实际读了哪些字段路径**
- *      （例如 `api.get('/orders')` 后面读了 `data.data.orders`）
+ *      （例如 api.get('/orders') 后面读了 data.data.orders）
  *   2. 真实调一次那个接口
  *   3. 断言：前端读的字段路径，在响应里**确实存在**
  *
- * 覆盖不到的（动态路径、拼字符串的）会跳过并报告，不算失败。
+ * ⚠️ 为什么扫描器在 tests/api/helpers/frontendContractScanner.js 里
+ *   之前的版本只做**同文件**扫描：调用在 src/admin/api/*.js、
+ *   字段读取在 src/admin/views/*.vue —— 跨文件，永远配不上对，
+ *   管理端 100% 不可见；再加上方法/令牌都用错（api.post 的接口被当 GET 打、
+ *   用户接口拿管理员 token），实测只认出 11 个调用点、3 个进入可核对清单，
+ *   而这 3 个全部拿不到 200 → checked.length === 0 → **断言恒真**。
+ *   现在改成跨文件关联（先建"导出函数 → 接口"表，再找调用点）。
+ *
+ * 反向验证：CONTRACT_INJECT_MISMATCH=1 会往扫描结果里注入一个不存在的字段，
+ * 这时本文件**必须红** —— 用来证明这条护栏真的在核对，不是恒真。
  */
 import { describe, it, expect, beforeAll } from 'vitest'
 import request from 'supertest'
@@ -22,137 +35,195 @@ import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 import { seedSystemConfigBaseline } from '../setup/test-baseline.js'
+import { scanFrontend, placeholdersOf, verifyPaths } from './helpers/frontendContractScanner.js'
 
 const ROOT = path.resolve(__dirname, '../..')
 
+/** 反向验证开关：注入一个后端根本不返回的字段，本文件必须转红 */
+const INJECT_MISMATCH = process.env.CONTRACT_INJECT_MISMATCH === '1'
+
+/** 把绝对路径变成仓库相对路径（报错信息要能直接定位） */
+const rel = (file) => String(file).replace(ROOT + path.sep, '')
+
 /**
- * 扫前端源码：找出「调用哪个接口 → 读了响应里的哪些字段」
- * @returns {Array<{file: string, url: string, keys: string[]}>}
+ * 占位符 → 夹具里的真实 id。
+ *
+ * 认不准就返回 null（这一条调用点跳过）—— 宁可少核一条，也不能拿错的 id
+ * 打出一个"看起来不匹配"的假警报。
  */
-function scanFrontendCalls () {
-  const out = []
-  const dirs = ['src/portal', 'src/admin', 'src/partner']
-  const walk = (dir) => {
-    for (const f of fs.readdirSync(dir)) {
-      const p = path.join(dir, f)
-      const st = fs.statSync(p)
-      if (st.isDirectory()) {
-        if (!['dist', 'node_modules', 'i18n'].includes(f)) walk(p)
-      } else if (/\.(js|vue)$/.test(f)) {
-        const src = fs.readFileSync(p, 'utf8')
-        // api.get('/orders') / api.get(`/orders/${id}`) / apiRequest('/api/xxx')
-        const re = /\bapi(?:Request)?\.(get|post|put|delete)\(\s*[`'"]([^`'"]+)[`'"]/g
-        let m
-        while ((m = re.exec(src))) {
-          const url = m[2]
-          // 只看**字面量路径**（带 ${} 变量的跳过）
-          if (url.includes('${')) continue
-          /**
-           * 这次调用**是否带 query 参数**。
-           *
-           * 带参数（如 `api.get('/users/password-reset-link', { params: { token } })`）
-           * 的接口，下面的契约检查**调不通** —— 它没有那些参数，
-           * 拿到的会是"参数缺失"分支的响应（比如 valid:false），
-           * 于是"前端读的字段在响应里找不到" → **误报**。
-           *
-           * 所以要标记出来，让契约检查跳过这类调用
-           * （不是削弱检查：它本来就只该检查"拿参数就能调"的接口）。
-           */
-          const callText = src.slice(m.index, m.index + 300)
-          const closeAt = callText.indexOf(')')
-          const argPart = closeAt > 0 ? callText.slice(0, closeAt) : callText
-          const needsQuery = /\bparams\s*:|\bquery\s*:/.test(argPart)
-          // 调用点之后 700 字符内读了哪些字段路径
-          // ⚠️ 必须容许可选链：前端写的是 `data.data?.orders`（不是 data.data.orders）
-          const window = src.slice(m.index, m.index + 700)
-          const keys = new Set()
-          for (const k of window.matchAll(
-            /\bdata\s*\?*\.?\s*(data\s*\?*\.?\s*)?([a-zA-Z_][a-zA-Z0-9_]*)/g
-          )) {
-            keys.add(k[2])
-          }
-          // 过滤掉明显的非字段（data.data 本身、局部变量名）
-          const meaningful = [...keys].filter(k =>
-            !['data', 'length', 'map', 'forEach', 'filter', 'find', 'some', 'then', 'catch', 'value', 'success', 'message', 'code', 'items'].includes(k)
-          )
-          if (meaningful.length) {
-            out.push({ file: p, url, keys: meaningful, needsQuery })
-          }
-        }
-      }
-    }
+function resolveId (name, pathname, ids) {
+  const n = String(name).toLowerCase()
+  if (n.includes('user')) return ids.userId
+  if (n.includes('order')) return ids.orderId
+  if (n.includes('partner')) return ids.partnerId
+  if (n.includes('product')) return ids.productId
+  if (n.includes('coupon') || n.includes('template')) return ids.templateId
+  if (n.includes('log')) return ids.logId
+  if (n.includes('reconciliation') || n.includes('record')) return ids.reconciliationId
+  if (n === 'id' || n.endsWith('id')) {
+    if (pathname.includes('coupon')) return ids.templateId
+    if (pathname.includes('order')) return ids.orderId
+    if (pathname.includes('product')) return ids.productId
+    if (pathname.includes('partner')) return ids.partnerId
+    if (pathname.includes('user')) return ids.userId
   }
-  dirs.forEach(d => { if (fs.existsSync(d)) walk(d) })
-  return out
+  return null
+}
+
+/**
+ * 把前端调用点变成"真的可以打一次"的请求。
+ *
+ * - 展开 URL 里的占位符（${userId} 之类）→ 用夹具里的真实 id；
+ * - 按 URL 前缀选令牌：/api/admin → 管理员、/api/partner → 合作方、其余 → 用户；
+ *   （之前一律用管理员 token，用户自己的接口必然 401 —— 于是"核对不到"）
+ * - 列表类接口补 page/pageSize；URL 里带变量的查询串直接丢掉。
+ *
+ * @returns {{path: string, headers: object}|null} null = 这一条没法安全调用
+ */
+function buildRequest (call, ids) {
+  let pathname = call.url
+  let query = ''
+  const qIdx = pathname.indexOf('?')
+  if (qIdx >= 0) {
+    query = pathname.slice(qIdx + 1)
+    pathname = pathname.slice(0, qIdx)
+  }
+
+  for (const name of placeholdersOf(pathname)) {
+    const value = resolveId(name, pathname, ids)
+    if (value === null || value === undefined) return null
+    pathname = pathname.split('$' + '{' + name + '}').join(String(value))
+  }
+  if (pathname.includes('$' + '{')) return null
+
+  if (!pathname.startsWith('/api/')) {
+    pathname = '/api' + (pathname.startsWith('/') ? pathname : '/' + pathname)
+  }
+
+  // 令牌按**调用点属于哪一端**选（不能只看 URL）：
+  // 管理端有些接口走的是 /api/products/... 这种公共路径，但只有管理员令牌能读。
+  let token = ids.userToken
+  if (call.scope === 'admin') token = ids.adminToken
+  else if (call.scope === 'partner') token = ids.partnerToken
+  else if (pathname.startsWith('/api/admin/')) token = ids.adminToken
+  else if (pathname.startsWith('/api/partner/')) token = ids.partnerToken
+  const headers = token ? { Authorization: `Bearer ${token}` } : {}
+
+  // 查询串里有变量的（?${queryString}）→ 丢掉，重新给分页参数
+  if (query.includes('$' + '{')) query = ''
+  if (!query) query = 'page=1&pageSize=5'
+
+  return { path: pathname + '?' + query, headers }
 }
 
 describe('前后端字段契约', () => {
-  let adminToken
-  let userToken
-  let productId
+  const ids = {}
 
   beforeAll(async () => {
     await TestDatabase.clearAllData()
     await seedSystemConfigBaseline()
-    const { Administrator, User, Product } = TestDatabase.getSequelize().models
+  })
+
+  /**
+   * 夹具必须**在用例里**建，不能放 beforeAll：
+   * 全局 beforeEach 会 TRUNCATE 全部业务表（tests/setup/test-setup.js），
+   * 放 beforeAll 建的用户/管理员在用例跑之前就被清掉了 →
+   * 拿到的令牌一律 401 → 又变成"核对不到"（这正是老版本空过的原因之一）。
+   */
+  async function makeFixtures () {
+    const { Administrator, User, Product, Partner, Order, ProductCategory, CouponTemplate, OperationLog } = TestDatabase.getSequelize().models
     const admin = await Administrator.create({
       username: 'ct_admin', password: 'CtPwd#1234', role: 'super_admin', is_active: true
     })
-    adminToken = TestHelpers.generateAdminToken(admin)
+    ids.adminToken = TestHelpers.generateAdminToken(admin)
     const u = await User.create(await TestDataFactory.createUser({
       country_code: '+86', phone: '13900006666'
     }))
-    userToken = TestHelpers.generateToken(u)
+    ids.userToken = TestHelpers.generateToken(u)
+    ids.userId = u.id
+    const category = await ProductCategory.create(await TestDataFactory.createProductCategory())
     const p = await Product.create({
-      name: '契约商品', price: 10, stock: 5, status: 'active'
+      name: '契约商品', price: 10, stock: 5, status: 'active', category_id: category.id
     })
-    productId = p.id
-  })
+    ids.productId = p.id
+    // 同分类的第二个在售商品：商品详情接口的 related 字段只有在这时才非空
+    // （后端 related 只在 category_id 有值时才算 —— 夹具不给分类就核不到它）
+    await Product.create({
+      name: '契约商品2', price: 12, stock: 3, status: 'active', category_id: category.id
+    })
+    const partner = await Partner.create(await TestDataFactory.createPartner())
+    ids.partnerToken = TestHelpers.generatePartnerToken(partner)
+    ids.partnerId = partner.id
+    const order = await Order.create(TestDataFactory.createOrder(u.id))
+    ids.orderId = order.id
+    // 券模板与操作日志：管理端有两处调用点带 id 占位符，没有夹具就核不到
+    const template = await CouponTemplate.create({ name: '契约券', amount: 10 })
+    ids.templateId = template.id
+    const log = await OperationLog.create(TestDataFactory.createOperationLog(admin.id, 'ct_admin'))
+    ids.logId = log.id
+  }
 
   it('CT-1 前端读的字段路径，接口必须真的返回', async () => {
-    const calls = scanFrontendCalls()
-    expect(calls.length, '应扫到前端 API 调用点').toBeGreaterThan(0)
+    await makeFixtures()
 
-    // 只校验能安全匿名/用现有 token 调的接口
-    // ⚠️ 还要排除**带 query 参数**的调用：契约检查没有那些参数，
-    //    调过去只会拿到"参数缺失"的响应 → 误报（第 77 轮的改密链接就踩到了）。
-    const checkable = calls.filter(c =>
-      /^\/(api\/)?(admin\/)?(products|orders|users|partners|coupons|partner-orders|statistics|operation-logs|bundles|product-categories)/.test(c.url) &&
-      !c.needsQuery
-    )
+    const { callSites } = scanFrontend(ROOT)
+    expect(callSites.length, '应扫到前端 API 调用点').toBeGreaterThan(0)
 
-    const problems = []
+    // 只核对 GET：写操作有副作用（真的下单/改数据），不实际调用
+    const targets = callSites.filter(c => c.method === 'get' && c.paths.length > 0)
+
     const checked = []
+    const problems = []
+    const skipped = []
 
-    for (const call of checkable.slice(0, 40)) {
-      const path = call.url.startsWith('/api/') ? call.url : `/api${call.url}`
-      // 拼上必要的查询参数
-      const url = new URL(path, 'http://x')
-      if (/products$/.test(url.pathname)) url.searchParams.set('page', '1')
-      if (/orders$/.test(url.pathname)) url.searchParams.set('page', '1')
-      if (/users$/.test(url.pathname)) url.searchParams.set('page', '1')
+    for (const call of targets) {
+      const req = buildRequest(call, ids)
+      if (!req) {
+        skipped.push(rel(call.file) + ' → ' + call.url + '（占位符解析不了）')
+        continue
+      }
 
       let res
       try {
-        res = await request(app).get(url.pathname + url.search)
-          .set('Authorization', `Bearer ${adminToken}`)
-      } catch {
+        res = await request(app).get(req.path).set(req.headers)
+      } catch (err) {
+        skipped.push(rel(call.file) + ' → ' + call.url + '（请求异常：' + err.message + '）')
         continue
       }
-      if (res.status !== 200) continue
-
-      const body = res.body
-      // 逐个前端读的键：在响应里找得到吗
-      for (const key of call.keys) {
-        const found = JSON.stringify(body).includes(`"${key}"`)
-        if (!found) {
-          problems.push(`${call.file.replace(ROOT + '/', '')} → ${call.url} 读了 "${key}"，但响应里没有`)
-        }
+      if (res.status !== 200) {
+        skipped.push(rel(call.file) + ' → ' + call.url + '（HTTP ' + res.status + (res.body && res.body.message ? ' ' + res.body.message : '') + '）')
+        continue
       }
-      checked.push(`${call.url} (${call.keys.join(',')})`)
+
+      const paths = INJECT_MISMATCH
+        ? call.paths.concat([{ segments: ['__契约反向验证_不存在的字段__', 'x'], optional: false }])
+        : call.paths
+      const result = verifyPaths(res.body, paths)
+      if (!result.verified.length && !result.problems.length) {
+        skipped.push(rel(call.file) + ' → ' + call.url + '（没有可核对的字段）')
+        continue
+      }
+
+      checked.push(call.method.toUpperCase() + ' ' + call.url)
+      for (const p of result.problems) {
+        problems.push(
+          rel(call.file) + ' → ' + call.url + ' 读了 "' + p.path + '"，但响应里没有' +
+          (p.actual ? '（实际有：' + p.actual.join(', ') + '）' : '')
+        )
+      }
     }
 
-    console.log(`已核对 ${checked.length} 个接口调用点`)
+    const urlCount = new Set(checked).size
+    console.log(`已核对 ${checked.length} 个接口调用点（覆盖 ${urlCount} 个接口）`)
+    console.log(`未核对 ${skipped.length} 个（占位符解析不了 / HTTP 非 200 / 没有字段读取）`)
+    if (skipped.length) console.log('  未核对明细（最多 15 条）：\n    ' + skipped.slice(0, 15).join('\n    '))
+
+    // ⚠️ 这一条是本测试的**命门**：历史上 checked.length 恒为 0，
+    //   下面那句 problems 断言于是恒真 —— 护栏形同虚设。
+    expect(
+      checked.length,
+      '必须真的核对到接口调用点（否则下面的断言是恒真的）'
+    ).toBeGreaterThan(0)
     expect(problems, '前端读了但后端没返回的字段：\n' + problems.join('\n')).toEqual([])
   })
 })
@@ -201,34 +272,51 @@ const NOT_CREDENTIAL_FIELDS = new Set(['must_reset_password', 'token_version'])
  *   —— 登录成功后下发给客户端的 JWT
  * 不在名单里的 schema 一旦出现凭证字段 → 契约泄露，测试必须红。
  */
-const CREDENTIAL_ALLOWLIST = new Set([
-  'UserRegisterRequest',   // 注册时填的明文密码
-  'UserLoginRequest',      // 登录时填的明文密码
-  'ChangePasswordRequest', // 改密时填的旧/新密码
-  'DeleteAccountRequest',  // 注销时校验的密码
-  'ResetPasswordRequest',  // 重置令牌 + 新密码
-  'PasswordResetLinkSubmitRequest', // 改密链接提交：令牌 + 新密码
-  'AuthTokenEnvelope',     // 登录成功后下发的 JWT
-  'OrderCreateResponse'    // 游客下单自动注册后**刻意**下发的 JWT（复用既有账号时不发）
-])
+/**
+ * 凭证白名单：**每条都要写复查期限（reviewBy）**。
+ *
+ * 为什么不能是一个"永远有效的集合"：
+ * 白名单没有期限，就会变成"例外清单只会变长、不会变短"——
+ * 某个 schema 早就改了（比如不再返回明文密码），白名单里的条目还留着，
+ * 真正的新泄露反而被这条陈旧例外盖住。
+ *
+ * 口径照抄 .github/scripts/audit-allowlist.json（漏洞白名单）：
+ * 带 reviewBy，到期即测试失败 —— 逼着人定期复查。
+ */
+const CREDENTIAL_ALLOWLIST = [
+  { schema: 'UserRegisterRequest', reason: '注册时填的明文密码', reviewBy: '2027-03-31' },
+  { schema: 'UserLoginRequest', reason: '登录时填的明文密码', reviewBy: '2027-03-31' },
+  { schema: 'ChangePasswordRequest', reason: '改密时填的旧/新密码', reviewBy: '2027-03-31' },
+  { schema: 'DeleteAccountRequest', reason: '注销时校验的密码', reviewBy: '2027-03-31' },
+  { schema: 'ResetPasswordRequest', reason: '重置令牌 + 新密码', reviewBy: '2027-03-31' },
+  { schema: 'PasswordResetLinkSubmitRequest', reason: '改密链接提交：令牌 + 新密码', reviewBy: '2027-03-31' },
+  { schema: 'AuthTokenEnvelope', reason: '登录成功后下发的 JWT', reviewBy: '2027-03-31' },
+  { schema: 'OrderCreateResponse', reason: '游客下单自动注册后**刻意**下发的 JWT（复用既有账号时不发）', reviewBy: '2027-03-31' }
+]
+
+/** 白名单里的 schema 名（CT-2 用） */
+const CREDENTIAL_ALLOWLIST_NAMES = new Set(CREDENTIAL_ALLOWLIST.map(e => e.schema))
 
 /**
  * 明确**不收请求体**的写操作。
  * 其余写操作（POST/PUT/PATCH）都必须在 OpenAPI 里有 requestBody schema ——
  * 新加一个写接口却忘了登记 body，测试就会红。
  */
-const WRITE_OPS_WITHOUT_BODY = new Set([
-  'POST /api/users/logout',
-  'POST /api/auth/logout',
-  'POST /api/products/:id/restore',
-  'POST /api/orders/:id/cancel',
-  'PUT /api/notifications/:id/read',
-  'PUT /api/notifications/read-all',
-  'PUT /api/addresses/:id/default',
-  'PUT /api/partner/addresses/:id/default',
-  'POST /api/admin/users/:id/password-reset-link',
-  'POST /api/admin/export/jobs/cleanup'
-])
+const WRITE_OPS_WITHOUT_BODY = [
+  { name: 'POST /api/users/logout', reason: '登出没有请求体', reviewBy: '2027-03-31' },
+  { name: 'POST /api/auth/logout', reason: '登出没有请求体', reviewBy: '2027-03-31' },
+  { name: 'POST /api/products/:id/restore', reason: '恢复上架没有请求体', reviewBy: '2027-03-31' },
+  { name: 'POST /api/orders/:id/cancel', reason: '取消订单没有请求体', reviewBy: '2027-03-31' },
+  { name: 'PUT /api/notifications/:id/read', reason: '标记已读没有请求体', reviewBy: '2027-03-31' },
+  { name: 'PUT /api/notifications/read-all', reason: '全部已读没有请求体', reviewBy: '2027-03-31' },
+  { name: 'PUT /api/addresses/:id/default', reason: '设为默认地址没有请求体', reviewBy: '2027-03-31' },
+  { name: 'PUT /api/partner/addresses/:id/default', reason: '合作方设为默认地址没有请求体', reviewBy: '2027-03-31' },
+  { name: 'POST /api/admin/users/:id/password-reset-link', reason: '生成改密链接没有请求体', reviewBy: '2027-03-31' },
+  { name: 'POST /api/admin/export/jobs/cleanup', reason: '清理导出任务没有请求体', reviewBy: '2027-03-31' }
+]
+
+/** 白名单里的操作（CT-3 用） */
+const WRITE_OPS_WITHOUT_BODY_NAMES = new Set(WRITE_OPS_WITHOUT_BODY.map(e => e.name))
 
 /** OpenAPI 路径 {id} → Express 路径 :id */
 function toExpressPath (p) {
@@ -259,6 +347,36 @@ function collectPropertyNames (schema, schemas, seen = new Set()) {
   return names
 }
 
+/**
+ * 递归收集 schema 里出现的**所有**属性名（含嵌套的 inline object）。
+ *
+ * 与 collectPropertyNames 的区别：那个只看**顶层**属性（CT-2 的口径，
+ * 保持不变）；这个会一路钻到 data.token 这种嵌套字段里 ——
+ * CT-6 判断"这条例外是否还需要"时必须看深层，否则
+ * "AuthTokenEnvelope 里还有 data.token"会被误判成"没有凭证字段了"。
+ */
+function collectPropertyNamesDeep (schema, schemas, seen = new Set()) {
+  if (!schema || typeof schema !== 'object') return []
+  if (schema.$ref) {
+    const name = schema.$ref.split('/').pop()
+    if (seen.has(name)) return []
+    seen.add(name)
+    return collectPropertyNamesDeep(schemas[name], schemas, seen)
+  }
+  const names = []
+  if (schema.properties) {
+    for (const [prop, sub] of Object.entries(schema.properties)) {
+      names.push(prop)
+      names.push(...collectPropertyNamesDeep(sub, schemas, seen))
+    }
+  }
+  if (Array.isArray(schema.allOf)) {
+    for (const part of schema.allOf) names.push(...collectPropertyNamesDeep(part, schemas, seen))
+  }
+  if (schema.items) names.push(...collectPropertyNamesDeep(schema.items, schemas, seen))
+  return names
+}
+
 /** 这个属性名是不是凭证字段 */
 function isCredentialField (name) {
   if (NOT_CREDENTIAL_FIELDS.has(name)) return false
@@ -277,7 +395,7 @@ describe('OpenAPI 契约自检（文档 ↔ 代码）', () => {
 
     const leaks = []
     for (const [name, schema] of Object.entries(schemas)) {
-      if (CREDENTIAL_ALLOWLIST.has(name)) continue
+      if (CREDENTIAL_ALLOWLIST_NAMES.has(name)) continue
       for (const prop of collectPropertyNames(schema, schemas)) {
         if (isCredentialField(prop)) leaks.push(`${name}.${prop}`)
       }
@@ -301,7 +419,7 @@ describe('OpenAPI 契约自检（文档 ↔ 代码）', () => {
       for (const [method, op] of Object.entries(item)) {
         if (!['post', 'put', 'patch'].includes(method)) continue
         const key = `${method.toUpperCase()} ${toExpressPath(p)}`
-        if (WRITE_OPS_WITHOUT_BODY.has(key)) continue
+        if (WRITE_OPS_WITHOUT_BODY_NAMES.has(key)) continue
         const rb = op.requestBody
         if (!rb) {
           missing.push(key)
@@ -328,4 +446,70 @@ describe('OpenAPI 契约自检（文档 ↔ 代码）', () => {
 
     expect(unknown, '这些接口没登记 schema（前端拿不到类型）：\n' + unknown.join('\n')).toEqual([])
   })
+
+  it('CT-5 两张白名单都必须带复查期限，且没过期', () => {
+    const today = Date.now()
+    const problems = []
+    const entries = [
+      ...CREDENTIAL_ALLOWLIST.map(e => ({ kind: '凭证白名单', name: e.schema, reviewBy: e.reviewBy, reason: e.reason })),
+      ...WRITE_OPS_WITHOUT_BODY.map(e => ({ kind: '无 body 白名单', name: e.name, reviewBy: e.reviewBy, reason: e.reason }))
+    ]
+    for (const e of entries) {
+      if (!e.reviewBy) {
+        problems.push(`${e.kind}：${e.name} 没写 reviewBy —— 白名单必须带复查期限（照抄 audit-allowlist.json 的做法）`)
+        continue
+      }
+      const t = new Date(e.reviewBy).getTime()
+      if (Number.isNaN(t)) {
+        problems.push(`${e.kind}：${e.name} 的 reviewBy 不是合法日期（${e.reviewBy}）`)
+        continue
+      }
+      if (t < today) {
+        problems.push(`${e.kind}：${e.name} 的复查期限已过（${e.reviewBy}）—— 复查后要么删掉这条登记，要么改期`)
+      }
+    }
+    expect(problems, '白名单到期 / 缺期：\n' + problems.join('\n')).toEqual([])
+  })
+
+  it('CT-6 白名单登记项不能再需要（反向检查）', () => {
+    const doc = readOpenApi()
+    const schemas = doc.components?.schemas || {}
+    const stale = []
+
+    // ① 凭证白名单：schema 没了 / 不再有凭证字段 → 这条例外作废
+    for (const entry of CREDENTIAL_ALLOWLIST) {
+      const schema = schemas[entry.schema]
+      if (!schema) {
+        stale.push(`凭证白名单里的 ${entry.schema} 在契约里已经不存在了 → 删掉这条登记（${entry.reason}）`)
+        continue
+      }
+      const props = collectPropertyNamesDeep(schema, schemas)
+      if (!props.some(p => isCredentialField(p))) {
+        stale.push(`凭证白名单里的 ${entry.schema} 已经不含任何凭证字段了 → 这条例外不再需要，删掉（${entry.reason}）`)
+      }
+    }
+
+    // ② 无 body 的写操作白名单：操作没了 / 已经有 requestBody → 这条例外作废
+    for (const entry of WRITE_OPS_WITHOUT_BODY) {
+      const [method, p] = entry.name.split(' ')
+      const expressPath = toExpressPath(p)
+      let op = null
+      for (const [docPath, item] of Object.entries(doc.paths)) {
+        for (const [m, candidate] of Object.entries(item)) {
+          if (m.toUpperCase() === method && toExpressPath(docPath) === expressPath) { op = candidate; break }
+        }
+        if (op) break
+      }
+      if (!op) {
+        stale.push(`无 body 白名单里的 ${entry.name} 在契约里已经不存在了 → 删掉这条登记（${entry.reason}）`)
+        continue
+      }
+      if (op.requestBody) {
+        stale.push(`无 body 白名单里的 ${entry.name} 现在已经有 requestBody 了 → 这条例外不再需要，删掉（${entry.reason}）`)
+      }
+    }
+
+    expect(stale, '这些白名单登记项已经不需要了（陈旧例外会把新泄露盖住）：\n' + stale.join('\n')).toEqual([])
+  })
+  // CT-5 / CT-6 结束
 })

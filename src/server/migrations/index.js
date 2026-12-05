@@ -89,12 +89,14 @@ export async function loadMigrations (dir = __dirname) {
  * @param {import('sequelize').Sequelize} opts.sequelize
  * @param {string} [opts.dir] 迁移目录
  * @param {boolean} [opts.dryRun] 只算不执行（返回将要跑的列表）
- * @returns {Promise<{applied: string[], skipped: string[], failed: {name, error}|null}>}
+ * @returns {Promise<{applied: string[], skipped: string[], deferred: string[], failed: {name, error}|null}>}
+ *   `skipped`：没跑的（已应用，或 up() 返回 'skipped'）
+ *   `deferred`：**没做成**的那几条（up() 返回 'skipped'，不写记录、下次启动会重试）
  */
 export async function runMigrations ({ sequelize, dir = __dirname, dryRun = false } = {}) {
   const migrations = await loadMigrations(dir)
   const applied = new Set(await getAppliedMigrations(sequelize))
-  const result = { applied: [], skipped: [], failed: null }
+  const result = { applied: [], skipped: [], deferred: [], failed: null }
 
   for (const migration of migrations) {
     if (applied.has(migration.name)) {
@@ -116,6 +118,17 @@ export async function runMigrations ({ sequelize, dir = __dirname, dryRun = fals
       const outcome = await migration.up(sequelize.getQueryInterface(), sequelize)
       if (outcome === 'skipped') {
         result.skipped.push(migration.name)
+        /**
+         * 单独记一份"**没做成**"的清单（第 85 轮）。
+         *
+         * 为什么必须分开记：`skipped` 里混着两种完全不同的东西 ——
+         *   1. 已经应用过的（正常，每次启动都有）；
+         *   2. up() 返回 'skipped' 的（**没做成**：缺权限、表不存在…）。
+         * 启动时如果只看 skipped，正常情况也会"报警"，等于没报警；
+         * 而第 2 类才是真正要喊醒人的那种 —— 022 加列失败时门户商品描述全是空白，
+         * 而服务照常对外、没有任何告警。
+         */
+        result.deferred.push(migration.name)
         continue
       }
       await sequelize.query(

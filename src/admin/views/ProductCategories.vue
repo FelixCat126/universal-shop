@@ -57,8 +57,8 @@
             <el-table-column prop="sort_order" :label="t('categories.sortOrder')" width="120" />
             <el-table-column :label="t('common.actions')" width="200" fixed="right">
               <template #default="{ row }">
-                <el-button size="small" type="primary" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
-                <el-button size="small" type="danger" @click="removeRow(row)">{{ t('common.delete') }}</el-button>
+                <el-button size="small" type="primary" :disabled="loading" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
+                <el-button size="small" type="danger" :disabled="loading" @click="removeRow(row)">{{ t('common.delete') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -144,6 +144,9 @@ const loadData = async () => {
   // seq 必须在 try 外声明：finally 块会访问它
   const seq = ++categoryLoadSeq
   loading.value = true
+  // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+  // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+  list.value = []
   try {
     const res = await categoryAdminAPI.list({
       keyword: searchForm.keyword || undefined,
@@ -165,12 +168,13 @@ const loadData = async () => {
 }
 
 const handleSearch = () => {
+  autoSearch?.markSearched?.()
   page.value = 1
   loadData()
 }
 
 // 筛选条件改动 → 自动搜索（debounce 300ms），省掉每次"打字后再点搜索"
-useAutoSearch(searchForm, handleSearch)
+const autoSearch = useAutoSearch(searchForm, handleSearch)
 
 const resetSearch = () => {
   searchForm.keyword = ''

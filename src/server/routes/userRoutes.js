@@ -2,7 +2,7 @@ import express from 'express'
 import UserController from '../controllers/userController.js'
 import PointsController from '../controllers/pointsController.js'
 import { authenticateToken } from '../middlewares/authMiddleware.js'
-import { loginLimiter, enumerationLimiter, writeLimiter, passwordResetLimiter } from '../middlewares/security.js'
+import { loginLimiter, enumerationLimiter, writeLimiter, passwordResetLimiter, passwordChangeLimiter } from '../middlewares/security.js'
 import PasswordResetController from '../controllers/passwordResetController.js'
 import { validate, registerSchema, loginSchema, profileUpdateSchema } from '../middlewares/validate.js'
 import { requireCaptchaAfterFailures } from '../middlewares/loginGuard.js'
@@ -47,7 +47,9 @@ router.get('/profile/metrics', authenticateToken, UserController.getProfileMetri
 router.get('/profile', authenticateToken, UserController.getCurrentUser)
 router.put('/profile', writeLimiter, authenticateToken, requirePasswordChange, validate({ body: profileUpdateSchema }), UserController.updateProfile)
 // 改密挂 writeLimiter：防会话被盗后在线爆破旧密码（限流在控制器前；测试环境 no-op）
-router.put('/profile/password', writeLimiter, authenticateToken, UserController.changePassword)
+// 再挂 passwordChangeLimiter：writeLimiter 是 60 次/分且不区分成败，
+// 对"猜旧密码"来说太松 —— 失败计数型限流（10 次/15 分）才挡得住爆破（第 85 轮）
+router.put('/profile/password', writeLimiter, passwordChangeLimiter, authenticateToken, UserController.changePassword)
 router.post('/logout', authenticateToken, UserController.logout)
 router.post('/me/delete', writeLimiter, authenticateToken, requirePasswordChange, UserController.deleteAccount)
 router.get('/points/balance', authenticateToken, PointsController.getBalance)

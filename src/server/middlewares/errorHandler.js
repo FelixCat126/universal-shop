@@ -38,7 +38,7 @@ const sendErrorResponse = (res, statusCode, message, code = null, details = null
 }
 
 // 主要错误处理中间件
-export const errorHandler = (err, req, res, next) => {
+export const errorHandler = (err, req, res, _next) => {
   // 记录错误日志（落盘 + 控制台；生产携带 stack 但不返给前端）
   logger.error('error', {
     name: err.name,

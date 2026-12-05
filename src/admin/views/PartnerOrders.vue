@@ -216,6 +216,9 @@ let partnerOrderLoadSeq = 0
 async function loadOrders () {
   const seq = ++partnerOrderLoadSeq
   loading.value = true
+  // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+  // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+  orders.value = []
   try {
     const res = await adminStore.apiRequest(`/api/admin/partner-orders?${buildQuery()}`)
     const json = await res.json()

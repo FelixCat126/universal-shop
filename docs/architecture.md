@@ -26,7 +26,7 @@ Universal Shop 是一个轻量化的全栈电商系统，采用现代化的前�
 | 认证方式 | JWT（user/admin/partner 独立 secret） | 无状态 |
 | 安全栈 | Helmet + express-rate-limit + LRU 缓存 + 自包含验证码 | 详见 `security-and-edge-defense.md` |
 | 文件存储 | 本地（multer + magic-byte 校验） | 头像 + 商品图 + 系统配置图 |
-| 测试 | Vitest + Supertest + @vue/test-utils + happy-dom + Playwright | 1953 例（后端 1446 / 集成 105 / 前端 273 / E2E 129） |
+| 测试 | Vitest + Supertest + @vue/test-utils + happy-dom + Playwright | 用例数见 §7 的测试矩阵（自动生成，勿手抄） |
 
 ## 2. 系统架构
 
@@ -352,22 +352,34 @@ src/server/
 
 ## 7. 测试体系
 
-| 类别 | 路径 | 配置 | 用例数 |
-|---|---|---|---|
-| 单元/接口（Node 环境 + 真实 PG） | `tests/api/**` | `vitest.config.js`（**node 环境，不装 happy-dom**）；覆盖率走 `vitest.coverage.config.js` | 1446 |
-| 集成（并发/跨端 + 真实 PG） | `tests/integration/**` | 同上（同一份 coverage 配置的 include 覆盖 api + integration） | 105 |
-| 前端单元（happy-dom） | `tests/vue/**` | `vitest.vue.config.js` | 273 |
-| E2E（真实浏览器） | `tests/e2e/**` | `playwright.config.js` | 129 |
-| 合计 | | | **1953** |
+| 类别 | 路径 | 配置 |
+|---|---|---|
+| 单元/接口（Node 环境 + 真实 PG） | `tests/api/**` | `vitest.config.js`（**node 环境，不装 happy-dom**）；覆盖率走 `vitest.coverage.config.js` |
+| 集成（并发/跨端 + 真实 PG） | `tests/integration/**` | 同上（同一份 coverage 配置的 include 覆盖 api + integration） |
+| 前端单元（happy-dom） | `tests/vue/**` | `vitest.vue.config.js` |
+| E2E（真实浏览器） | `tests/e2e/**` | `playwright.config.js` |
+
+> **用例数不在这里手抄** —— 见下面由 `scripts/docs/gen-test-counts.mjs` 生成的表
+> （口径说明见 `docs/test-counts.md`）。
+> 手抄的数字是固定漂移源：以前这里写着 1446 / 105 / 273 / 129、合计 1953，
+> 而实际早已不是这个数 —— 三份文档各写各的，读者根本不知道该信哪个。
+
+> **契约门禁分三类**（覆盖面不同，别互相顶替）：
+> - **前端 ↔ 后端字段**（`tests/api/apiContract.test.js` CT-1）：跨文件扫三端调用点，
+>   真实调接口核对前端读的字段 —— 这是唯一能发现"前端读 data.orders、后端返回 data.list"的。
+> - **契约自检**（同文件 CT-2~CT-6）：只看 `docs/openapi.json` 本身（凭证字段、
+>   requestBody、schema 登记、白名单期限与反向检查）—— 发现不了路由表与文档不一致。
+> - **契约对齐**（`tests/api/openapiContract.test.js` OC-1~OC-8）：文档 ↔ 代码
+>   （路由表、类型文件、每个 router 是否被文档覆盖）。
 
 <!-- test-counts:start -->
-| 类别 | 路径 | 用例数 | 文件数 | 备注 |
-|---|---|---|---|---|
-| 接口 / 单元 | `tests/api/**` | 1446（上次实测） | 208 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
-| 集成（并发 / 跨端） | `tests/integration/**` | 105（上次实测） | 13 | Vitest + 真实 PG |
-| 前端单元 | `tests/vue/**` | 273（上次实测） | 45 | Vitest + happy-dom（vitest.vue.config.js） |
-| E2E | `tests/e2e/**` | 129（上次实测） | 48 | Playwright（playwright.config.js） |
-| **合计** | | **1953** | **314** | |
+| 类别 | 路径 | 定义数 | 执行数 | 文件数 | 备注 |
+|---|---|---|---|---|---|
+| 接口 / 单元 | `tests/api/**` | 1584 | 1584 | 218 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
+| 集成（并发 / 跨端） | `tests/integration/**` | 105 | 105 | 13 | Vitest + 真实 PG |
+| 前端单元 | `tests/vue/**` | 298 | 298 | 56 | Vitest + happy-dom（vitest.vue.config.js） |
+| E2E | `tests/e2e/**` | 131 | 262 | 48 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
+| **合计** | | **2118** | **2249** | **335** | |
 <!-- test-counts:end -->
 
 > 数字由 `scripts/docs/gen-test-counts.mjs` 生成（别手抄）；刷新方法见 `docs/test-counts.md`。

@@ -41,12 +41,14 @@
 import { ExclamationTriangleIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import { onMounted, watch } from 'vue'
+import { setPageSeo } from '../utils/seo.js'
 
 const { t, locale } = useI18n()
 
-// 跟随当前语言更新页面标题，避免 router 守卫阶段写死中文
+// 跟随当前语言更新页面标题（第 86 轮 · L6）：
+// 与 App.vue 走**同一个** setPageSeo()，格式统一成「标题 - Universal Shop」
 const syncTitle = () => {
-  document.title = `${t('error.notFound')} - Universal Shop`
+  setPageSeo({ title: t('error.notFound') })
 }
 onMounted(syncTitle)
 watch(locale, syncTitle)

@@ -14,10 +14,51 @@ Type=oneshot
 # —— 单元必须从 current 跑，否则跑的是"上一次部署"的脚本。
 # ⚠️ 还没迁移到新结构的服务器：把这一行改回 /home/app/universal-shop-v1.2.0
 WorkingDirectory=/home/app/universal-shop-v1.2.0/current
+# 目录存在性校验（第 85 轮加）：
+#   单元里的 WorkingDirectory 是**写死**的，和 deploy.env 的 DEPLOY_PATH 没有任何自动关联 ——
+#   换部署路径时单元会静默指向一个不存在的目录。
+#   为什么不用 ConditionPathExists：它的语义是"静默跳过"，运维会以为单元还在正常跑；
+#   这里用 ExecStartPre 显式失败，并把原因写清楚。
+ExecStartPre=/bin/bash -c 'test -d /home/app/universal-shop-v1.2.0/current || { echo "❌ 工作目录不存在：/home/app/universal-shop-v1.2.0/current —— 请核对 deploy.env 的 DEPLOY_PATH 与本单元的 WorkingDirectory 是否一致（见 deploy/RUNTIME.md）"; exit 1; }'
+# 巡检必须和线上服务跑在**同一个** node 上（第 85 轮修）：
+#   /usr/bin/node 是系统 Node 18，/usr/local/bin/node 才是本项目的 Node 22
+#   （sharp@0.35.5 要求 Node >=20.9）。这里原来写的是 /usr/bin/node ——
+#   巡检跑在 Node 18 上，与服务运行时不一致（它的子进程也跟着用 Node 18）。
+#   脚本内部 spawn 子进程用的是 process.execPath（绝对路径），
+#   所以 ExecStart 换成绝对路径后，子进程会跟着用 Node 22。
+ExecStartPre=/bin/bash -c 'test -x /usr/local/bin/node || { echo "❌ /usr/local/bin/node 不存在或不可执行 —— 本项目要求 Node 22（sharp@0.35.5 要求 Node >=20.9）；系统 Node 18 在 /usr/bin/node，见 deploy/RUNTIME.md"; exit 1; }'
 # 先把 PM2 重启次数落到文件里（巡检要读，PM2 的 jlist 只有拿到才知道）
-ExecStart=/usr/bin/node scripts/production-health-check.mjs
-# 第 72 轮：弱口令扫描接进巡检（不变量只查"默认口令"，查不到用户自设的弱口令）
-Environment=HEALTHCHECK_WEAK_PASSWORD_SCAN=1
+ExecStart=/usr/local/bin/node scripts/production-health-check.mjs
+# ⚠️ 弱口令扫描**默认关闭**（第 85 轮从 1 改成 0）
+#
+#   它对**每个账号 × 每个候选**各做一次 bcrypt.compare
+#   （cost 10，一次约 60~100ms），候选有 12 个
+#   → **约 1 秒/账号**；而整个巡检的超时只有 **180 秒**。
+#   账号数超过约 180 个就**必然超时** → 巡检报红。
+#   那不是"发现了弱口令"，而是"巡检自己跑不完"——**假红**，比不跑更糟。
+#
+#   弱口令扫描是**按需**跑的（怀疑有弱口令时手工执行，
+#   或单独排一个业务低峰的定时器）：
+#     /usr/local/bin/node scripts/security/weak-password-scan.mjs
+#
+#   scripts/production-health-check.mjs 自己的默认也是**关**的
+#   （只有 HEALTHCHECK_WEAK_PASSWORD_SCAN=1 才跑），
+#   这里与它保持一致。
+# 数据不变量：每条检查的独立 statement_timeout（第 86 轮）
+#   默认 30s 会让「25 条 × 30s」远超巡检的 180s 总超时 —— 一条卡住就把整次巡检拖死。
+#   设 5s：单条查不动就变成「这一条超时」（退出码 4 → 黄灯），其余照常跑完；
+#   25 × 5s = 125s < 180s，留有余量。
+#   想让重查询跑久一点就调大它，同时把 HEALTHCHECK_INVARIANTS_TIMEOUT_S 一起调大。
+Environment=INVARIANTS_STATEMENT_TIMEOUT_MS=5000
+# libuv 线程池大小（第 86 轮）：**必须在进程启动前设置**，进程内改无效
+#   （ESM 加载器读源文件时线程池就按默认 4 个线程建好了）。
+#   弱口令扫描与巡检的 bcrypt 比对是 CPU 密集、走线程池；不设就只有 4 路并行。
+Environment=UV_THREADPOOL_SIZE=8
+# 弱口令扫描并发数（第 86 轮，默认 8；配合上面的线程池才真的并行）
+Environment=WEAK_SCAN_CONCURRENCY=8
+# 弱口令扫描的「每账号预算」：并发后快 4~7 倍，2s/账号的旧预算偏大
+Environment=HEALTHCHECK_WEAK_SCAN_PER_ACCOUNT_S=1
+Environment=HEALTHCHECK_WEAK_PASSWORD_SCAN=0
 User=root
 StandardOutput=journal
 StandardError=journal

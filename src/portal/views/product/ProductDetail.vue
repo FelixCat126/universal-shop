@@ -269,11 +269,18 @@
             :ref="imagePanelRef"
             role="dialog"
             aria-modal="true"
-            aria-label="{{ t('product.imagePreview') }}"
+            aria-labelledby="product-image-preview-title"
             tabindex="-1"
             class="modal-panel inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-2xl sm:my-8 sm:align-middle sm:max-w-3xl sm:w-full"
           >
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+              <!--
+                弹窗标题（给读屏软件用，视觉上不显示）。
+                原来这里写的是 aria-label="{{ t('product.imagePreview') }}" ——
+                双花括号在**静态属性**里不会被 Vue 求值，
+                屏幕阅读器会一个字一个字念「{{ t('product.imagePreview') }}」。
+              -->
+              <h2 id="product-image-preview-title" class="sr-only">{{ t('product.imagePreview') }}</h2>
               <img
                 :src="product.image_url || defaultImage"
                 :alt="getCurrentLanguageValue(product, 'name')"

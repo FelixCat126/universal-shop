@@ -15,7 +15,6 @@ export default {
     operators: 'Operator Management - Mall Management System',
     systemConfig: 'System Configuration - Mall Management System',
     operationLogs: 'Operation Logs - Mall Management System',
-    partnersPartners: 'Partner accounts - Mall Management System',
     partnerOrders: 'Partner wholesale orders - Mall Management System'
   },
 
@@ -118,6 +117,7 @@ export default {
     loggingIn: 'Logging in...',
     loginSuccess: 'Login successful!',
     loginFailed: 'Login failed',
+    sessionExpired: 'Your session has expired. Please sign in again.',
     networkError: 'Network error, please try again later',
     pleaseComplete: 'Please complete the login information',
     defaultAccount: 'Default Admin Account',

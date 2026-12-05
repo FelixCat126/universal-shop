@@ -158,12 +158,7 @@ class AddressController {
       // 锁用户行：把本用户的地址写操作串行化（见 lockUserAddressScope）
       await lockUserAddressScope(transaction, userId)
 
-      // 构建完整地址
-      const addressParts = [province, city, district].filter(Boolean)
-      const regionPart = addressParts.join(' ')
-      const full_address = regionPart ? `${regionPart} ${detail_address}` : detail_address
-
-      // 复用统一地址创建逻辑
+      // 复用统一地址创建逻辑（full_address 由 createUserAddress 内部按省/市/县 + 详细地址统一计算）
       const address = await createUserAddress({
         userId,
         contact_name,

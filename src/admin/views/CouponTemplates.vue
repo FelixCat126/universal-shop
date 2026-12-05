@@ -123,16 +123,16 @@
             <el-table-column :label="t('coupons.actions')" width="290" fixed="right">
               <template #default="scope">
                 <div class="action-buttons">
-                  <el-button size="small" @click="showInstances(scope.row)">
+                  <el-button size="small" :disabled="loading" @click="showInstances(scope.row)">
                     {{ t('coupons.instances') }}
                   </el-button>
-                  <el-button size="small" @click="openGrantDialog(scope.row)">
+                  <el-button size="small" :disabled="loading" @click="openGrantDialog(scope.row)">
                     {{ t('coupons.grantShort') }}
                   </el-button>
-                  <el-button size="small" @click="editTemplate(scope.row)">
+                  <el-button size="small" :disabled="loading" @click="editTemplate(scope.row)">
                     {{ t('coupons.edit') }}
                   </el-button>
-                  <el-button size="small" type="danger" @click="deleteTemplate(scope.row)">
+                  <el-button size="small" type="danger" :disabled="loading" @click="deleteTemplate(scope.row)">
                     {{ t('coupons.delete') }}
                   </el-button>
                 </div>
@@ -462,6 +462,7 @@
               v-if="scope.row.status === 'unused'"
               size="small"
               type="danger"
+              :disabled="loading"
               @click="openVoidDialog(scope.row)"
             >
               {{ t('coupons.void') }}
@@ -847,17 +848,19 @@ const handleStatusToggle = async (row, val) => {
 }
 
 const handleSearch = () => {
+  autoSearch?.markSearched?.()
   currentPage.value = 1
   loadTemplates()
 }
 
 // 筛选条件改动 → 自动搜索（debounce 300ms），省掉每次"打字后再点搜索"
-useAutoSearch(searchForm, handleSearch)
+const autoSearch = useAutoSearch(searchForm, handleSearch)
 
 const resetSearch = () => {
   Object.assign(searchForm, { status: '' })
   currentPage.value = 1
   loadTemplates()
+  autoSearch?.markSearched?.()
 }
 
 const handleSizeChange = (val) => {
@@ -879,6 +882,9 @@ const loadTemplates = async () => {
   const seq = ++couponTemplateLoadSeq
   try {
     loading.value = true
+    // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+    // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+    templates.value = []
     const params = {
       page: currentPage.value,
       pageSize: pageSize.value,
@@ -918,15 +924,26 @@ const showInstances = (row) => {
   loadInstances()
 }
 
+/**
+ * 弹层内的券实例分页（第 86 轮 · M5）：也要有请求序号守卫。
+ *
+ * 原来没有 → 弹层里连点"下一页"会并发发起多个请求，
+ * 慢的那个后到会覆盖快的 → **列表内容与分页器页码对不上**。
+ */
+let couponInstanceLoadSeq = 0
+
 const loadInstances = async () => {
   const tpl = instancesTemplate.value
   if (!tpl?.id) return
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++couponInstanceLoadSeq
   loadingInstances.value = true
   try {
     const response = await couponAPI.instances(tpl.id, {
       page: instancesPage.value,
       pageSize: instancesPageSize.value
     })
+    if (seq !== couponInstanceLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     if (response.data?.success) {
       const data = response.data.data || {}
       instances.value = Array.isArray(data.list)
@@ -940,11 +957,12 @@ const loadInstances = async () => {
       ElMessage.error(response.data?.message || t('coupons.messages.instancesLoadFailed'))
     }
   } catch (error) {
+    if (seq !== couponInstanceLoadSeq) return
     instances.value = []
     instancesTotal.value = 0
     ElMessage.error(t('coupons.messages.instancesLoadFailed') + ': ' + (error.response?.data?.message || error.message))
   } finally {
-    loadingInstances.value = false
+    if (seq === couponInstanceLoadSeq) loadingInstances.value = false
   }
 }
 

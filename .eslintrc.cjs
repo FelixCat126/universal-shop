@@ -25,8 +25,18 @@ module.exports = {
     'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
     'prefer-const': 'error',
     'no-var': 'error',
-    // 未使用的变量：只提醒不拦（有些是刻意留着的钩子参数/占位）
-    'no-unused-vars': 'warn',
+    // 未使用的变量：**error**（第 86 轮从 warn 提上来）。
+    // 为什么能提：这一轮把 28 处存量全部清零了（真死代码删掉、刻意保留的写法改成规则识别），
+    // 提成 error 不会打破任何东西；而留在 warn 就等于**没有门禁** —— 死代码会继续长出来。
+    // ignoreRestSiblings：`const { password, ...safe } = obj` 是**故意丢弃密码字段**的
+    // 序列化写法，不是死代码，不该报；argsIgnorePattern/varsIgnorePattern：`_` 前缀
+    // 表示"签名要求但故意不用"（Express 错误中间件的第四参、迁移 down 的位置参数）。
+    'no-unused-vars': ['error', {
+      args: 'after-used',
+      ignoreRestSiblings: true,
+      argsIgnorePattern: '^_',
+      varsIgnorePattern: '^_'
+    }],
     'no-unused-private-class-members': 'warn',
     // no-const-assign / no-dupe-keys / no-undef 等来自 eslint:recommended，保持 error
 

@@ -141,10 +141,10 @@
 
             <el-table-column :label="t('common.actions')" width="190" align="center" fixed="right">
               <template #default="scope">
-                <el-button size="small" @click="openTransactions(scope.row)">
+                <el-button size="small" :disabled="isLoading" @click="openTransactions(scope.row)">
                   {{ t('points.viewTransactions') }}
                 </el-button>
-                <el-button size="small" type="primary" @click="openAdjust(scope.row)">
+                <el-button size="small" type="primary" :disabled="isLoading" @click="openAdjust(scope.row)">
                   {{ t('points.adjust') }}
                 </el-button>
               </template>
@@ -389,6 +389,9 @@ const loadBalances = async () => {
   const seq = ++loadSeq
   try {
     isLoading.value = true
+    // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+    // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+    balanceList.value = []
     const params = {
       page: currentPage.value,
       pageSize: pageSize.value,
@@ -436,15 +439,26 @@ const handleCurrentChange = (page) => {
 
 /* ---------------- 流水 ---------------- */
 
+/**
+ * 积分流水弹层（第 86 轮 · M5）：也要有请求序号守卫。
+ *
+ * 原来没有 → 弹层里连点"下一页"会并发发起多个请求，
+ * 慢的那个后到会覆盖快的 → **流水列表与分页器页码对不上**。
+ */
+let transactionLoadSeq = 0
+
 const loadTransactions = async () => {
   const userId = transactionUser.value?.user_id
   if (!userId) return
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++transactionLoadSeq
   try {
     loadingTransactions.value = true
     const res = await pointsAPI.getUserTransactions(userId, {
       page: transactionPage.value,
       pageSize: transactionPageSize.value
     })
+    if (seq !== transactionLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     if (res?.data?.success) {
       transactionList.value = res.data.data.items || []
       transactionTotal.value = res.data.data.total || 0
@@ -452,10 +466,11 @@ const loadTransactions = async () => {
       ElMessage.error(res?.data?.message || t('common.error'))
     }
   } catch (error) {
+    if (seq !== transactionLoadSeq) return
     console.error('加载积分流水失败:', error)
     ElMessage.error(t('points.messages.transactionsFailed'))
   } finally {
-    loadingTransactions.value = false
+    if (seq === transactionLoadSeq) loadingTransactions.value = false
   }
 }
 

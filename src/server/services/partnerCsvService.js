@@ -218,7 +218,6 @@ export async function previewPartnerCsv (buffer) {
   }
 
   // 有 id 的行还要确认该合作方确实存在
-  const ids = valid.map(v => v.values.id).filter(v => v != null)
   const finalValid = []
   for (const v of valid) {
     const id = v.values.id

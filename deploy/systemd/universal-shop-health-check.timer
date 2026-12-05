@@ -1,6 +1,27 @@
-# 每日生产巡检（第 71 轮）
+# 每日生产巡检（第 71 轮；**第 85 轮从 09:10 挪到 04:10**）
 #
-# 每天 09:10 —— 业务开始后不久，早于当天的问题累积到不可逆。
+# ⚠️ 为什么从 09:10 挪到 04:10（第 85 轮）
+#
+#   09:10 是**营业时段**。巡检里的"数据不变量"检查
+#   （src/server/utils/dataInvariants.js）里有 **8 处无过滤反连接**
+#   （order_items→orders、order_items→products、after_sales→orders、
+#   after_sales→users、carts→products、point_transactions→users、
+#   orders→users、partner_orders→partners）——
+#   开销随订单量**线性增长**，跑在营业高峰会压生产库。
+#
+#   更糟的是：这些查询有 **180 秒超时**，高峰期超时会被当成
+#   "校验脚本跑不起来"报红 —— 那是**假红**（不是真的数据有问题），
+#   比不跑更糟：假红多了，巡检红就没人当回事了。
+#
+# 三个定时器的错开关系（互不重叠）：
+#
+#   02:40  每日备份        → 02:40~02:50（RandomizedDelaySec=600）
+#   03:30  恢复演练（周日）→ 03:30~03:40（RandomizedDelaySec=600）
+#   04:10  每日巡检        → 04:10~04:15（RandomizedDelaySec=300）← 本单元
+#
+#   顺序不是随便排的：巡检要检查"备份够不够新"（所以在备份之后）、
+#   还要读"最近一次恢复演练的结果"（所以在演练之后）——
+#   排在最后，且与前两个各留了 30 分钟以上的间隔。
 #
 # 第 73 轮起巡检内容扩了（磁盘 / 异地备份 / 数据不变量 / 巡检自身过期 /
 # 遗留临时文件 / 部署前快照 / 备份定时器 / 日志目录大小），
@@ -9,7 +30,7 @@
 Description=Universal Shop daily production health check
 
 [Timer]
-OnCalendar=*-*-* 09:10:00
+OnCalendar=*-*-* 04:10:00
 Persistent=true
 RandomizedDelaySec=300
 

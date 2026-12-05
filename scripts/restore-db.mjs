@@ -177,7 +177,11 @@ async function main () {
   // 1) 结构：先跑迁移
   if (!SKIP_MIGRATE) {
     const { runMigrations } = await import(path.join(ROOT, 'src/server/migrations/index.js'))
-    const res = await runMigrations({ sequelize })
+    // 结构变更必须在**同一把咨询锁**下执行（第 86 轮）：
+    // 裸 runMigrations({ sequelize }) 拿的是池子里的连接，
+    // 与部署 / 启动并发时两边的 DDL 会互相踩表（恢复期间尤其危险）。
+    const { withSchemaLock } = await import(path.join(ROOT, 'src/server/utils/schemaLock.js'))
+    const res = await withSchemaLock(sequelize, (facade) => runMigrations({ sequelize: facade }))
     console.log(`🧱 迁移完成：成功 ${res.applied?.length ?? 0} 条`)
   }
 

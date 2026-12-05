@@ -20,7 +20,6 @@
  *   - 有问题的行整批不落库
  *   - 带 id = 更新，不带 id = 新建
  */
-import crypto from 'node:crypto'
 import User from '../models/User.js'
 import sequelize from '../config/database.js'
 import { parseCsvTable, normalizeImportMode } from '../utils/csvTable.js'

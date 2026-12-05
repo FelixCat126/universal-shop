@@ -91,10 +91,10 @@
                   操作员可以**看**列表（客服日常），但不能审核 → 按钮按角色隐藏。
                 -->
                 <template v-if="row.status === 'pending' && canReview">
-                  <el-button size="small" type="primary" @click="openReview(row, 'approved')">
+                  <el-button size="small" type="primary" :disabled="loading" @click="openReview(row, 'approved')">
                     {{ t('afterSales.approve') }}
                   </el-button>
-                  <el-button size="small" type="danger" plain @click="openReview(row, 'rejected')">
+                  <el-button size="small" type="danger" plain :disabled="loading" @click="openReview(row, 'rejected')">
                     {{ t('afterSales.reject') }}
                   </el-button>
                 </template>
@@ -103,6 +103,7 @@
                   v-else-if="row.status === 'approved' && row.type === 'return' && canReview"
                   size="small"
                   type="success"
+                  :disabled="loading"
                   @click="openReview(row, 'received')"
                 >
                   {{ t('afterSales.confirmReceived') }}
@@ -204,6 +205,9 @@ async function load () {
   // seq 必须在 try 外声明：finally 块会访问它
   const seq = ++afterSaleLoadSeq
   loading.value = true
+  // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+  // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+  rows.value = []
   try {
     const res = await afterSaleAPI.list(searchForm.status ? { status: searchForm.status } : {})
     if (seq !== afterSaleLoadSeq) return   // 已有更新的请求在途，丢弃过期响应

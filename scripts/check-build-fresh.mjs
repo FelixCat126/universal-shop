@@ -1,14 +1,22 @@
 #!/usr/bin/env node
 
 /**
- * 检查前端构建产物是否比源码新（防止部署了旧包）。
+ * 检查前端构建产物是否比**前端源码**新（防止部署/测试用旧包）
+ * ==============================================================
  *
- * 为什么需要：改完 src/ 却忘了 `npm run build:all` —— 部署上去的是**上一次**的产物，
+ * ## 为什么需要
+ *
+ * 改完 src/ 却忘了 `npm run build:all` —— 部署上去的是**上一次**的产物，
  * 功能"没生效"，而且很难第一时间联想到是构建没跑。
- * （这个坑我踩过一次：E2E 跑的是带语法错误的旧包，页面直接白屏。）
  *
- * 判定：源码里最新的修改时间 > 构建产物里最旧的时间 → 构建已过期。
- * 只比较 src/（前端源码）与 dist/（产物）。
+ * ## 第 84 轮修的两个粒度问题（都踩过）
+ *
+ * 1. **不能把后端源码算进来**：旧实现扫整个 `src/`，于是改一行
+ *    `src/server/seeds/index.js` 也会判成"产物过期"，把部署拦下
+ *    （后端代码根本不进 dist）。现在只扫三个 SPA + 前端共享目录。
+ * 2. **按 SPA 分别比**：旧实现拿"全局最新源码"比"全局最新产物" ——
+ *    只改 portal、但 admin 恰好刚构建过，就会误判成"全部新鲜"。
+ *    现在每个 SPA 各比各的（共享目录改动则三个都算过期）。
  *
  * 用法：
  *   node scripts/check-build-fresh.mjs          # 有过期则退出码 1
@@ -20,9 +28,23 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
-const SRC = path.join(ROOT, 'src')
-const DIST = path.join(ROOT, 'dist')
 const QUIET = process.argv.includes('--quiet')
+
+/** 三个 SPA：各自的源码目录与产物目录 */
+const SPAS = [
+  { name: 'portal', src: ['src/portal'], dist: 'dist/portal' },
+  { name: 'admin', src: ['src/admin'], dist: 'dist/admin' },
+  { name: 'partner', src: ['src/partner'], dist: 'dist/partner' }
+]
+
+/**
+ * 前端共享源码：任一改动，三个 SPA 都要重建。
+ * ⚠️ 刻意**不包含** `src/server`（后端代码不进 dist）。
+ */
+const SHARED_SRC = ['src/utils', 'src/shared']
+
+const SRC_FILTER = (name) => /\.(js|vue|css|scss)$/.test(name)
+const DIST_FILTER = (name) => /\.(js|css|html)$/.test(name)
 
 /** 递归收集文件与最新修改时间 */
 function scan (dir, filter, acc = { files: 0, newest: 0, newestPath: '' }) {
@@ -48,29 +70,54 @@ function scan (dir, filter, acc = { files: 0, newest: 0, newestPath: '' }) {
   return acc
 }
 
-const src = scan(SRC, (name) => /\.(js|vue|css|scss)$/.test(name))
-const dist = scan(DIST, (name) => /\.(js|css|html)$/.test(name))
-
-if (src.files === 0) {
-  console.log('ℹ️ 没有找到前端源码，跳过检查')
-  process.exit(0)
+function newestOf (dirs, filter) {
+  let acc = { files: 0, newest: 0, newestPath: '' }
+  for (const d of dirs) acc = scan(path.join(ROOT, d), filter, acc)
+  return acc
 }
-if (dist.files === 0) {
-  console.error('❌ 没有找到构建产物（dist/）—— 先跑 npm run build:all')
+
+const shared = newestOf(SHARED_SRC, SRC_FILTER)
+const stale = []
+const missing = []
+
+for (const spa of SPAS) {
+  const src = newestOf([...spa.src, ...SHARED_SRC], SRC_FILTER)
+  const dist = newestOf([spa.dist], DIST_FILTER)
+  if (src.files === 0) continue
+  if (dist.files === 0) {
+    missing.push(spa.name + '（' + spa.dist + ' 为空）')
+    continue
+  }
+  if (src.newest > dist.newest) {
+    stale.push({
+      spa: spa.name,
+      src: src.newestPath,
+      srcNewest: src.newest,
+      dist: dist.newestPath,
+      distNewest: dist.newest
+    })
+  }
+}
+
+if (missing.length) {
+  console.error('❌ 没有找到构建产物 —— 先跑 npm run build:all：')
+  for (const m of missing) console.error('   - ' + m)
   process.exit(1)
 }
 
-if (src.newest > dist.newest) {
+if (stale.length) {
   if (!QUIET) {
-    console.error('❌ 构建产物比源码旧 —— 部署的会是上一次的包！')
-    console.error(`   最新源码：${src.newestPath}`)
-    console.error(`   旧产物：  ${dist.newestPath}`)
+    console.error('❌ 构建产物比前端源码旧 —— 部署/测试用的会是上一次的包！')
+    for (const s of stale) {
+      console.error('   [' + s.spa + '] 最新源码：' + s.src)
+      console.error('   [' + s.spa + '] 旧产物：  ' + s.dist)
+    }
     console.error('   请先执行：npm run build:all')
   }
   process.exit(1)
 }
 
 if (!QUIET) {
-  console.log(`✅ 构建产物是最新的（源码 ${src.files} 个文件 / 产物 ${dist.files} 个文件）`)
+  const sharedNote = shared.files ? '（含共享目录 ' + SHARED_SRC.join(' / ') + '）' : ''
+  console.log('✅ 三个 SPA 的构建产物都是最新的' + sharedNote)
 }
-process.exit(0)

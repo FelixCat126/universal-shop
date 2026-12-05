@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { installServerMessageLocale } from '../../utils/serverMessageLocale.js'
+import { getAdminLocale } from '../utils/locale.js'
 
 const api = axios.create({
   baseURL: '/api',
@@ -7,7 +8,12 @@ const api = axios.create({
 })
 
 // 服务端消息只有中文：界面不是中文时降级，让调用点用本地化文案（第 81 轮）
-installServerMessageLocale(api, () => localStorage.getItem('admin-language'))
+//
+// ⚠️ 口径必须与 `src/admin/stores/admin.js` 的 fetch 补丁**完全一致**（第 86 轮）：
+// 两条路都问 `getAdminLocale()`。
+// 直接读 `localStorage.getItem('admin-language')` 在**新浏览器**里读到 null
+// → 中文界面下服务端的中文报错被静默丢掉（只剩英文兜底）。
+installServerMessageLocale(api, getAdminLocale)
 
 // 请求拦截：自动附带管理员令牌
 api.interceptors.request.use((config) => {

@@ -14,9 +14,15 @@ dist/
 # 含密钥、真实 ECS 路径等，勿提交
 deploy.env
 
-# 一键部署 shell 仅本机/私库保留，有意不传 GitHub。请从仓库模板复制：
-#   cp scripts/deploy-aliyun.example.sh scripts/deploy-aliyun.sh && chmod +x scripts/deploy-aliyun.sh
-scripts/deploy-aliyun.sh
+# 一键部署脚本（第 85 轮起**入库**）：
+#   以前 scripts/deploy-aliyun.sh 被忽略，仓库里只有 scripts/deploy-aliyun.example.sh，
+#   而 package.json 的 "deploy:aliyun" 指向的正是**被忽略**的那个 ——
+#   新克隆的仓库里 npm run deploy:aliyun 直接找不到文件。
+#   两个脚本还明显分叉（临时目录清理、产物定位都不一样），迟早改错。
+#   正式版已逐行核查：**不含任何凭据**（密钥只从 deploy.env / 环境变量读，
+#   脚本里只有 $DEPLOY_SSH_KEY / $OSS_ACCESS_KEY_ID 之类的变量引用），
+#   所以可以安全入库。
+#   ⚠️ 真正的密钥仍然只在 deploy.env 里 —— 下面那一行照旧忽略。
 
 # Database
 database/*.db

@@ -1,4 +1,4 @@
-import XLSX, { createStreamingExport } from '../utils/excelWorkbook.js'
+import { createStreamingExport } from '../utils/excelWorkbook.js'
 import { formatAmount } from '../../shared/money.js'
 import { createStreamingCsvExport } from '../utils/csvExporter.js'
 import { Op } from 'sequelize'

@@ -15,7 +15,6 @@ export default {
     operators: '操作员管理 - 商城管理系统',
     systemConfig: '系统配置 - 商城管理系统',
     operationLogs: '操作日志 - 商城管理系统',
-    partnersPartners: '合作方账号 - 商城管理系统',
     partnerOrders: '合作方订单 - 商城管理系统'
   },
 
@@ -118,6 +117,7 @@ export default {
     loggingIn: '登录中...',
     loginSuccess: '登录成功！',
     loginFailed: '登录失败',
+    sessionExpired: '登录已过期，请重新登录',
     networkError: '网络错误，请稍后重试',
     pleaseComplete: '请完善登录信息',
     defaultAccount: '默认管理员账户',

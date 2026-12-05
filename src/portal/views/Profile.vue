@@ -740,18 +740,26 @@
     </div>
 
     <!-- 修改密码 -->
-    <div v-if="showPasswordModal" class="fixed inset-0 z-[60] flex flex-col justify-end sm:justify-center sm:items-center sm:p-4" aria-modal="true" role="dialog">
+    <div
+      v-if="showPasswordModal"
+      :ref="passwordPanelRef"
+      class="fixed inset-0 z-[60] flex flex-col justify-end sm:justify-center sm:items-center sm:p-4"
+      aria-modal="true"
+      role="dialog"
+      aria-labelledby="profile-password-title"
+      tabindex="-1"
+    >
       <div class="fixed inset-0 bg-black/50 backdrop-blur-[1px]" @click.self="closePasswordModal" />
       <div
         class="relative z-10 w-full max-h-[min(92dvh,560px)] sm:max-h-[85vh] overflow-y-auto rounded-t-2xl sm:rounded-xl bg-white shadow-xl sm:w-full sm:max-w-md"
         :style="{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }"
       >
         <div class="sticky top-0 z-[1] flex items-center justify-between border-b border-gray-100 bg-white px-4 py-3 sm:px-6 sm:rounded-t-xl">
-          <h3 class="text-lg font-semibold text-gray-900 pr-2">{{ t('profile.changePasswordTitle') }}</h3>
+          <h3 id="profile-password-title" class="text-lg font-semibold text-gray-900 pr-2">{{ t('profile.changePasswordTitle') }}</h3>
           <button
             type="button"
             class="shrink-0 rounded-full p-2 text-gray-500 hover:bg-gray-100"
-            aria-label="close"
+            :aria-label="t('common.close')"
             @click="closePasswordModal"
           >
             ✕
@@ -1526,6 +1534,13 @@ function openOnlinePayForOrder (order) {
  */
 const { panelRef: addressPanelRef } = useModalDialog(showAddressModal, () => {
   showAddressModal.value = false
+})
+/**
+ * 改密弹窗（第 86 轮 · M4）：以前**没接** useModalDialog →
+ * Esc 关不掉、焦点不管理、背景仍可 Tab 进去。
+ */
+const { panelRef: passwordPanelRef } = useModalDialog(showPasswordModal, () => {
+  closePasswordModal()
 })
 const { panelRef: onlinePayPanelRef } = useModalDialog(onlinePayModalOpen, () => {
   onlinePayModalOpen.value = false

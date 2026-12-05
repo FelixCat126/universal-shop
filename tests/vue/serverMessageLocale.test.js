@@ -14,7 +14,7 @@
  *
  *   · 只有**纯中文**的消息才降级（混着拉丁字母的 —— 商品名、订单号、错误码 —— 保留）
  *   · **界面是中文时不动**（服务端那句"库存不足"比通用的"操作失败"有用）
- *   · **成功响应不动**（成功提示常带数据："更新 5 个，新增 2 个"）
+ *   · **成功响应也降级**（第 86 轮）：带 `data` 载荷的保留，纯文案型成功消息降级
  *   · 原文不丢：挪到 `messageRaw`
  */
 import { describe, it, expect } from 'vitest'
@@ -57,11 +57,30 @@ describe('服务端消息的语言降级', () => {
     expect(payload.messageRaw).toBeUndefined()
   })
 
-  it('只降级错误响应；成功响应原样保留', () => {
-    // 成功：带数据的提示不能降级（降了就丢了"更新 5 个"这种信息）
-    const ok = { success: true, message: '导入成功：更新 5 个，新增 2 个' }
-    demoteServerMessage(ok, 'th-TH')
-    expect(ok.message).toBe('导入成功：更新 5 个，新增 2 个')
+  it('成功响应：带 data 载荷的保留，纯文案的成功消息也降级（第 86 轮 · M11）', () => {
+    // 带 data 载荷 → message 只是句前缀，信息在数据里 → 保留
+    const withData = { success: true, message: '图片上传成功', data: { url: '/uploads/a.png' } }
+    demoteServerMessage(withData, 'th-TH')
+    expect(withData.message).toBe('图片上传成功')
+    expect(withData.messageRaw).toBeUndefined()
+
+    // 纯文案型成功消息（没有 data）→ 降级，否则非中文界面照样甩一句中文
+    const pure = { success: true, message: '密码重置成功，请使用新密码登录' }
+    demoteServerMessage(pure, 'th-TH')
+    expect(pure.message, '纯文案型成功消息应被摘掉，让调用点用本地化文案').toBeUndefined()
+    expect(pure.messageRaw, '原文不能丢').toBe('密码重置成功，请使用新密码登录')
+
+    // 空 data（空对象/空数组）不算"有载荷" → 仍然降级
+    const emptyData = { success: true, message: '操作成功', data: {} }
+    demoteServerMessage(emptyData, 'en-US')
+    expect(emptyData.message).toBeUndefined()
+    expect(emptyData.messageRaw).toBe('操作成功')
+  });
+
+  it('中文界面下成功响应照样不动', () => {
+    const ok = { success: true, message: '密码重置成功，请使用新密码登录' }
+    demoteServerMessage(ok, 'zh-CN')
+    expect(ok.message).toBe('密码重置成功，请使用新密码登录')
     expect(ok.messageRaw).toBeUndefined()
   })
 
@@ -83,10 +102,16 @@ describe('服务端消息的语言降级', () => {
     expect(res.data.message).toBeUndefined()
     expect(res.data.messageRaw).toBe('库存不足')
 
-    // 200 + success:true → 不动
+    // 200 + success:true + 无 data → 纯文案型成功消息，也降级（第 86 轮）
     const okRes = { status: 200, data: { success: true, message: '操作成功' } }
     handlers.use(okRes)
-    expect(okRes.data.message).toBe('操作成功')
+    expect(okRes.data.message).toBeUndefined()
+    expect(okRes.data.messageRaw).toBe('操作成功')
+
+    // 200 + success:true + 有 data → 保留
+    const okWithData = { status: 200, data: { success: true, message: '图片上传成功', data: { url: '/a.png' } } }
+    handlers.use(okWithData)
+    expect(okWithData.data.message).toBe('图片上传成功')
 
     // 错误分支（rejection）→ 降级
     const err = { response: { status: 400, data: { success: false, message: '起订量错误' } } }

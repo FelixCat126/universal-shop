@@ -36,6 +36,12 @@ EnvironmentFile=-/etc/universal-shop/backup.env
 # （否则它会去探测同名容器，探测失败就会跳过备份 —— 第 71 轮踩过）
 Environment=PG_CONTAINER=universal-shop-pg
 # 输出同时进 journal 和 logs/backup.log（人工排查用）
+# 目录存在性校验（第 85 轮加）：
+#   单元里的 WorkingDirectory 是**写死**的，和 deploy.env 的 DEPLOY_PATH 没有任何自动关联 ——
+#   换部署路径时单元会静默指向一个不存在的目录（备份"成功"了，实际什么也没备）。
+#   为什么不用 ConditionPathExists：它的语义是"静默跳过"，运维会以为单元还在正常跑；
+#   这里用 ExecStartPre 显式失败，并把原因写清楚。
+ExecStartPre=/bin/bash -c 'test -d /home/app/universal-shop-v1.2.0/current || { echo "❌ 工作目录不存在：/home/app/universal-shop-v1.2.0/current —— 请核对 deploy.env 的 DEPLOY_PATH 与本单元的 WorkingDirectory 是否一致（见 deploy/RUNTIME.md）"; exit 1; }'
 ExecStart=/bin/bash -c 'mkdir -p logs && bash scripts/db/backup-prod.sh 2>&1 | tee logs/backup.log'
 User=root
 StandardOutput=journal

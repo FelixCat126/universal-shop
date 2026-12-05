@@ -25,11 +25,272 @@
 #   DEPLOY_PG_BACKUP          部署前用 pg_dump 做快照（**默认 1=开**；显式设 0 才关）
 #   DEPLOY_KEEP_RELEASES      保留最近几个版本（默认 5；>=2 才有回滚价值）
 #   DEPLOY_ROLLBACK_ON_FAILURE 健康检查/初始化失败时是否自动回切上一版本（默认 1）
-#   DEPLOY_HEALTH_RETRIES     健康检查重试次数（默认 10）
-#   DEPLOY_HEALTH_DELAY       健康检查重试间隔秒（默认 3）
+#   DEPLOY_HEALTH_TIMEOUT     健康检查**总时长上限**秒（默认 180；第 86 轮起不再是"次数×间隔"）
+#   DEPLOY_HEALTH_DELAY       两次健康探测之间的间隔秒（默认 3）
+#   DEPLOY_HEALTH_RETRIES     健康探测次数上限（默认 0 = 由总时长推导；显式设置才生效）
+#   DEPLOY_ROLLBACK_GRACE     回滚前的**宽限窗口**秒（默认 120：先多等一会儿，别回滚"只是慢"的版本）
+#   DEPLOY_ROLLBACK_HEALTH_TIMEOUT 回滚之后**复探健康**的窗口秒（默认 120）
+#   DEPLOY_ALLOW_IRREVERSIBLE 本次新增不可逆迁移时是否显式接受"失败后不自动回滚"（默认 0）
 # =============================================================================
 
 set -euo pipefail
+
+# ============================================================================
+# 回滚策略（纯函数）—— 可在**不连生产**的情况下干跑验证
+# ============================================================================
+# 为什么单独抽出来：部署失败后的处置是**最贵**的一段逻辑
+# （切版本、重启、决定要不要连数据库结构一起退），却只能在服务器上验证一次。
+# 抽成纯函数后就能用假数据把每条分支跑一遍：
+#
+#   bash -c 'source scripts/deploy-on-server.sh; decide_rollback_action 1 1 "" 1 /tmp/snap.sql.gz'
+#
+# （source 时用 DEPLOY_POLICY_ONLY=1 只取函数、不执行部署。）
+decide_rollback_action () {
+  # 用法：decide_rollback_action <自动回滚开关> <有回滚目标?> <不可逆迁移列表> <快照可用?> <快照路径>
+  # 输出：第一行 = 动作（ROLLBACK / MANUAL_DISABLED / MANUAL_NO_TARGET / MANUAL_IRREVERSIBLE），
+  #       之后每行 = 给运维看的说明。
+  local rollback_on="${1:-1}" prev_exists="${2:-0}" irreversible="${3:-}" snapshot_ok="${4:-0}" snapshot_path="${5:-}"
+  # 顺序：不可逆迁移 → 显式关闭 → 没有回滚目标 → 可回滚
+  # 为什么不可逆排第一：它的后果最重（代码退回去、结构停在新版 = 前后不一致），
+  # 而且它给出的处置（人工恢复）与"显式关闭"不是一回事。
+  if [[ -n "$irreversible" ]]; then
+    echo "MANUAL_IRREVERSIBLE"
+    echo "本次包含**不可逆迁移**：${irreversible//,/, }"
+    echo "自动回滚只退代码、不退数据库结构 —— 代码退回去、结构停在新版 = 前后不一致"
+    if [[ "$rollback_on" != "1" ]]; then
+      echo "（另外 DEPLOY_ROLLBACK_ON_FAILURE=0 —— 自动回滚本来就是关的）"
+    fi
+    return 0
+  fi
+  if [[ "$rollback_on" != "1" ]]; then
+    echo "MANUAL_DISABLED"
+    echo "DEPLOY_ROLLBACK_ON_FAILURE=0 —— 已显式关闭自动回滚"
+    return 0
+  fi
+  if [[ "$prev_exists" != "1" ]]; then
+    echo "MANUAL_NO_TARGET"
+    echo "没有可回滚的历史版本（首次部署，或上一个版本目录已不在）"
+    return 0
+  fi
+  if [[ "$snapshot_ok" != "1" ]]; then
+    echo "ROLLBACK"
+    echo "可以自动回滚（代码层面）：没有不可逆迁移"
+    echo "⚠️ 没有可用的部署前快照 —— 回滚只退代码，数据库结构留在新版"
+    return 0
+  fi
+  echo "ROLLBACK"
+  echo "可以自动回滚：没有不可逆迁移，部署前快照可用（${snapshot_path}）"
+  return 0
+}
+
+# ---------------------------------------------------------------------------
+# 本次新增的不可逆迁移（服务器端判定）
+# ---------------------------------------------------------------------------
+# 为什么服务器端还要再判一次：
+#   本地闸门（scripts/deploy-aliyun.sh）靠 SSH 比对服务器 current 的迁移**文件名**，
+#   探不到时只能退回"全部不可逆迁移都算新增"。服务器端手里有 PREV_RELEASE，
+#   能算出**真正新增**的那几条 —— 谁新谁旧，一目了然。
+#
+# 判定口径与 package.sh 的 print_irreversible_migrations **完全一致**：
+#   - 没有 down()
+#   - down() 是空壳、而 up() 真的改了结构
+#   - down() 里明确声明"不回退/不还原"（014_orders_shipped_at_timestamptz 就是这种）
+# ⚠️ 两处口径必须一起改（package.sh 打包时告警，这里决定要不要自动回滚）。
+#
+# "新增"的判定 = 文件层面新增（新版本有、上一个版本没有）
+#              **或** 数据库层面新增（schema_migrations 里还没有它）
+# detect_new_irreversible_migrations <新版本迁移目录> <上一个版本迁移目录>
+# 输出：每行 "<迁移名>|<原因>"
+detect_new_irreversible_migrations () {
+  local new_dir="${1:-}" prev_dir="${2:-}"
+  local script
+  script="$(cat <<'NODE_EOF'
+import fs from "node:fs"
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+
+const newDir = process.argv[1] || ""
+const prevDir = process.argv[2] || ""
+
+// 口径与 package.sh 的 print_irreversible_migrations 一致
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")
+const bodyOf = (fn) => {
+  if (typeof fn !== "function") return null
+  const src = fn.toString()
+  const i = src.indexOf("{")
+  const j = src.lastIndexOf("}")
+  if (i < 0 || j <= i) return ""
+  return strip(src.slice(i + 1, j)).trim()
+}
+const isNoop = (fn) => { const b = bodyOf(fn); return b === null || b === "" }
+const declines = (fn) => typeof fn === "function" && /不回退|不还原|不做类型还原|不可回滚|无法回滚/.test(fn.toString())
+
+const listFiles = (dir) => {
+  if (!dir) return []
+  try {
+    return fs.readdirSync(dir).filter((x) => x.endsWith(".js") && x !== "index.js").sort()
+  } catch { return [] }
+}
+
+// 已应用的迁移名（只读 SELECT；表不存在 / 连不上 → null = 未知）
+const appliedSet = await (async () => {
+  try {
+    const root = path.resolve(newDir, "../../..")
+    const dbPath = path.join(root, "src/server/config/database.js")
+    const { default: sequelize } = await import(pathToFileURL(dbPath).href)
+    try {
+      const rows = await sequelize.query("SELECT name FROM schema_migrations", { type: "SELECT" })
+      const list = Array.isArray(rows) ? rows : (rows?.[0] || [])
+      return new Set(list.map((r) => r && r.name).filter(Boolean))
+    } finally {
+      await sequelize.close().catch(() => {})
+    }
+  } catch {
+    return null
+  }
+})()
+
+const prevFiles = new Set(listFiles(prevDir))
+const out = []
+for (const f of listFiles(newDir)) {
+  let mod
+  try { mod = await import(pathToFileURL(path.join(newDir, f)).href) } catch { continue }
+  const m = mod.default || {}
+  const migName = m.name || f.replace(/\.js$/, "")
+  // 新增 = 文件层面新增 **或** 数据库层面还没应用
+  const newByFile = !prevFiles.has(f)
+  const newByDb = appliedSet === null ? true : !appliedSet.has(migName)
+  if (!(newByFile || newByDb)) continue
+  let reason = ""
+  if (typeof m.down !== "function") reason = "没有 down()"
+  else if (isNoop(m.down) && !isNoop(m.up)) reason = "down() 是空壳"
+  else if (declines(m.down)) reason = "down() 明确声明不还原"
+  if (reason) out.push(f.replace(/\.js$/, "") + "|" + reason)
+}
+process.stdout.write(out.join("\n"))
+NODE_EOF
+)"
+  node --input-type=module -e "$script" "$new_dir" "$prev_dir" 2>/dev/null || true
+}
+
+print_recovery_hints () {
+  # 恢复手段（人工介入时必须能看到"**实际可用的路径**"）
+  # 用法：print_recovery_hints <快照可用?> <快照路径>
+  local snapshot_ok="${1:-0}" snapshot_path="${2:-}"
+  echo "   📦 恢复手段：" >&2
+  if [[ "$snapshot_ok" == "1" && -n "$snapshot_path" ]]; then
+    echo "      ① 部署前数据库快照（pg_dump，**含结构 + 数据**）：" >&2
+    echo "         ${snapshot_path}" >&2
+    echo "         恢复： gunzip -c '$snapshot_path' | psql "\$DATABASE_URL"   # 或用 scripts/db/restore-prod.sh" >&2
+  else
+    echo "      ① 部署前数据库快照：**没有可用快照**（DEPLOY_PG_BACKUP=0 或快照内容为空）" >&2
+    echo "         → 结构层只能靠迁移回退（见 ②）" >&2
+  fi
+  echo "      ② 结构层回退（迁移实现了 down 时）： cd ${DEPLOY_PATH:-<部署根目录>}/current && npm run migrate:rollback" >&2
+  echo "         （一次退一条；要退多条就多跑几次；无 down 的迁移退不了）" >&2
+  echo "      ③ 人工回切代码：见 deploy/RUNTIME.md「手动回滚」" >&2
+}
+
+# 健康探针与结局记录（放在一起：都是**可干跑验证**的纯逻辑）
+probe_health () {
+  # 探一次健康（带**总时长上限**，而不是"次数×间隔"）。
+  # 用法：probe_health <超时秒数> [标签前缀]
+  # 退出码：0 = 健康；1 = 超时内始终不健康
+  # 结果写进全局 HEALTH_CODE / HEALTH_BODY / HEALTH_PROBE
+  local timeout_s="${1:-180}" label="${2:-}"
+  local start now elapsed attempts=0
+  [[ "$timeout_s" =~ ^[0-9]+$ ]] || timeout_s=180
+  start="$(date +%s)"
+  while true; do
+    attempts=$((attempts + 1))
+    # 优先探就绪探针 /readyz（第 84 轮新增，语义与 /api/health 相同：探库）。
+    # 回滚到**旧版本**时旧代码没有 /readyz（会 404）→ 回退到 /api/health，
+    # 否则"回滚后的健康检查"会误判成失败。
+    RESP="$(curl -s --max-time 5 -w '\n%{http_code}' "http://127.0.0.1:${PORT_TO_CHECK}/readyz" 2>/dev/null || true)"
+    HEALTH_CODE="$(printf '%s' "$RESP" | tail -n 1)"
+    HEALTH_BODY="$(printf '%s' "$RESP" | sed '$d')"
+    HEALTH_PROBE="/readyz"
+    if [[ "$HEALTH_CODE" == "404" ]]; then
+      RESP="$(curl -s --max-time 5 -w '\n%{http_code}' "http://127.0.0.1:${PORT_TO_CHECK}/api/health" 2>/dev/null || true)"
+      HEALTH_CODE="$(printf '%s' "$RESP" | tail -n 1)"
+      HEALTH_BODY="$(printf '%s' "$RESP" | sed '$d')"
+      HEALTH_PROBE="/api/health（旧版本无 /readyz，已回退）"
+    fi
+    # 200 且 ready:true 才算健康：数据库未就绪时返回 503，
+    # 这里再核一次 ready，避免"200 但还没就绪"被当成成功。
+    if [[ "$HEALTH_CODE" == "200" ]] && printf '%s' "$HEALTH_BODY" | grep -q '"ready":true'; then
+      echo "✅ ${label}健康检查通过（${HEALTH_PROBE} 200 OK，ready:true，第 ${attempts} 次探测，用时 $(( $(date +%s) - start ))s）"
+      return 0
+    fi
+    now="$(date +%s)"
+    elapsed=$((now - start))
+    if (( elapsed >= timeout_s )); then
+      echo "   ❌ ${label}健康检查在 ${elapsed}s 内未通过（HTTP ${HEALTH_CODE:-无响应}）"
+      return 1
+    fi
+    if [[ "$HEALTH_RETRIES" -gt 0 && "$attempts" -ge "$HEALTH_RETRIES" ]]; then
+      echo "   ❌ ${label}健康检查已达次数上限 ${HEALTH_RETRIES}（用了 ${elapsed}s，HTTP ${HEALTH_CODE:-无响应}）"
+      return 1
+    fi
+    echo "   … ${label}第 ${attempts} 次健康检查未通过（HTTP ${HEALTH_CODE:-无响应}），${HEALTH_DELAY}s 后重试（已用 ${elapsed}s / 上限 ${timeout_s}s）"
+    sleep "$HEALTH_DELAY"
+  done
+}
+
+write_deploy_outcome () {
+  local rc="${1:-0}" reason="${2:-}"
+  local out="${DEPLOY_PATH}/logs/last-deploy-outcome.json"
+  mkdir -p "${DEPLOY_PATH}/logs" 2>/dev/null || true
+  {
+    echo "{"
+    echo "  \"at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
+    echo "  \"release\": \"${RELEASE_ID}\","
+    echo "  \"exitCode\": ${rc},"
+    echo "  \"ok\": $([[ "$rc" == "0" ]] && echo true || echo false),"
+    echo "  \"rolledBack\": $([[ "$rc" == "10" || "$rc" == "11" ]] && echo true || echo false),"
+    echo "  \"healthyAfterRollback\": $([[ "$rc" == "10" ]] && echo true || echo false),"
+    echo "  \"reason\": \"${reason}\","
+    echo "  \"snapshot\": \"${SNAPSHOT_FILE}\","
+    echo "  \"snapshotUsable\": $([[ "$SNAPSHOT_USABLE" == "1" ]] && echo true || echo false),"
+    echo "  \"irreversibleMigrations\": \"${IRREVERSIBLE_MIGRATIONS}\""
+    echo "}"
+  } > "$out" 2>/dev/null || true
+  echo "📄 部署结局已记录: $out" >&2
+}
+
+# 写 PM2 重启基线（第 86 轮）—— 抽成函数是为了能**干跑验证**。
+#
+# ⚠️ 基线**必须写成"数字 + 时间戳"**，而且**失败时不能留下空文件**：
+#   以前是 `> file`（先截断），pm2 jlist 失败就留下空文件；
+#   而巡检那边 `Number('')` = 0 → 基线取 0 → 增量 = **累计**重启数
+#   → 永久误红"崩溃重启 200 次"。
+#   现在：先写临时文件 → 校验确实是数字 → 才落盘（附带时间戳，便于人工判读）；
+#   拿不到就**保留原基线**，绝不写空。
+write_pm2_restart_baseline () {
+  mkdir -p "${DEPLOY_PATH}/logs" 2>/dev/null || true
+  local tmp="${DEPLOY_PATH}/logs/.pm2-restart-baseline.tmp"
+  local file="${DEPLOY_PATH}/logs/pm2-restart-baseline.txt"
+  pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s);const p=a.find(x=>x.name==="universal-shop");console.log(p&&typeof p.pm2_env.restart_time==="number"?p.pm2_env.restart_time:"")}catch(e){console.log("")}})' \
+    > "$tmp" 2>/dev/null || true
+  local num
+  num="$(tr -d '[:space:]' < "$tmp" 2>/dev/null | head -n 1)"
+  if [[ "$num" =~ ^[0-9]+$ ]]; then
+    printf '%s\n# baseline written at %s\n' "$num" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$file"
+    # 成功分支也要清临时文件 —— 以前只有失败分支清，于是每次成功部署都在 logs/ 里
+    # 留一个 .pm2-restart-baseline.tmp（巡检的"遗留临时文件"项迟早会把它当垃圾报出来）。
+    rm -f "$tmp"
+    echo "   📌 PM2 重启基线已写入: ${file}（${num}）"
+  else
+    rm -f "$tmp"
+    echo "⚠️  拿不到 PM2 重启次数（基线未知）—— **保留原基线文件**，不写空文件" >&2
+    echo "   （巡检会跳过「崩溃重启」这一项并说明原因，不会误报）" >&2
+  fi
+}
+
+# 只取函数、不执行部署（干跑判定逻辑用）
+if [[ "${DEPLOY_POLICY_ONLY:-0}" == "1" ]]; then
+  return 0 2>/dev/null || exit 0
+fi
 
 DEPLOY_PATH=""
 SOURCE_DIR=""
@@ -44,9 +305,28 @@ DEPLOY_PG_BACKUP="${DEPLOY_PG_BACKUP:-1}"
 KEEP_RELEASES="${DEPLOY_KEEP_RELEASES:-5}"
 # 健康检查/初始化失败时是否自动回滚
 ROLLBACK_ON_FAILURE="${DEPLOY_ROLLBACK_ON_FAILURE:-1}"
-# 健康检查重试次数与间隔
-HEALTH_RETRIES="${DEPLOY_HEALTH_RETRIES:-10}"
+# 健康检查窗口（第 86 轮：改成**总时长上限**）
+#
+# 为什么不再用"次数×间隔"（10 次 × 3 秒 = 30 秒）：
+#   启动链要等 runSchemaPhase() 跑完（sync + prepareSchema 数十条 ALTER + 迁移）
+#   才把 dbReadyState 置 ready，在此之前 /api/health 恒 503。
+#   大库 / 慢盘时启动超过 30 秒 → **好版本被判失败** → 自动回滚
+#   （而回滚目标更老、往往启动更慢）→ 好版本被自己回滚掉。
+# 现在：默认最长等 180 秒，仍不健康再进"宽限窗口"。
+HEALTH_TIMEOUT="${DEPLOY_HEALTH_TIMEOUT:-180}"
 HEALTH_DELAY="${DEPLOY_HEALTH_DELAY:-3}"
+HEALTH_RETRIES="${DEPLOY_HEALTH_RETRIES:-0}"   # 0 = 由总时长推导
+# 回滚前的**宽限窗口**：再等一会儿，避免把"只是启动慢"的版本回滚掉
+ROLLBACK_GRACE="${DEPLOY_ROLLBACK_GRACE:-120}"
+# 回滚之后的健康复探窗口（回滚目标可能同样慢）
+ROLLBACK_HEALTH_TIMEOUT="${DEPLOY_ROLLBACK_HEALTH_TIMEOUT:-120}"
+# 本次新增不可逆迁移时，是否显式接受"失败后不自动回滚"
+ALLOW_IRREVERSIBLE="${DEPLOY_ALLOW_IRREVERSIBLE:-0}"
+# 部署前 pg_dump 快照（路径与"可用"标记，回滚/人工恢复时要用）
+SNAPSHOT_FILE=""
+SNAPSHOT_USABLE="0"
+# 本次新增的不可逆迁移（逗号分隔，带原因）；空 = 没有
+IRREVERSIBLE_MIGRATIONS=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -158,6 +438,11 @@ if [[ -n "$PREV_RELEASE" ]]; then
 else
   echo "🧭 没有历史版本（首次用新结构）—— 本次失败无法自动回滚"
 fi
+# 回滚目标**实际存在**吗（目录可能已被清理）—— 回滚策略要用
+PREV_EXISTS="0"
+if [[ -n "$PREV_RELEASE" && -d "$PREV_RELEASE" ]]; then
+  PREV_EXISTS="1"
+fi
 
 # --------------------------------------------------------------------------
 # 3. 备份策略
@@ -167,7 +452,7 @@ fi
 echo "💾 备份阶段..."
 
 if [[ -f "$SQLITE_PATH" && -f "$PG_DONE_MARK" ]]; then
-  echo "   ℹ️  旧 SQLite 已留作回滚冷备：$SQLITE_PATH（PG 稳定一段时间后可手动清理）"
+  echo "   ℹ️  旧 SQLite 已留作回滚冷备：${SQLITE_PATH}（PG 稳定一段时间后可手动清理）"
 fi
 
 if [[ "$DEPLOY_PG_BACKUP" == "1" ]]; then
@@ -210,7 +495,10 @@ if [[ "$DEPLOY_PG_BACKUP" == "1" ]]; then
       #   一个**空的 gzip 流**只有 20 字节，gzip -t 照样通过（实测踩过）。
       DUMP_BYTES="$(gzip -dc "$DUMP_FILE" 2>/dev/null | wc -c | tr -d ' ')"
       if [[ "${DUMP_BYTES:-0}" -gt 1024 ]]; then
+        SNAPSHOT_FILE="$DUMP_FILE"
+        SNAPSHOT_USABLE="1"
         echo "   ✅ 部署前快照完成（$(du -h "$DUMP_FILE" | cut -f1)，解压 ${DUMP_BYTES} 字节）"
+        echo "      路径：${DUMP_FILE}（回滚失败时这就是**人工恢复数据库**的东西）"
       else
         echo "   ⚠️ 部署前快照**内容为空**（解压 ${DUMP_BYTES:-0} 字节）—— 继续部署，但**没有回滚点**"
         echo "      （检查：PG_CONTAINER=${PG_CONTAINER:-未设置} / PG_MODE=${PG_MODE:-未设置}）"
@@ -308,25 +596,67 @@ if [[ ! -f "${DEPLOY_PATH}/.env" ]] && [[ -f "${RELEASE_DIR}/env.example" ]]; th
 fi
 
 # --------------------------------------------------------------------------
-# 5. .env 健康检查（必须含 DATABASE_URL）
+# 5. .env 前置校验（必需变量缺失 / 占位 / 过短 → 立刻失败）
 # --------------------------------------------------------------------------
-if ! grep -qE "^DATABASE_URL=postgres" "${DEPLOY_PATH}/.env"; then
-  cat <<EOF
-❌ .env 中未找到有效的 DATABASE_URL=postgres://... 配置
+# 第 84 轮补：以前只查 DATABASE_URL，于是 JWT_SECRET / CAPTCHA_SECRET 是占位值时
+# 也要等**应用启动**才抛错（captcha.js 现在生产缺密钥直接启动失败 —— 失败得早、
+# 错得清楚，但仍然要人跑到服务器上看日志）。这里把"必需"与"建议"分开：
+#   必需缺失/占位/过短 → exit 1（部署前就拦住）
+#   建议缺失 → 只警告（JWT_ADMIN/JWT_PARTNER 会从 JWT_SECRET 派生独立子密钥）
+ENV_FILE="${DEPLOY_PATH}/.env"
 
-请编辑 ${DEPLOY_PATH}/.env：
+env_value () {
+  grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- || true
+}
+
+is_placeholder () {
+  local v="$1"
+  [[ -z "$v" ]] && return 0
+  [[ "$v" == your-* ]] && return 0
+  [[ "$v" == *"<"* ]] && return 0
+  return 1
+}
+
+MISSING=()
+for key in DATABASE_URL JWT_SECRET CAPTCHA_SECRET; do
+  v="$(env_value "$key")"
+  if is_placeholder "$v"; then
+    MISSING+=("${key}（缺失或仍是占位值）")
+    continue
+  fi
+  case "$key" in
+    DATABASE_URL)
+      [[ "$v" == postgres* ]] || MISSING+=("${key}（不是 postgres:// 连接串）")
+      ;;
+    JWT_SECRET|CAPTCHA_SECRET)
+      [[ ${#v} -ge 32 ]] || MISSING+=("${key}（长度 ${#v} < 32）")
+      ;;
+  esac
+done
+
+if [[ ${#MISSING[@]} -gt 0 ]]; then
+  echo "❌ .env 缺少必需的可用配置（占位值 / 过短 / 格式不对都算）："
+  printf "  - %s\n" "${MISSING[@]}"
+  cat <<EOF
+
+请编辑 ${ENV_FILE} 后重新部署。示例：
   DATABASE_URL=postgres://shop_app:<密码>@<RDS地址>:5432/shop_prod
-  PG_SSL=true                # 阿里云 RDS 一般需要
-  JWT_SECRET=...             # 32+ 随机字符
-  INIT_SECRET=...
-  CAPTCHA_SECRET=...
+  JWT_SECRET=<openssl rand -hex 32>
+  CAPTCHA_SECRET=<openssl rand -hex 32>
+  INIT_SECRET=<openssl rand -hex 32>
   ALLOWED_ORIGINS=https://your-domain.com
   TRUST_PROXY=1
-
-修改完成后再次运行本部署。
 EOF
   exit 1
 fi
+
+for key in JWT_ADMIN_SECRET JWT_PARTNER_SECRET INIT_SECRET; do
+  v="$(env_value "$key")"
+  if is_placeholder "$v"; then
+    echo "⚠️  $key 未配置 —— 建议显式设置（缺省会从 JWT_SECRET 派生独立子密钥：边界仍有效，但不支持单域轮换）"
+  fi
+done
+echo "✅ .env 必需配置校验通过"
 
 # --------------------------------------------------------------------------
 # 6. 生产依赖（npm ci）
@@ -434,6 +764,44 @@ if [[ -f "${RELEASE_DIR}/package-lock.json" ]]; then
 fi
 
 # --------------------------------------------------------------------------
+# 7.0 本次新增的不可逆迁移（决定"能不能自动回滚"）
+# --------------------------------------------------------------------------
+# 为什么在**跑迁移之前**判：此刻数据库还没动、current 也没切 ——
+# 真要拦，拦在这里最安全（什么都不用回滚）。
+#
+# 为什么服务器端要判：本地闸门（deploy-aliyun.sh）靠 SSH 比对文件名，
+# 探不到时只能"全部不可逆迁移都算新增"；服务器端手里有 PREV_RELEASE，
+# 能算出**真正新增**的那几条。
+echo "🧱 检查本次新增的不可逆迁移（自动回滚只退代码，不退数据库结构）..."
+NEW_IRREVERSIBLE_DETAIL="$(detect_new_irreversible_migrations "${RELEASE_DIR}/src/server/migrations" "${PREV_RELEASE:-}/src/server/migrations")"
+if [[ -n "$NEW_IRREVERSIBLE_DETAIL" ]]; then
+  IRREVERSIBLE_MIGRATIONS=""
+  while IFS='|' read -r mig_name mig_reason; do
+    [[ -z "$mig_name" ]] && continue
+    IRREVERSIBLE_MIGRATIONS="${IRREVERSIBLE_MIGRATIONS:+${IRREVERSIBLE_MIGRATIONS,}${mig_name}（${mig_reason}）}"
+  done <<< "$NEW_IRREVERSIBLE_DETAIL"
+  echo "⚠️  本次发布**新增**了不可逆迁移（数据库结构回不去）："
+  printf '%s\n' "$NEW_IRREVERSIBLE_DETAIL" | grep -v '^$' | while IFS='|' read -r mig_name mig_reason; do
+    [[ -z "$mig_name" ]] && continue
+    echo "   - ${mig_name} —— ${mig_reason}"
+  done
+  echo "   → 自动回滚只能退代码 → 结构会留在新版本上（半拉子状态）" >&2
+  if [[ "$ALLOW_IRREVERSIBLE" != "1" && "$ROLLBACK_ON_FAILURE" == "1" ]]; then
+    echo "❌ 已中止部署 —— 含不可逆迁移时不允许自动回滚，需要人工确认" >&2
+    echo "   （此刻**还没跑迁移、也没切 current**：数据库与线上服务都还是老样子）" >&2
+    echo "   确认要继续（接受失败后不自动回滚、改由人工处置）时：" >&2
+    echo "     DEPLOY_ALLOW_IRREVERSIBLE=1 bash scripts/deploy-on-server.sh --deploy-path ... --source ..." >&2
+    echo "   详见 deploy/RUNTIME.md「自动回滚 / 手动回滚」一节" >&2
+    print_recovery_hints "$SNAPSHOT_USABLE" "$SNAPSHOT_FILE" >&2
+    exit 1
+  fi
+  echo "   → 已显式接受（DEPLOY_ALLOW_IRREVERSIBLE=1 / DEPLOY_ROLLBACK_ON_FAILURE=0）：本次部署**禁用自动回滚**" >&2
+  ROLLBACK_ON_FAILURE="0"
+else
+  echo "✅ 本次发布没有新增不可逆迁移 —— 自动回滚照常可用"
+fi
+
+# --------------------------------------------------------------------------
 # 7. PG sync + SQL 补丁（幂等）
 # --------------------------------------------------------------------------
 echo "🌱 PostgreSQL 模型同步 + SQL 补丁（幂等；不重置管理员密码）..."
@@ -516,9 +884,7 @@ if command -v pm2 >/dev/null 2>&1; then
   # 记下"此刻的重启次数"当基线（第 71 轮）：
   # PM2 的 restart_time 把**部署时的 reload 也算进去** → 那个数会一直涨（实测 202 次全是正常部署）。
   # 巡检要看的是**部署之后的增量**（= 崩溃重启次数），所以这里写基线。
-  mkdir -p "${DEPLOY_PATH}/logs" 2>/dev/null || true
-  pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s);const p=a.find(x=>x.name==="universal-shop");console.log(p?p.pm2_env.restart_time:0)}catch(e){console.log(0)}})' \
-    > "${DEPLOY_PATH}/logs/pm2-restart-baseline.txt" 2>/dev/null || true
+  write_pm2_restart_baseline
 else
   echo "⚠️  未安装 PM2，请手动: cd ${DEPLOY_PATH}/current && NODE_ENV=production node src/server/index.js"
 fi
@@ -542,40 +908,56 @@ PORT_TO_CHECK="${PORT:-3000}"
 HEALTH_OK="0"
 HEALTH_CODE=""
 HEALTH_BODY=""
+HEALTH_PROBE=""
+
 if command -v curl >/dev/null 2>&1; then
-  for ((i = 1; i <= HEALTH_RETRIES; i++)); do
-    RESP="$(curl -s --max-time 5 -w '\n%{http_code}' "http://127.0.0.1:${PORT_TO_CHECK}/api/health" 2>/dev/null || true)"
-    HEALTH_CODE="$(printf '%s' "$RESP" | tail -n 1)"
-    HEALTH_BODY="$(printf '%s' "$RESP" | sed '$d')"
-    # 200 且 ready:true 才算健康：
-    # /api/health 在数据库未就绪时返回 503（已处理），
-    # 这里再核一次 ready，避免"200 但还没就绪"被当成成功。
-    if [[ "$HEALTH_CODE" == "200" ]] && printf '%s' "$HEALTH_BODY" | grep -q '"ready":true'; then
+  if probe_health "$HEALTH_TIMEOUT" ""; then
+    HEALTH_OK="1"
+  else
+    # 回滚前**再等一次更长窗口**（第 86 轮 M11）：
+    # 启动链要等 runSchemaPhase()（sync + prepareSchema + 迁移）跑完才 ready，
+    # 大库/慢盘时启动慢是常态 —— 这时候回滚 = 把**好版本**回滚掉
+    # （而回滚目标更老、往往启动更慢）。
+    echo "⚠️  健康检查未通过 —— 进入**宽限窗口**（再等 ${ROLLBACK_GRACE}s），别急着回滚" >&2
+    if probe_health "$ROLLBACK_GRACE" "宽限窗口 "; then
       HEALTH_OK="1"
-      echo "✅ /api/health 200 OK（ready:true，第 ${i} 次探测）"
-      break
+      echo "✅ 宽限窗口内恢复健康 —— **不触发回滚**" >&2
     fi
-    if [[ "$i" -lt "$HEALTH_RETRIES" ]]; then
-      echo "   … 第 ${i}/${HEALTH_RETRIES} 次健康检查未通过（HTTP ${HEALTH_CODE:-无响应}），${HEALTH_DELAY}s 后重试"
-      sleep "$HEALTH_DELAY"
-    fi
-  done
+  fi
 else
-  echo "❌ 服务器上没有 curl，无法做健康检查 —— 按失败处理"
+  echo "❌ 服务器上没有 curl，无法做健康检查 —— 按失败处理" >&2
 fi
 
 # --------------------------------------------------------------------------
-# 10. 失败处理：回滚到上一个可用版本
+# 10. 失败处理：回滚到上一个可用版本（+ 复探健康 + 能一眼分辨的退出码）
 # --------------------------------------------------------------------------
+# 第 86 轮改了三件事：
+#   ① 回滚**之后重新探一次健康** —— 以前回滚完直接 exit 1，
+#      运维从输出里分不出"回滚成功"和"回滚后服务仍是坏的"。
+#   ② 退出码**能一眼分辨**（见下表），CI/人工不用去猜。
+#   ③ 不可回滚/回滚失败时，明确指出**部署前快照**是可用的恢复手段（实际路径）。
+#
+#   退出码：
+#     10 = 部署失败，但已自动回滚且**回滚后健康**（服务已恢复）
+#     11 = 部署失败，已回滚但**回滚后仍不健康**（要人工介入）
+#     12 = 部署失败，**没有回滚**（无回滚目标 / 含不可逆迁移 / 显式关闭）→ 要人工介入
+#      1 = 部署失败（其它路径，如 npm ci 失败）
 rollback_to_previous () {
-  if [[ "$ROLLBACK_ON_FAILURE" != "1" ]]; then
-    echo "⚠️ DEPLOY_ROLLBACK_ON_FAILURE=0 —— 不自动回滚，请人工介入" >&2
-    return 0
-  fi
-  if [[ -z "$PREV_RELEASE" || ! -d "$PREV_RELEASE" ]]; then
-    echo "❌ 没有可回滚的历史版本（首次部署）—— 服务当前可能是坏的，需要人工介入" >&2
-    return 1
-  fi
+  local reasons decision
+  reasons="$(decide_rollback_action "$ROLLBACK_ON_FAILURE" "$PREV_EXISTS" "$IRREVERSIBLE_MIGRATIONS" "$SNAPSHOT_USABLE" "$SNAPSHOT_FILE")"
+  decision="$(printf '%s\n' "$reasons" | head -n 1)"
+  printf '%s\n' "$reasons" | tail -n +2 | while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    echo "   ${line}" >&2
+  done
+  case "$decision" in
+    ROLLBACK) ;;
+    *)
+      echo "⛔ **不自动回滚**（${decision}）—— 保持现状，需要人工确认后处置" >&2
+      print_recovery_hints "$SNAPSHOT_USABLE" "$SNAPSHOT_FILE" >&2
+      return 1
+      ;;
+  esac
   echo "↩️  自动回滚到上一个版本: ${PREV_RELEASE}" >&2
   ln -sfn "releases/$(basename "$PREV_RELEASE")" "$CURRENT_LINK"
   if command -v pm2 >/dev/null 2>&1; then
@@ -591,20 +973,44 @@ rollback_to_previous () {
     pm2 save 2>/dev/null || true
   fi
   echo "✅ 已回滚到: ${PREV_RELEASE}" >&2
+  # 快照路径：**人工恢复数据库**时要用（自动回滚只退代码，不退结构）
+  if [[ "$SNAPSHOT_USABLE" == "1" && -n "$SNAPSHOT_FILE" ]]; then
+    echo "ℹ️  部署前数据库快照（人工恢复结构+数据时用）：${SNAPSHOT_FILE}" >&2
+  else
+    echo "ℹ️  本次没有可用的部署前快照 —— 自动回滚只退代码，**数据库结构留在新版本上**" >&2
+  fi
   return 0
 }
 
+# 部署失败的统一出口：回滚 → 复探健康 → 用**能一眼分辨**的退出码结束
+deploy_failed () {
+  local reason="${1:-部署失败}"
+  local rc=1
+  echo "❌ ${reason} —— **部署判定为失败**" >&2
+  if rollback_to_previous; then
+    # 回滚执行了 → **复探一次健康**（回滚目标可能启动更慢，给足窗口）
+    if probe_health "$ROLLBACK_HEALTH_TIMEOUT" "回滚后 "; then
+      echo "✅ **回滚成功，且回滚后服务健康** —— 当前版本：$(readlink "$CURRENT_LINK" 2>/dev/null || echo 未知)" >&2
+      rc=10
+    else
+      echo "❌ **回滚已执行，但回滚后服务仍不健康** —— 需要人工介入" >&2
+      print_recovery_hints "$SNAPSHOT_USABLE" "$SNAPSHOT_FILE" >&2
+      rc=11
+    fi
+  else
+    rc=12
+  fi
+  write_deploy_outcome "$rc" "$reason"
+  exit "$rc"
+}
+
 if [[ "$HEALTH_OK" != "1" ]]; then
-  echo "❌ 健康检查失败（HTTP ${HEALTH_CODE:-无响应}）—— **部署判定为失败**" >&2
   echo "   响应：${HEALTH_BODY:0:300}" >&2
-  rollback_to_previous || true
-  exit 1
+  deploy_failed "健康检查未通过（HTTP ${HEALTH_CODE:-无响应}）"
 fi
 
 if [[ "${SETUP_OK:-1}" != "1" ]]; then
-  echo "❌ 部署过程中数据库准备步骤失败，部署标记为失败" >&2
-  rollback_to_previous || true
-  exit 1
+  deploy_failed "部署过程中数据库准备步骤失败"
 fi
 
 # --------------------------------------------------------------------------
@@ -628,8 +1034,13 @@ if [[ -d "$RELEASES_DIR" ]]; then
   done < <(ls -1dt "${RELEASES_DIR}"/*/ 2>/dev/null || true)
 fi
 
+write_deploy_outcome 0 "部署成功"
+
 echo ""
 echo "✅ deploy-on-server.sh 执行完毕"
 echo "   当前版本: $(readlink "$CURRENT_LINK")"
 echo "   共享数据: ${DEPLOY_PATH}/.env · database/ · public/uploads/ · logs/"
-echo "   回滚方法: 见 deploy/RUNTIME.md「回滚」一节"
+echo "   回滚方法: 见 deploy/RUNTIME.md「自动回滚 / 手动回滚」一节（注意：自动回滚不回滚数据库结构）"
+if [[ -n "$SNAPSHOT_FILE" ]]; then
+  echo "   本次部署前快照: ${SNAPSHOT_FILE}"
+fi

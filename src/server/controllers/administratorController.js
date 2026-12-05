@@ -772,7 +772,7 @@ class AdministratorController {
       // 开发环境兜底：'admin123' 恰好满足统一策略（8 位 + 数字 + 字母）
       const finalPassword = presetPassword || 'admin123'
 
-      const superAdmin = await Administrator.create({
+      await Administrator.create({
         username: 'admin',
         password: finalPassword,
         role: 'super_admin',

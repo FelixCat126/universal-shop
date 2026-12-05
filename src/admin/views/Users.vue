@@ -217,7 +217,8 @@
 
           <el-table-column :label="t('users.actions')" width="110" align="center" fixed="right">
             <template #default="scope">
-              <el-dropdown trigger="click" @command="(cmd) => handleUserAction(cmd, scope.row)">
+              <!-- 加载中禁用（第 86 轮 · M6）：旧行还在时操作会作用在错的行上 -->
+              <el-dropdown trigger="click" :disabled="isLoading" @command="(cmd) => handleUserAction(cmd, scope.row)">
                 <el-button size="small" :loading="scope.row.updating">
                   {{ t('users.actions') }}<AppIcon name="chevronDown" class="el-icon--right"/>
                 </el-button>
@@ -617,7 +618,9 @@ const loadUsers = async () => {
   const seq = ++userLoadSeq
   try {
     isLoading.value = true
-    
+    // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+    // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+    userList.value = []
     const params = {
       page: currentPage.value,
       pageSize: pageSize.value,
@@ -655,12 +658,13 @@ const loadUsers = async () => {
 
 // 搜索用户
 const handleSearch = () => {
+  autoSearch?.markSearched?.()
   currentPage.value = 1
   loadUsers()
 }
 
 // 筛选条件改动 → 自动搜索（debounce 300ms），省掉每次"打字后再点搜索"
-useAutoSearch(searchForm, handleSearch)
+const autoSearch = useAutoSearch(searchForm, handleSearch)
 
 // 重置搜索
 const resetSearch = () => {
@@ -671,6 +675,7 @@ const resetSearch = () => {
   })
   currentPage.value = 1
   loadUsers()
+  autoSearch?.markSearched?.()
 }
 
 // 打开导出任务对话框
@@ -816,23 +821,34 @@ const viewUserDetail = async (user) => {
   await loadUserAddresses(user.id)
 }
 
-// 加载用户地址
+/**
+ * 加载用户地址（详情弹层里的次级 loader）
+ *
+ * 也有请求序号守卫（第 86 轮 · M5）：连续点两个用户 → 两个地址请求并发，
+ * 慢的那个后到会覆盖快的 → **弹层里显示的是上一个用户的地址**。
+ */
+let userAddressLoadSeq = 0
+
 const loadUserAddresses = async (userId) => {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++userAddressLoadSeq
   try {
     loadingAddresses.value = true
     userAddresses.value = []
-    
+
     const response = await userAPI.getUserAddresses(userId)
+    if (seq !== userAddressLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     if (response.data.success) {
       userAddresses.value = response.data.data || []
     } else {
       console.error('获取用户地址失败:', response.data.message)
     }
   } catch (error) {
+    if (seq !== userAddressLoadSeq) return
     console.error('获取用户地址失败:', error)
     ElMessage.error(t('users.messages.addressLoadFailed'))
   } finally {
-    loadingAddresses.value = false
+    if (seq === userAddressLoadSeq) loadingAddresses.value = false
   }
 }
 

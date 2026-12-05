@@ -55,6 +55,14 @@ describe('健康探针与巡检新鲜度', () => {
     const res = await request(app).get('/readyz')
     expect(res.status).toBe(200)
     expect(res.body.ready).toBe(true)
+    /**
+     * 第 85 轮：/readyz 的形状与 /api/health **一致**（success/ready/message/timestamp）。
+     * 探针脚本（生产巡检、负载均衡、监控）只该有一套解析逻辑 ——
+     * 早先 /readyz 只有 status/ready，换个探针就悄悄失配。
+     */
+    expect(res.body.success).toBe(true)
+    expect(res.body.message).toBeTruthy()
+    expect(res.body.timestamp).toBeTruthy()
   }, 30000)
 
   it('HP-3 /api/health 保持兼容', async () => {

@@ -113,10 +113,10 @@
         </el-table-column>
         <el-table-column :label="t('common.actions')" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" type="primary" @click="openDetail(row)">
+            <el-button size="small" type="primary" :disabled="loading" @click="openDetail(row)">
               {{ t('reconciliation.viewDetail') }}
             </el-button>
-            <el-button size="small" @click="openReview(row)">
+            <el-button size="small" :disabled="loading" @click="openReview(row)">
               {{ t('reconciliation.review') }}
             </el-button>
           </template>
@@ -324,6 +324,9 @@ async function load () {
   // seq 必须在 try 外声明：finally 块会访问它
   const seq = ++reconciliationLoadSeq
   loading.value = true
+  // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+  // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+  rows.value = []
   try {
     const params = {}
     if (filters.status) params.status = filters.status

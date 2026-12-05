@@ -27,6 +27,12 @@
  *   1 = 有数据违规
  *   2 = 参数/环境不对（没跑起来）
  *   3 = **查询本身失败**（连不上库 / 没权限）—— 跟"数据有问题"是两回事
+ *   4 = **部分检查超时**（其余通过）—— 跟"数据有问题"也是两回事（第 86 轮新增）
+ *
+ * 为什么单独给超时一个码：每条检查现在有独立的 statement_timeout（默认 30s），
+ * 单条查不动时结果里 `violations: -1` + `status: 'timeout'`。
+ * 以前它和"连接/权限问题"混在同一个退出码 3 里，巡检会报红并写"连接/权限问题"——
+ * 读起来像数据库坏了，其实只是数据量涨上去后某条反连接跑不完。
  *
  * ## ⚠️ 为什么自己读 .env（第 70 轮）
  *
@@ -47,6 +53,25 @@ const args = process.argv.slice(2)
 const allowProduction = args.includes('--allow-production')
 const jsonOut = args.includes('--json')
 const only = (args.find(a => a.startsWith('--only=')) || '').replace('--only=', '')
+/**
+ * --run=<name1,name2,...>：**只跑**这几条检查（真的少跑 → 少占数据库）。
+ *
+ * 与 --only 的区别（很重要，别混）：
+ *   --only=xxx  只是**过滤输出**（检查照跑全量）→ 不省任何开销；
+ *   --run=xxx   **只跑**列出来的检查 → 真的少跑查询。
+ *
+ * 为什么要有（第 86 轮 M12）：全量 25 条里有 8 条是**无过滤的反连接**
+ * （order_items→orders / order_items→products / after_sales→orders /
+ *   after_sales→users / carts→products / point_transactions→users /
+ *   orders→users / partner_orders→partners）→ 每次都做全表 hash anti-join，
+ *   开销随订单量线性增长。数据涨上去以后，巡检会超时 ——
+ *   于是要么只跑最关键的几条，要么把窗口缩小（--recent-days）。
+ *
+ * ⚠️ 实现说明：CHECKS 是 utils/dataInvariants.js 导出的**同一个数组**，
+ *    checkDataInvariants() 遍历的就是它 —— 这里就地过滤它。
+ *    本进程内没有别的消费者（CLI 是独立进程），所以安全。
+ */
+const runOnly = (args.find(a => a.startsWith('--run=')) || '').replace('--run=', '')
 // 生产用 public；测试库里表在各自的 schema 里，跑之前用 --schema 指定
 const schema = (args.find(a => a.startsWith('--schema=')) || '').replace('--schema=', '')
 // 近期窗口天数（"近期严格"类检查的范围）
@@ -113,6 +138,20 @@ try {
   if (schema) {
     await sequelize.query(`SET search_path TO "${schema}"`)
   }
+  // 只跑指定的检查（--run=）→ 真的少跑查询，降低生产库开销
+  if (runOnly) {
+    const { CHECKS } = await import('../src/server/utils/dataInvariants.js')
+    const wanted = new Set(runOnly.split(',').map(s => s.trim()).filter(Boolean))
+    for (let i = CHECKS.length - 1; i >= 0; i--) {
+      if (!wanted.has(CHECKS[i].name)) CHECKS.splice(i, 1)
+    }
+    if (!CHECKS.length) {
+      console.error('❌ --run 指定的检查名一个都不存在：' + runOnly)
+      console.error('   可用名称：' + (await import('../src/server/utils/dataInvariants.js')).CHECKS.map(c => c.name).join(', '))
+      process.exit(2)
+    }
+    console.log('🎯 只跑 ' + CHECKS.length + ' 条检查：' + CHECKS.map(c => c.name).join(', '))
+  }
   const results = await checkDataInvariants({ sequelize, recentDays })
   if (selfTest) {
     /**
@@ -122,7 +161,11 @@ try {
      */
     try {
       const { runMigrations } = await import('../src/server/migrations/index.js')
-      const r = await runMigrations({ sequelize })
+      // 结构变更必须在**同一把咨询锁**下执行（第 86 轮）。
+      // 以前这里是裸 runMigrations({ sequelize }) —— 拿的是池子里的连接，
+      // 与部署 / 启动并发时两边的 DDL 会互相踩表。
+      const { withSchemaLock } = await import('../src/server/utils/schemaLock.js')
+      const r = await withSchemaLock(sequelize, (facade) => runMigrations({ sequelize: facade }))
       if (r.applied?.length) console.log('🧱 自证前补跑迁移：' + r.applied.join(', '))
     } catch (e) {
       console.error('❌ 自证前补跑迁移失败:', e.message)
@@ -183,7 +226,12 @@ try {
 
   if (jsonOut) {
     console.log(JSON.stringify(filtered, null, 2))
-    process.exitCode = filtered.some(r => r.violations !== 0) ? 1 : 0
+    // 超时（violations:-1 + status:'timeout'）**不算数据违规**，也不能和"连接/权限失败"混为一谈
+    const isTimeout = (r) => r.timedOut === true || r.status === 'timeout'
+    const hasViolation = filtered.some(r => r.violations > 0)
+    const hasFailure = filtered.some(r => r.violations < 0 && !isTimeout(r))
+    const hasTimeout = filtered.some(r => r.violations < 0 && isTimeout(r))
+    process.exitCode = hasViolation ? 1 : (hasFailure ? 3 : (hasTimeout ? 4 : 0))
   } else {
     /**
      * 把「查询失败」和「数据违规」**分开**呈现（第 70 轮）。
@@ -199,8 +247,10 @@ try {
      */
     console.log('🔍 数据不变量校验')
     console.log('='.repeat(60))
+    const isTimeout = (r) => r.timedOut === true || r.status === 'timeout'
     const violated = filtered.filter(r => r.violations > 0)
-    const failed = filtered.filter(r => r.violations < 0)
+    const timedOut = filtered.filter(r => r.violations < 0 && isTimeout(r))
+    const failed = filtered.filter(r => r.violations < 0 && !isTimeout(r))
     const passed = filtered.filter(r => r.violations === 0)
 
     for (const r of passed) {
@@ -215,12 +265,18 @@ try {
     for (const r of failed) {
       console.log(`  ⚠️  ${r.title} —— 查询失败：${r.error}`)
     }
+    for (const r of timedOut) {
+      console.log(`  ⏱️  ${r.title} —— 超时（这次没查成，**不是数据违规**）：${r.error}`)
+    }
 
     console.log('='.repeat(60))
     if (violated.length > 0) {
       console.log(`❌ ${violated.length} 项检查有数据违规`)
       if (failed.length > 0) {
         console.log(`⚠️ 另有 ${failed.length} 项查询失败（连接/权限问题，不是数据违规）`)
+      }
+      if (timedOut.length > 0) {
+        console.log(`⏱️ 另有 ${timedOut.length} 项**超时**（这次没查成，不是数据违规）`)
       }
       process.exitCode = 1
     } else if (failed.length > 0) {
@@ -232,8 +288,17 @@ try {
         console.log(`⚠️  ${failed.length} 项查询失败 —— 这**不是数据违规**，是查询没跑成功`)
         console.log(`    （其余 ${passed.length} 项已通过；连接/权限问题请检查 DATABASE_URL）`)
       }
+      if (timedOut.length > 0) {
+        console.log(`⏱️ 另有 ${timedOut.length} 项**超时**（这次没查成，不是数据违规）`)
+      }
       // 退出码 3：与"数据违规"（1）区分开 —— 定时任务能分辨"数据坏了"和"查不了"
       process.exitCode = 3
+    } else if (timedOut.length > 0) {
+      console.log(`⏱️  ${timedOut.length} 项检查**超时** —— 这**不是数据违规**，是这次没查完`)
+      console.log(`    （其余 ${passed.length} 项已通过；可用 --run= 缩小范围、--recent-days= 缩小窗口，`)
+      console.log('     或调大 INVARIANTS_STATEMENT_TIMEOUT_MS）')
+      // 退出码 4：只有超时、既无违规也无连接/权限失败 —— 巡检按黄灯处理，不报"数据坏了"
+      process.exitCode = 4
     } else {
       console.log('✅ 全部通过')
       process.exitCode = 0

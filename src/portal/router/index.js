@@ -1,6 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { rememberScroll, restoreScroll, markRestored } from '../../shared/scrollMemory.js'
-import i18n from '../i18n'
 
 const router = createRouter({
   history: createWebHistory('/portal/'),  // 修复：添加base路径
@@ -129,10 +128,8 @@ const router = createRouter({
 
 // 路由守卫
 router.beforeEach((to, from, next) => {
-  // 设置页面标题：走 i18n key（第 8 轮：meta.title 原来写死中文，已改成 meta.titleKey）
-  if (to.meta.titleKey) {
-    document.title = i18n.global.t(to.meta.titleKey) + ' - Universal Shop'
-  }
+  // 页面标题统一由 App.vue 的 updatePageTitle → setPageSeo() 写（第 86 轮 · L6）。
+  // 这里原来也写一遍，但紧跟着就被那个 watcher 覆盖 → **死代码**，删掉。
 
   // 检查是否需要认证
   if (to.meta.requiresAuth) {

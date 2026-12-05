@@ -32,7 +32,18 @@ export function useProductOptions ({ pageSize = 100 } = {}) {
   const productOptionsLoading = ref(false)
   let searchTimer = null
 
+  /**
+   * 请求序号守卫（第 86 轮 · L2）
+   *
+   * 远程搜索是 debounce 300ms，但**多个请求仍然可能同时在飞**
+   * （用户连续输入 → 第一个请求已经发出，第二个又发出去了）。
+   * 慢的那个后到 → 直接写 `productOptions.value` → **下拉里显示的是旧关键词的结果**。
+   */
+  let searchSeq = 0
+
   const loadProductOptions = async (keyword = '') => {
+    // seq 必须在 try 外声明：finally 块会访问它
+    const seq = ++searchSeq
     productOptionsLoading.value = true
     try {
       const res = await productAPI.getProducts({
@@ -40,12 +51,14 @@ export function useProductOptions ({ pageSize = 100 } = {}) {
         pageSize,
         ...(keyword ? { name: keyword } : {})
       })
+      if (seq !== searchSeq) return   // 已有更新的请求在途，丢弃过期响应
       productOptions.value = res.data?.data?.products || []
     } catch (e) {
+      if (seq !== searchSeq) return
       console.error('加载商品选项失败:', e)
       productOptions.value = []
     } finally {
-      productOptionsLoading.value = false
+      if (seq === searchSeq) productOptionsLoading.value = false
     }
   }
 

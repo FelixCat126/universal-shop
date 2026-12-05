@@ -68,7 +68,7 @@ const sequelize = new Sequelize(url, {
    * 阈值默认 300ms，可用 PG_SLOW_QUERY_MS 调整；设为 0 关闭。
    * 只记 warn 不抛错 —— 观测不该影响业务。
    */
-  logging: (sql, ms, options) => {
+  logging: (sql, ms) => {
     const threshold = parseInt(process.env.PG_SLOW_QUERY_MS || '300', 10)
     // benchmark:true 时第二个参数才是耗时（毫秒数），否则是 options 对象
     if (!threshold || typeof ms !== 'number' || ms < threshold) return

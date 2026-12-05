@@ -56,7 +56,7 @@
             </select>
           </div>
           <!-- sm+ ：横向菜单 -->
-          <nav class="hidden sm:flex items-center shrink-0 gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar" aria-label="nav">
+          <nav class="hidden sm:flex items-center shrink-0 gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar" :aria-label="t('nav.primaryAria')">
             <router-link
               to="/shop"
               class="px-2.5 sm:px-3 py-2 rounded-lg text-sm font-medium transition-colors touch-manipulation min-h-[44px] inline-flex items-center text-primary-100 hover:bg-white/15 hover:text-white"

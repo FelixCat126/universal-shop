@@ -3,7 +3,6 @@ import Product from '../models/Product.js'
 import ProductCategory from '../models/ProductCategory.js'
 import Bundle from '../models/Bundle.js'
 import BundleItem from '../models/BundleItem.js'
-import { Op } from 'sequelize'
 import sequelize from '../config/database.js'
 import { logger } from '../utils/logger.js'
 

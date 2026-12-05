@@ -11,11 +11,11 @@ const {
   sequelize, 
   Administrator, 
   AdministrativeRegion, 
-  SystemConfig,
-  Order
+  SystemConfig
 } = models
 import { importThailandData } from './thailandRegions.js'
 import { ensureProductCategoriesMigrate } from '../utils/ensureProductCategoriesMigrate.js'
+import { withSchemaLock } from '../utils/schemaLock.js'
 import crypto from 'node:crypto'
 
 /**
@@ -88,7 +88,11 @@ class DataSeeder {
       await this.smartSync()
       console.log('✅ 数据库表结构同步完成')
 
-      await ensureProductCategoriesMigrate()
+      // 商品分类增量迁移同样是 DDL（CREATE TABLE / ADD COLUMN / UPDATE），
+      // 也要在**同一把锁**、**同一条连接**上跑（否则与部署并发时互相踩表）
+      await withSchemaLock(sequelize, async () => {
+        await ensureProductCategoriesMigrate()
+      })
       console.log('✅ 商品分类表与 products.category_id 增量迁移已完成（幂等，不覆盖既有分类赋值）')
 
       await this.createDefaultSystemConfig()
@@ -109,22 +113,32 @@ class DataSeeder {
   
   static async smartSync() {
     try {
-      const tables = await sequelize.getQueryInterface().showAllTables()
-      const isFirstInstall = tables.length === 0
+      /**
+       * 结构变更（sync / SQL 补丁）必须在**咨询锁**下、固定在**同一条连接**上执行。
+       *
+       * 原来这里是裸的 `sequelize.sync()` + 池子里的 `sequelize.query()`：
+       * 种子与部署/启动同时跑时，两边都在改同一批表 → 可能互相踩表。
+       * 现在走 withSchemaLock：与 app.js、生产部署脚本**同一把锁**（862427113），
+       * 且所有 DDL 都落在拿锁的那条连接上。
+       */
+      await withSchemaLock(sequelize, async (facade) => {
+        const tables = await facade.getQueryInterface().showAllTables()
+        const isFirstInstall = tables.length === 0
 
-      if (isFirstInstall) {
-        console.log('🆕 全新安装：根据模型创建表（不使用 force，避免误删生产数据）')
-      } else {
-        console.log('🔄 已有数据库：先执行 SQL 补丁（补列等），再 Sequelize sync')
-        await this.applySqlPatchesOnly()
-      }
+        if (isFirstInstall) {
+          console.log('🆕 全新安装：根据模型创建表（不使用 force，避免误删生产数据）')
+        } else {
+          console.log('🔄 已有数据库：先执行 SQL 补丁（补列等），再 Sequelize sync')
+          await this.applySqlPatchesOnly(facade)
+        }
 
-      // 绝不使用 sync({ force: true })，以免 DROP 表；新建库时空库 sync 仅 CREATE
-      await sequelize.sync()
+        // 绝不使用 sync({ force: true })，以免 DROP 表；新建库时空库 sync 仅 CREATE
+        await facade.sync({ alter: false, transaction: facade.pinnedTransaction })
 
-      if (isFirstInstall) {
-        await this.applySqlPatchesOnly()
-      }
+        if (isFirstInstall) {
+          await this.applySqlPatchesOnly(facade)
+        }
+      })
 
     } catch (error) {
       console.error('❌ 数据库同步失败:', error)
@@ -132,11 +146,18 @@ class DataSeeder {
     }
   }
 
-  static async applySqlPatchesOnly() {
+  /**
+   * 执行 SQL 补丁（scripts/db/patches/）。
+   *
+   * @param {import('sequelize').Sequelize} [executor] 绑定了连接的执行器；
+   *   不传就用默认的（**只在没有锁的场景**才允许）。
+   */
+  static async applySqlPatchesOnly(executor = sequelize) {
     try {
       console.log('🔧 检查可选 SQL 补丁（scripts/db/patches/，无文件则跳过）...')
       const { applySqlPatches } = await import('../../../scripts/db/apply-sql-patches.mjs')
-      await applySqlPatches(sequelize)
+      // 逐条补丁的 query 必须落在**拿锁的那条连接**上，否则锁罩不住
+      await applySqlPatches(executor)
       console.log('✅ SQL 补丁已执行')
     } catch (error) {
       console.error('❌ SQL 补丁步骤失败:', error)
@@ -168,7 +189,7 @@ class DataSeeder {
       // 全新安装：绝不建弱口令超管
       const pwd = process.env.INIT_ADMIN_PASSWORD || randomAdminPassword()
       if (pwd.length < 12) throw new Error('INIT_ADMIN_PASSWORD 至少 12 位')
-      const admin = await Administrator.create({
+      await Administrator.create({
         username: 'admin',
         password: pwd,
         email: 'admin@example.com',

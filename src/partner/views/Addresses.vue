@@ -77,6 +77,11 @@
         @pointercancel.self="editOverlayDismissCancel"
       >
         <div
+          :ref="editPanelRef"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="addr-edit-title"
+          tabindex="-1"
           class="partner-addr-sheet w-full sm:max-w-md max-h-[92vh] flex flex-col overflow-hidden rounded-t-[1.35rem] sm:rounded-2xl bg-white shadow-[0_-8px_40px_rgba(0,0,0,0.12)] ring-1 ring-black/5"
           @pointerdown.stop="clearEditOverlayDismissArm"
         >
@@ -95,7 +100,7 @@
             >
               <XMarkIcon class="w-5 h-5" aria-hidden="true" />
             </button>
-            <h2 class="text-center text-[17px] font-semibold tracking-tight text-gray-900 px-11">
+            <h2 id="addr-edit-title" class="text-center text-[17px] font-semibold tracking-tight text-gray-900 px-11">
               {{ editId ? t('addresses.edit') : t('addresses.add') }}
             </h2>
           </header>
@@ -202,6 +207,8 @@
         @pointercancel.self="deleteOverlayDismissCancel"
       >
         <div
+          :ref="deleteConfirmPanelRef"
+          tabindex="-1"
           class="partner-addr-del-sheet w-full max-w-sm sm:max-w-md flex flex-col overflow-hidden rounded-2xl bg-white shadow-[0_16px_48px_rgba(0,0,0,0.18)] ring-1 ring-black/5"
           @pointerdown.stop="clearDeleteOverlayDismissArm"
         >
@@ -244,6 +251,7 @@ import PhoneCountryCode from '../components/PhoneCountryCode.vue'
 import { validatePhoneI18n, formatPhoneDisplay } from '../../portal/utils/phoneValidation.js'
 import { usePartnerStore } from '../stores/partner.js'
 import { useToast } from '../composables/useToast.js'
+import { useModalDialog } from '../../portal/composables/useModalDialog.js'
 
 const { t, locale } = useI18n()
 const store = usePartnerStore()
@@ -257,6 +265,22 @@ const editId = ref(null)
 const deleteConfirmOpen = ref(false)
 const pendingDeleteRow = ref(null)
 const deleteSubmitting = ref(false)
+
+/**
+ * 两个弹窗的无障碍行为（第 86 轮 · M4）
+ *
+ * 以前这两个弹窗**没接** `useModalDialog` → Esc 关不掉、焦点不管理、
+ * 读屏软件也拿不到 dialog 语义。
+ *
+ * 合作方端直接复用门户端那一份（`src/portal/composables/useModalDialog.js`）——
+ * 三端行为一致，改一处就够。
+ */
+const { panelRef: editPanelRef } = useModalDialog(dialog, () => {
+  dialog.value = false
+})
+const { panelRef: deleteConfirmPanelRef } = useModalDialog(deleteConfirmOpen, () => {
+  closeDeleteConfirm()
+})
 
 /** 遮罩关闭：仅当 pointer 在遮罩上按下且在同元素上抬起，避免输入框内拖选松手在遮罩上误关窗 */
 const editOverlayDismissArmed = ref(false)

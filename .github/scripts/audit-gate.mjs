@@ -64,6 +64,35 @@ if (blocked.length) {
   console.log('high/critical 共 ' + blocked.length + ' 个：' + blocked.map(([n, v]) => n + '(' + v.severity + ')').join(', '))
 }
 
+// ---------------------------------------------------------------------------
+// 反向体检：白名单里登记了、但漏洞已经不存在的条目
+// ---------------------------------------------------------------------------
+// 为什么原来缺这一半：
+//   门禁原来只查"报了漏洞的有没有登记"，**不查"登记的还在不在"**。
+//   于是上游把漏洞修掉之后，那条豁免会一直躺在白名单里 ——
+//   门禁看上去"还有一条已评审的豁免"，实际上早就没有豁免的必要，却没人去删。
+//   更糟的是它会误导人：让人以为"这个包我们评估过、可以接受"，
+//   而它完全可能因为别的原因（新的传递依赖把它带回来）再次变成真问题。
+//
+//   所以：**登记了但已经不需要的条目一律失败**，提示删掉。
+//   白名单是"当前有效的豁免清单"，不是"历史台账"。
+for (const entry of allow) {
+  const v = vulns[entry.package]
+  if (!v) {
+    problems.push(
+      entry.package + ' 的白名单条目已不再需要（audit 不再报告该包的 ' + entry.severity +
+      ' 漏洞）—— 请从 audit-allowlist.json 删除它'
+    )
+    continue
+  }
+  if (v.severity !== entry.severity) {
+    problems.push(
+      entry.package + ' 的白名单严重级别与实际不符（登记 ' + entry.severity +
+      '，实际 ' + v.severity + '）—— 请更新 audit-allowlist.json'
+    )
+  }
+}
+
 if (problems.length) {
   console.error('\n❌ 漏洞门禁未通过：')
   for (const p of problems) console.error('  - ' + p)

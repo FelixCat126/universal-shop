@@ -27,10 +27,39 @@ import { watch, onBeforeUnmount } from 'vue'
  */
 export function useAutoSearch (form, onSearch, { delay = 300 } = {}) {
   let timer = null
+  // 上一次**真正发出去**的搜索用的条件快照（第 86 轮加）
+  let lastSearched = null
+
+  const snapshot = () => {
+    try {
+      return JSON.stringify(form)
+    } catch {
+      return null
+    }
+  }
+
+  const cancel = () => {
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
 
   watch(form, () => {
-    clearTimeout(timer)
+    cancel()
     timer = setTimeout(() => {
+      timer = null
+      /**
+       * 手动搜索（按钮 / 回车 / 重置）已经用**当前这组条件**搜过了 → 不再重复发请求。
+       *
+       * 为什么需要：以前手动搜索不会取消这个待执行的定时器，于是
+       * 「打字 → 立刻点搜索」会**发两次同样的请求**（后端还带分页 COUNT）。
+       * 更糟的是第二次加载会让列表重新渲染 —— 刚打开的行内操作下拉会被关掉，
+       * 运营（或 E2E）就点不到菜单项了。
+       */
+      const now = snapshot()
+      if (now !== null && now === lastSearched) return
+      lastSearched = now
       try {
         onSearch()
       } catch (e) {
@@ -40,12 +69,24 @@ export function useAutoSearch (form, onSearch, { delay = 300 } = {}) {
     }, delay)
   }, { deep: true })
 
-  onBeforeUnmount(() => clearTimeout(timer))
+  onBeforeUnmount(cancel)
 
   return {
+    /**
+     * 手动搜索之后调用：记下「当前条件已搜过」并取消待执行的自动搜索。
+     * ⚠️ 必须在**改完搜索条件之后**调用（重置按钮要先清空表单再调），
+     *    否则快照记的是旧条件，去重会失效。
+     */
+    markSearched () {
+      cancel()
+      lastSearched = snapshot()
+    },
+    /** 只取消待执行的自动搜索（不改条件时用） */
+    cancel,
     /** 立即触发一次（供"重置"按钮用：清空后立即搜，而不是等 debounce） */
     triggerNow () {
-      clearTimeout(timer)
+      cancel()
+      lastSearched = snapshot()
       onSearch()
     }
   }

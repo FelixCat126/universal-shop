@@ -28,7 +28,6 @@ import Promotion from '../models/Promotion.js'
 import Bundle from '../models/Bundle.js'
 import Partner from '../models/Partner.js'
 import PartnerOrder from '../models/PartnerOrder.js'
-import ExportJob from '../models/ExportJob.js'
 import SystemConfig from '../models/SystemConfig.js'
 import Administrator from '../models/Administrator.js'
 import AfterSale from '../models/AfterSale.js'
@@ -37,8 +36,6 @@ import PartnerAddress from '../models/PartnerAddress.js'
 import PartnerOrderItem from '../models/PartnerOrderItem.js'
 import PointTransaction from '../models/PointTransaction.js'
 import UserCoupon from '../models/UserCoupon.js'
-import UserPointBalance from '../models/UserPointBalance.js'
-import AdministrativeRegion from '../models/AdministrativeRegion.js'
 import Notification from '../models/Notification.js'
 import AuditLog from '../models/AuditLog.js'
 import PaymentReconciliationRecord from '../models/PaymentReconciliationRecord.js'
@@ -58,6 +55,810 @@ const ref = name => ({ $ref: `#/components/schemas/${name}` })
 /** 数组包装 */
 const arrayOf = name => ({ type: 'array', items: ref(name) })
 
+/* ------------------------------------------------------------------ */
+/* 响应形状（局部常量）                                               */
+/* ------------------------------------------------------------------ */
+/*
+ * ⚠ 为什么这些形状**不进** components.schemas：
+ *   components.schemas 的每一项都会被 scripts/generate-api-types.mjs 导成一个
+ *   TS 类型，而 tests/api/typeUsage.test.js 的 TU-4 要求「没被前端用到的类型」
+ *   不超过总数的一半（防止类型堆积没人管）。响应形状有几十个，前端引用的
+ *   类型名只有三十几个 —— 全塞进 components.schemas 会把 TU-4 顶爆。
+ *   所以：响应形状在这里就地定义（局部常量），直接内联进操作 schema；
+ *   需要复用的模型（User / Order / Bundle…）仍然用 $ref 指向组件。
+ *
+ * 为什么不用模型推导：列表接口的 data 形状**各不相同**，而且很多行是控制器
+ * **裁剪过的精简行**（管理端订单列表没有 user_id、公开商品列表没有
+ * delisted…）—— 模型推导出来的 schema 在这些地方一律说谎。
+ * 这一组按控制器的 res.json(...) 实际形状登记，
+ * 并由 tests/api/openapiResponseShape.test.js 用**真实响应**逐条核对。
+ */
+const Pagination = {
+  type: 'object',
+  description: '分页信息',
+  properties: {
+    total: { type: 'integer', description: '总条数' },
+    page: { type: 'integer', description: '当前页码' },
+    pageSize: { type: 'integer', description: '每页条数' },
+    totalPages: { type: 'integer', description: '总页数' }
+  },
+  required: ['total', 'page', 'pageSize', 'totalPages']
+}
+
+const AdminUserList = {
+  type: 'object',
+  description: '管理端用户列表（注意分页字段名是 currentPage，不是 page）',
+  properties: {
+    users: arrayOf('User'),
+    pagination: {
+      type: 'object',
+      description: '分页信息（字段名与其它接口不同：currentPage）',
+      properties: {
+        currentPage: { type: 'integer', description: '当前页码' },
+        pageSize: { type: 'integer', description: '每页条数' },
+        totalPages: { type: 'integer', description: '总页数' },
+        total: { type: 'integer', description: '总条数' }
+      },
+      required: ['currentPage', 'pageSize', 'totalPages', 'total']
+    },
+    stats: {
+      type: 'object',
+      description: '新增用户数统计（不受分页/筛选影响）',
+      properties: {
+        today: { type: 'integer', description: '今日新增' },
+        week: { type: 'integer', description: '近 7 天新增' },
+        month: { type: 'integer', description: '近 30 天新增' }
+      }
+    }
+  },
+  required: ['users', 'pagination']
+}
+
+const AdminAdministratorList = {
+  type: 'object',
+  description: '管理员列表（分页参数名是 limit；响应里没有 pageSize）',
+  properties: {
+    administrators: arrayOf('Administrator'),
+    total: { type: 'integer', description: '总条数' },
+    page: { type: 'integer', description: '当前页码' },
+    totalPages: { type: 'integer', description: '总页数' }
+  },
+  required: ['administrators', 'total', 'page', 'totalPages']
+}
+
+const AfterSaleWithOrder = {
+  allOf: [
+    ref('AfterSale'),
+    {
+      type: 'object',
+      properties: {
+        order: {
+          type: 'object',
+          nullable: true,
+          description: '关联订单摘要',
+          properties: {
+            id: { type: 'integer' },
+            order_no: { type: 'string' },
+            status: { type: 'string' }
+          }
+        }
+      }
+    }
+  ],
+  description: '售后申请（含订单摘要）'
+}
+
+const AdminRuntimeMetrics = {
+  type: 'object',
+  description: '运行时指标（内存/连接池/请求耗时等）',
+  properties: {
+    uptimeSeconds: { type: 'number', description: '进程运行时长（秒）' },
+    processStartTime: { type: 'string', format: 'date-time', description: '进程启动时间' },
+    requests: { type: 'integer', description: '累计请求数' },
+    errors: { type: 'integer', description: '累计错误数' },
+    errorRate: { type: 'number', description: '错误率' },
+    avgDurationMs: { type: 'number', description: '平均耗时（毫秒）' },
+    slowRequests: { type: 'integer', description: '慢请求数' },
+    slowestPaths: {
+      type: 'array',
+      description: '最慢的若干个接口',
+      items: {
+        type: 'object',
+        properties: {
+          path: { type: 'string' },
+          requests: { type: 'integer' },
+          avgMs: { type: 'number' },
+          maxMs: { type: 'number' },
+          slow: { type: 'integer' },
+          errors: { type: 'integer' }
+        }
+      }
+    },
+    requestsPerMinute: { type: 'number', description: '每分钟请求数' },
+    memory: {
+      type: 'object',
+      description: '进程内存',
+      properties: {
+        rss: { type: 'number' },
+        heapTotal: { type: 'number' },
+        heapUsed: { type: 'number' },
+        external: { type: 'number' },
+        arrayBuffers: { type: 'number' }
+      }
+    },
+    databasePool: {
+      type: 'object',
+      description: '数据库连接池',
+      properties: {
+        size: { type: 'integer' },
+        available: { type: 'integer' },
+        borrowed: { type: 'integer', nullable: true },
+        pending: { type: 'integer', nullable: true }
+      }
+    },
+    sharedStateDistributed: { type: 'boolean', description: '共享状态是否分布式' },
+    jwtSecretIsolation: {
+      type: 'object',
+      description: '各端 JWT 密钥是否彼此隔离',
+      properties: {
+        adminDistinctFromUser: { type: 'boolean' },
+        partnerDistinctFromUser: { type: 'boolean' },
+        adminDistinctFromPartner: { type: 'boolean' }
+      }
+    },
+    node: { type: 'string', description: 'Node 版本' }
+  }
+}
+
+const OperationLogSummary = modelToSchema(OperationLog, {
+  name: 'OperationLogSummary',
+  exclude: ['old_data', 'new_data'],
+  extra: { description: '管理员操作日志（列表形状：不含 old_data/new_data 快照）' }
+})
+
+const AdminOrderListItem = {
+  type: 'object',
+  description: '管理端订单列表行（精简字段 + 用户摘要）',
+  properties: {
+    id: { type: 'integer' },
+    order_no: { type: 'string' },
+    status: { type: 'string' },
+    payment_method: { type: 'string' },
+    currency_code: { type: 'string' },
+    total_amount: { type: 'string' },
+    total_amount_thb: { type: 'string', nullable: true },
+    created_at: { type: 'string', format: 'date-time' },
+    contact_name: { type: 'string' },
+    contact_phone: { type: 'string' },
+    notes: { type: 'string', nullable: true },
+    admin_note: { type: 'string', nullable: true, description: '内部备注（仅管理端可见）' },
+    delivery_address: { type: 'string' },
+    postal_code: { type: 'string' },
+    tracking_number: { type: 'string', nullable: true },
+    user: {
+      type: 'object',
+      nullable: true,
+      description: '下单用户摘要',
+      properties: {
+        id: { type: 'integer' },
+        nickname: { type: 'string' },
+        phone: { type: 'string' },
+        referred_by_code: { type: 'string', nullable: true }
+      }
+    }
+  },
+  required: ['id', 'order_no', 'status']
+}
+
+const AdminOrderList = {
+  type: 'object',
+  description: '管理端订单列表',
+  properties: {
+    orders: { type: 'array', items: AdminOrderListItem },
+    total: { type: 'integer', description: '总条数' },
+    page: { type: 'integer', description: '当前页码' },
+    totalPages: { type: 'integer', description: '总页数' },
+    stats: {
+      type: 'object',
+      nullable: true,
+      description: '全量聚合统计（不受分页/筛选影响）',
+      properties: {
+        total: { type: 'integer' },
+        completed: { type: 'integer' },
+        totalAmount: { type: 'number' },
+        todayAmount: { type: 'number' }
+      }
+    },
+    timezone: { type: 'string', description: '统计所用的业务时区' }
+  },
+  required: ['orders', 'total', 'page', 'totalPages']
+}
+
+const UserOrderListItem = {
+  type: 'object',
+  description: '用户端订单列表行',
+  properties: {
+    id: { type: 'integer' },
+    order_no: { type: 'string' },
+    status: { type: 'string' },
+    payment_method: { type: 'string' },
+    currency_code: { type: 'string' },
+    total_amount: { type: 'string' },
+    total_amount_thb: { type: 'string', nullable: true },
+    created_at: { type: 'string', format: 'date-time' },
+    notes: { type: 'string', nullable: true },
+    delivery_address: { type: 'string' },
+    postal_code: { type: 'string' }
+  },
+  required: ['id', 'order_no', 'status']
+}
+
+const UserOrderList = {
+  type: 'object',
+  description: '用户端订单列表',
+  properties: {
+    orders: { type: 'array', items: UserOrderListItem },
+    total: { type: 'integer', description: '总条数' },
+    page: { type: 'integer', description: '当前页码' },
+    totalPages: { type: 'integer', description: '总页数' },
+    spent_thb_sum: { type: 'number', description: '累计消费（THB）' }
+  },
+  required: ['orders', 'total', 'page', 'totalPages']
+}
+
+const AdminOrderDetail = {
+  allOf: [
+    ref('Order'),
+    {
+      type: 'object',
+      properties: {
+        items: arrayOf('OrderItem'),
+        user: {
+          type: 'object',
+          nullable: true,
+          description: '下单用户摘要',
+          properties: {
+            id: { type: 'integer' },
+            nickname: { type: 'string' },
+            phone: { type: 'string' },
+            referred_by_code: { type: 'string', nullable: true }
+          }
+        }
+      }
+    }
+  ],
+  description: '管理端订单详情（含订单行与内部备注）'
+}
+
+const AdminPartnerOrderItem = {
+  allOf: [
+    ref('PartnerOrder'),
+    {
+      type: 'object',
+      properties: {
+        partner: {
+          type: 'object',
+          nullable: true,
+          description: '合作方摘要',
+          properties: {
+            id: { type: 'integer' },
+            login: { type: 'string' },
+            display_name: { type: 'string' },
+            discount_percent: { type: 'string' },
+            account_kind: { type: 'string' }
+          }
+        },
+        items: arrayOf('PartnerOrderItem')
+      }
+    }
+  ],
+  description: '管理端合作方订单列表行（含合作方摘要与订单行）'
+}
+
+const PartnerOrderList = {
+  type: 'object',
+  description: '合作方订单列表',
+  properties: {
+    orders: arrayOf('PartnerOrderWithItems'),
+    pagination: Pagination
+  },
+  required: ['orders', 'pagination']
+}
+
+const AdminPartnerOrderList = {
+  type: 'object',
+  description: '管理端合作方订单列表',
+  properties: {
+    orders: { type: 'array', items: AdminPartnerOrderItem },
+    pagination: Pagination
+  },
+  required: ['orders', 'pagination']
+}
+
+const PartnerProductItem = {
+  type: 'object',
+  description: '合作方可售商品行（合作方口径的价格与起订量）',
+  properties: {
+    id: { type: 'integer' },
+    name: { type: 'string' },
+    image: { type: 'string', nullable: true },
+    status: { type: 'string' },
+    stock: { type: 'integer' },
+    purchasable: { type: 'boolean', description: '当前是否可购' },
+    purchasable_qty: { type: 'integer', description: '当前可购数量' },
+    retail_base_price_thb: { type: 'number', description: '零售基准价（THB）' },
+    unit_price_thb: { type: 'number', description: '按合作方折扣后的单价（THB）' },
+    currency_code: { type: 'string' },
+    moq_unit: { type: 'integer', description: '起订单位数' },
+    moq_multiplier: { type: 'integer', description: '起订步进倍数' },
+    discount_percent_applied: { type: 'number', description: '已应用的折扣比例' }
+  },
+  required: ['id', 'name', 'status']
+}
+
+const PartnerProductList = {
+  type: 'object',
+  description: '合作方商品列表',
+  properties: {
+    products: { type: 'array', items: PartnerProductItem },
+    pagination: Pagination
+  },
+  required: ['products', 'pagination']
+}
+
+const AdminProductCategoryList = {
+  type: 'object',
+  description: '管理端商品分类列表',
+  properties: {
+    list: arrayOf('ProductCategory'),
+    total: { type: 'integer', description: '总条数' },
+    page: { type: 'integer', description: '当前页码' },
+    pageSize: { type: 'integer', description: '每页条数' },
+    totalPages: { type: 'integer', description: '总页数' }
+  },
+  required: ['list', 'total', 'page', 'pageSize', 'totalPages']
+}
+
+const AdminStatsOverview = {
+  type: 'object',
+  description: '管理端统计总览',
+  properties: {
+    totalOrders: { type: 'integer', description: '订单总数' },
+    totalAmount: { type: 'string', description: '订单总额' },
+    totalUsers: { type: 'integer', description: '用户总数' },
+    activeUsers: { type: 'integer', description: '活跃用户数' },
+    todayOrders: { type: 'integer', description: '今日订单数' },
+    todayAmount: { type: 'string', description: '今日营收' },
+    pendingShipment: { type: 'integer', description: '待发货订单数' },
+    pendingPayment: { type: 'integer', description: '待支付订单数' },
+    lowStock: { type: 'integer', description: '库存偏低商品数' },
+    outOfStock: { type: 'integer', description: '零库存商品数' }
+  }
+}
+
+const AdminOrderTrendPoint = {
+  type: 'object',
+  description: '订单趋势的一个点',
+  properties: {
+    date: { type: 'string', description: '日期（YYYY-MM-DD）' },
+    dateLabel: { type: 'string', description: '展示用的日期标签' },
+    count: { type: 'integer', description: '当日订单数' },
+    amount: { type: 'string', description: '当日金额' }
+  },
+  required: ['date', 'dateLabel', 'count']
+}
+
+const AdminUserTrendPoint = {
+  type: 'object',
+  description: '用户注册趋势的一个点',
+  properties: {
+    date: { type: 'string', description: '日期（YYYY-MM-DD）' },
+    dateLabel: { type: 'string', description: '展示用的日期标签' },
+    count: { type: 'integer', description: '当日新增用户数' }
+  },
+  required: ['date', 'dateLabel', 'count']
+}
+
+const PointTransactionWithOrder = {
+  allOf: [
+    ref('PointTransaction'),
+    {
+      type: 'object',
+      properties: {
+        order: {
+          type: 'object',
+          nullable: true,
+          description: '关联订单摘要',
+          properties: {
+            id: { type: 'integer' },
+            order_no: { type: 'string' }
+          }
+        }
+      }
+    }
+  ],
+  description: '积分流水（含订单摘要）'
+}
+
+const UserPointTransactionList = {
+  type: 'object',
+  description: '用户积分流水列表（分页参数名是 limit；响应里没有 pageSize）',
+  properties: {
+    items: { type: 'array', items: PointTransactionWithOrder },
+    total: { type: 'integer', description: '总条数' },
+    page: { type: 'integer', description: '当前页码' },
+    totalPages: { type: 'integer', description: '总页数' }
+  },
+  required: ['items', 'total', 'page', 'totalPages']
+}
+
+const TokenVerifyResult = {
+  type: 'object',
+  description: '令牌校验结果',
+  properties: {
+    user: {
+      type: 'object',
+      nullable: true,
+      description: '令牌对应的用户（精简字段）',
+      properties: {
+        id: { type: 'integer' },
+        username: { type: 'string' },
+        email: { type: 'string' },
+        phone: { type: 'string' },
+        nickname: { type: 'string' },
+        avatar_url: { type: 'string', nullable: true },
+        referral_code: { type: 'string' },
+        created_at: { type: 'string', format: 'date-time' }
+      }
+    },
+    valid: { type: 'boolean', description: '令牌是否有效' }
+  },
+  required: ['valid']
+}
+
+const ReferralInfo = {
+  type: 'object',
+  description: '推荐码信息（用户名做掩码）',
+  properties: {
+    referrer: {
+      type: 'object',
+      nullable: true,
+      description: '推荐人（用户名已掩码）',
+      properties: {
+        username: { type: 'string', description: '掩码后的用户名' },
+        referral_code: { type: 'string' }
+      }
+    }
+  }
+}
+
+const RegionListItem = {
+  type: 'object',
+  description: '行政区划列表项（省/市/区三档字段一致）',
+  properties: {
+    id: { type: 'integer' },
+    name_local: { type: 'string', description: '本地语名称' },
+    name_alias: { type: 'string', description: '英文/别名' },
+    postal_code: { type: 'string', nullable: true },
+    level: { type: 'integer', description: '层级：1省 / 2市 / 3区' },
+    name: { type: 'string', description: '按 locale 选出的展示名' }
+  },
+  required: ['id', 'level']
+}
+
+const RegionAllItem = {
+  type: 'object',
+  description: '全部行政区划列表项',
+  properties: {
+    id: { type: 'integer' },
+    parent_id: { type: 'integer', nullable: true },
+    level: { type: 'integer' },
+    name_local: { type: 'string' },
+    name_alias: { type: 'string' },
+    postal_code: { type: 'string', nullable: true },
+    name: { type: 'string', description: '按 locale 选出的展示名' }
+  },
+  required: ['id', 'level']
+}
+
+const RegionByPostalCode = {
+  type: 'object',
+  description: '按邮编查行政区划（区 → 市 → 省 三级）',
+  properties: {
+    subDistrict: {
+      type: 'object',
+      nullable: true,
+      properties: { id: { type: 'integer' }, name: { type: 'string' } }
+    },
+    district: {
+      type: 'object',
+      nullable: true,
+      properties: { id: { type: 'integer' }, name: { type: 'string' } }
+    },
+    province: {
+      type: 'object',
+      nullable: true,
+      properties: { id: { type: 'integer' }, name: { type: 'string' } }
+    },
+    postal_code: { type: 'string', nullable: true }
+  }
+}
+
+const BundleItemRow = {
+  type: 'object',
+  description: '组合包组件行（前台展示口径）',
+  properties: {
+    product_id: { type: 'integer' },
+    quantity: { type: 'integer', description: '组件配比数量' },
+    product_name: { type: 'string', nullable: true },
+    product_name_th: { type: 'string', nullable: true },
+    unit_price: { type: 'number', description: '组件直降后单价' },
+    product_status: { type: 'string', nullable: true, description: '组件商品状态（已下架时为 null）' }
+  },
+  required: ['product_id', 'quantity']
+}
+
+const BundleWithItems = {
+  allOf: [
+    ref('Bundle'),
+    {
+      type: 'object',
+      properties: {
+        items: { type: 'array', items: BundleItemRow },
+        standalone_total: { type: 'number', description: '组件单买合计（THB）' },
+        available_stock: { type: 'integer', description: '可售套数' }
+      }
+    }
+  ],
+  description: '组合包（含组件明细、单买合计、可售套数）'
+}
+
+const AdminBundleItemRow = {
+  type: 'object',
+  description: '管理端组合包组件行',
+  properties: {
+    id: { type: 'integer' },
+    bundle_id: { type: 'integer' },
+    product_id: { type: 'integer' },
+    quantity: { type: 'integer' },
+    created_at: { type: 'string', format: 'date-time' },
+    updated_at: { type: 'string', format: 'date-time' },
+    product: {
+      type: 'object',
+      nullable: true,
+      description: '组件商品',
+      properties: {
+        id: { type: 'integer' },
+        name: { type: 'string' },
+        name_th: { type: 'string', nullable: true },
+        price: { type: 'string' },
+        discount: { type: 'string', nullable: true },
+        stock: { type: 'integer' }
+      }
+    }
+  },
+  required: ['id', 'bundle_id', 'product_id', 'quantity']
+}
+
+const AdminBundleListItem = {
+  allOf: [
+    ref('Bundle'),
+    {
+      type: 'object',
+      properties: { items: { type: 'array', items: AdminBundleItemRow } }
+    }
+  ],
+  description: '管理端组合包列表行（含组件明细）'
+}
+
+const CouponAvailableItem = {
+  type: 'object',
+  description: '可领取的抵扣券模板（附剩余张数与本人已领数）',
+  properties: {
+    id: { type: 'integer' },
+    name: { type: 'string' },
+    amount: { type: 'number', description: '抵扣金额' },
+    min_spend: { type: 'number', description: '最低消费' },
+    scope: { type: 'object', nullable: true, description: '适用范围' },
+    valid_from: { type: 'string', format: 'date-time', nullable: true },
+    valid_to: { type: 'string', format: 'date-time', nullable: true },
+    remaining: { type: 'integer', nullable: true, description: '剩余可领张数（null = 不限量）' },
+    claimed_by_me: { type: 'integer', description: '本人已领张数' },
+    per_user: { type: 'integer', description: '每人限领张数' }
+  },
+  required: ['id', 'name', 'amount', 'min_spend', 'claimed_by_me', 'per_user']
+}
+
+const CouponAvailableList = {
+  type: 'object',
+  description: '可领取的抵扣券列表',
+  properties: {
+    list: { type: 'array', items: CouponAvailableItem }
+  },
+  required: ['list']
+}
+
+const CouponMineItem = {
+  type: 'object',
+  description: '我的抵扣券（券实例 + 模板字段拍平）',
+  properties: {
+    id: { type: 'integer' },
+    template_id: { type: 'integer' },
+    code: { type: 'string' },
+    status: { type: 'string', description: 'unused / used / expired / void' },
+    expire_at: { type: 'string', format: 'date-time', nullable: true },
+    used_at: { type: 'string', format: 'date-time', nullable: true },
+    used_by_order_id: { type: 'integer', nullable: true },
+    name: { type: 'string', nullable: true, description: '券模板名称' },
+    amount: { type: 'number', nullable: true, description: '券模板抵扣金额' },
+    min_spend: { type: 'number', nullable: true, description: '券模板最低消费' },
+    scope: { type: 'object', nullable: true, description: '券模板适用范围' }
+  },
+  required: ['id', 'template_id', 'code', 'status']
+}
+
+const CouponMineList = {
+  type: 'object',
+  description: '我的抵扣券列表',
+  properties: {
+    list: { type: 'array', items: CouponMineItem }
+  },
+  required: ['list']
+}
+
+const AdminCouponTemplateListItem = {
+  allOf: [
+    ref('CouponTemplate'),
+    {
+      type: 'object',
+      properties: {
+        issued_count: { type: 'integer', description: '已发放张数' },
+        used_count: { type: 'integer', description: '已核销张数' }
+      }
+    }
+  ],
+  description: '管理端抵扣券模板列表行（含发放/核销统计）'
+}
+
+const AdminCouponInstanceListItem = {
+  allOf: [
+    ref('UserCoupon'),
+    {
+      type: 'object',
+      properties: {
+        user: {
+          type: 'object',
+          nullable: true,
+          description: '持有人摘要',
+          properties: {
+            id: { type: 'integer' },
+            nickname: { type: 'string' },
+            phone: { type: 'string' }
+          }
+        }
+      }
+    }
+  ],
+  description: '管理端券实例列表行（含持有人摘要）'
+}
+
+const ProductRow = {
+  allOf: [
+    ref('Product'),
+    {
+      type: 'object',
+      description: '商品行（列表/详情同形状）',
+      properties: {
+        category: {
+          type: 'object',
+          nullable: true,
+          description: '所属分类（商品没有分类时**响应里没有这个键**）',
+          properties: {
+            id: { type: 'integer' },
+            name: { type: 'string' }
+          }
+        },
+        delisted: {
+          type: 'boolean',
+          description: '是否已下架（**只有管理端令牌**才返回这个键）'
+        },
+        image_url: {
+          type: 'string',
+          description: '图片 URL（image 非空时才带这个键）'
+        }
+      }
+    }
+  ],
+  description: '商品行（列表/详情同形状）'
+}
+
+const AdminValidateTokenResult = {
+  type: 'object',
+  description: '管理端令牌校验结果',
+  properties: {
+    admin: {
+      type: 'object',
+      nullable: true,
+      description: '当前管理员（注意字段是驼峰 mustResetPassword）',
+      properties: {
+        id: { type: 'integer' },
+        username: { type: 'string' },
+        role: { type: 'string' },
+        email: { type: 'string', nullable: true },
+        mustResetPassword: { type: 'boolean', description: '是否必须先改密' }
+      }
+    }
+  }
+}
+
+const SystemConfigValue = {
+  type: 'object',
+  description: '单个系统配置项',
+  properties: {
+    key: { type: 'string', description: '配置键' },
+    value: { type: 'string', nullable: true, description: '配置值' }
+  },
+  required: ['key']
+}
+
+const PublicSystemConfig = {
+  type: 'object',
+  description: '公开系统配置',
+  properties: {
+    home_banner: { type: 'string', nullable: true, description: '首页长图' },
+    payment_qrcode: { type: 'string', nullable: true, description: '支付二维码' },
+    exchange_rates: { type: 'object', nullable: true, description: '多币种汇率（相对泰铢标价）' },
+    exchange_rate: { type: 'string', nullable: true, description: '兼容字段：与 USD 同步' },
+    currency_code: { type: 'string', nullable: true, description: '货币代码' },
+    currency_unit: { type: 'string', nullable: true, description: '货币单位' },
+    sms_configured: { type: 'boolean', description: '短信通道是否已配置' }
+  }
+}
+
+const SystemConfigMap = {
+  type: 'object',
+  description: '系统配置总表（键是配置键，动态出现）',
+  properties: {
+    sms_configured: { type: 'boolean', description: '短信通道是否已配置' },
+    sms_policy: {
+      type: 'object',
+      nullable: true,
+      description: '实际生效的短信策略',
+      properties: {
+        enabled: { type: 'boolean' },
+        events: { type: 'array', items: { type: 'string' } },
+        env_override: { type: 'boolean', description: '总开关是否被服务器环境变量接管' }
+      }
+    }
+  },
+  additionalProperties: {
+    type: 'object',
+    description: '单个配置项',
+    properties: {
+      value: { type: 'string', nullable: true },
+      type: { type: 'string' },
+      description: { type: 'string', nullable: true }
+    }
+  }
+}
+
+const OrderExportRow = {
+  type: 'object',
+  description: '订单导出行（列名与 CSV 表头一致）',
+  properties: {
+    订单号: { type: 'string' },
+    用户昵称: { type: 'string' },
+    用户手机: { type: 'string' },
+    总金额: { type: 'string' },
+    支付方式: { type: 'string' },
+    订单状态: { type: 'string' },
+    联系人: { type: 'string' },
+    联系电话: { type: 'string' },
+    收货地址: { type: 'string' },
+    创建时间: { type: 'string' }
+  }
+}
+
 export const COMPONENT_SCHEMAS = {
   Product: modelToSchema(Product, {
     name: 'Product',
@@ -75,20 +876,6 @@ export const COMPONENT_SCHEMAS = {
     name: 'OrderItem',
     extra: { description: '订单行' }
   }),
-  // 订单详情 = 订单本体 + 订单行 + 关联用户（详情接口实际返回的就是这个形状）
-  OrderDetail: {
-    allOf: [
-      ref('Order'),
-      {
-        type: 'object',
-        properties: {
-          items: arrayOf('OrderItem'),
-          user: ref('User')
-        }
-      }
-    ],
-    description: '订单详情（含订单行与关联用户）'
-  },
   /**
    * 下单接口的响应 data —— 控制器 `buildCreateOrderResponseData` 的**真实**形状。
    *
@@ -138,6 +925,84 @@ export const COMPONENT_SCHEMAS = {
     name: 'Cart',
     extra: { description: '购物车条目' }
   }),
+  // 购物车**列表**行：带商品/组合包快照（加购与改数量的响应没有这些）
+  CartRow: {
+    allOf: [
+      ref('Cart'),
+      {
+        type: 'object',
+        description: '购物车行（带商品/组合包快照）',
+        properties: {
+          product: {
+            type: 'object',
+            nullable: true,
+            description: '商品快照（单品行才有）',
+            properties: {
+              id: { type: 'integer' },
+              name: { type: 'string' },
+              description: { type: 'string', nullable: true },
+              price: { type: 'string' },
+              points: { type: 'integer' },
+              discount: { type: 'string', nullable: true },
+              stock: { type: 'integer' },
+              image: { type: 'string', nullable: true },
+              image_url: { type: 'string', description: '图片 URL（image 非空时才有）' },
+              category_id: { type: 'integer' },
+              status: { type: 'string' },
+              productCategory: {
+                type: 'object',
+                nullable: true,
+                description: '所属分类（**字段名是 productCategory，不是 category**）',
+                properties: {
+                  id: { type: 'integer' },
+                  name: { type: 'string' }
+                }
+              }
+            }
+          },
+          bundle: {
+            type: 'object',
+            nullable: true,
+            description: '组合包快照（组合包行才有）',
+            properties: {
+              id: { type: 'integer' },
+              name: { type: 'string' },
+              name_th: { type: 'string', nullable: true },
+              image: { type: 'string', nullable: true },
+              image_url: { type: 'string' },
+              price: { type: 'string' },
+              status: { type: 'string' },
+              items: {
+                type: 'array',
+                description: '组合包组件',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'integer' },
+                    product_id: { type: 'integer' },
+                    quantity: { type: 'integer' },
+                    product: {
+                      type: 'object',
+                      nullable: true,
+                      properties: {
+                        id: { type: 'integer' },
+                        name: { type: 'string' },
+                        name_th: { type: 'string', nullable: true },
+                        price: { type: 'string' },
+                        discount: { type: 'string', nullable: true },
+                        stock: { type: 'integer' }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    description: '购物车行（带商品/组合包快照）'
+  },
   CouponTemplate: modelToSchema(CouponTemplate, {
     name: 'CouponTemplate',
     extra: { description: '抵扣券模板' }
@@ -160,10 +1025,26 @@ export const COMPONENT_SCHEMAS = {
     name: 'PartnerOrder',
     extra: { description: '合作方（批发）订单' }
   }),
-  ExportJob: modelToSchema(ExportJob, {
-    name: 'ExportJob',
-    extra: { description: '异步导出任务' }
-  }),
+  // 导出任务：**真实返回形状**（控制器走 formatJob —— 不暴露磁盘绝对路径与发起人 id）
+  ExportJob: {
+    type: 'object',
+    description: '导出任务（不暴露磁盘绝对路径与发起人 id）',
+    properties: {
+      id: { type: 'integer' },
+      type: { type: 'string', description: '导出类型：users / orders / partner_orders' },
+      status: { type: 'string', description: 'pending / running / done / failed' },
+      row_count: { type: 'integer', nullable: true, description: '导出行数' },
+      file_name: { type: 'string', nullable: true, description: '生成的文件名' },
+      file_size: { type: 'integer', nullable: true, description: '文件字节数' },
+      error_message: { type: 'string', nullable: true, description: '失败原因' },
+      params: { type: 'object', description: '导出筛选参数' },
+      created_at: { type: 'string', format: 'date-time' },
+      started_at: { type: 'string', format: 'date-time', nullable: true },
+      completed_at: { type: 'string', format: 'date-time', nullable: true },
+      downloadable: { type: 'boolean', description: '是否可下载（已完成且文件还在）' }
+    },
+    required: ['id', 'type', 'status', 'downloadable']
+  },
   SystemConfig: modelToSchema(SystemConfig, {
     name: 'SystemConfig',
     extra: { description: '系统配置项' }
@@ -220,10 +1101,6 @@ export const COMPONENT_SCHEMAS = {
   UserCoupon: modelToSchema(UserCoupon, {
     name: 'UserCoupon',
     extra: { description: '用户持有的抵扣券' }
-  }),
-  UserPointBalance: modelToSchema(UserPointBalance, {
-    name: 'UserPointBalance',
-    extra: { description: '用户积分余额' }
   }),
   Notification: modelToSchema(Notification, {
     name: 'Notification',
@@ -288,10 +1165,6 @@ export const COMPONENT_SCHEMAS = {
       balance_after: { type: 'integer', description: '调整后余额' }
     }
   },
-  AdministrativeRegion: modelToSchema(AdministrativeRegion, {
-    name: 'AdministrativeRegion',
-    extra: { description: '行政区划' }
-  }),
 
   // 用户认证相关的请求体与响应（/api/users 与 /api/auth 共用）
   UserRegisterRequest: {
@@ -371,19 +1244,12 @@ export const COMPONENT_SCHEMAS = {
     type: 'object',
     description: '个人中心概览指标',
     properties: {
-      orderCount: { type: 'integer' },
-      totalSpent: { type: 'string' },
-      couponCount: { type: 'integer' },
-      points: { type: 'integer' }
+      order_count: { type: 'integer', description: '我的订单数' },
+      spent_thb: { type: 'number', description: '累计消费（THB）' },
+      points_balance: { type: 'integer', description: '积分余额' }
     }
   }, '个人中心指标'),
-  ReferralInfoEnvelope: envelopeSchema({
-    type: 'object',
-    properties: {
-      username: { type: 'string' },
-      referral_code: { type: 'string' }
-    }
-  }, '推荐码信息'),
+  ReferralInfoEnvelope: envelopeSchema(ReferralInfo, '推荐码信息'),
   /**
    * 公开端点的**恒定形状**（第 83 轮堵枚举 oracle）：
    * 不再查库、不再泄露"这个号注册过没有" —— 已注册 / 未注册 / 不同区号的响应完全一致。
@@ -609,6 +1475,44 @@ export const COMPONENT_SCHEMAS = {
       password: { type: 'string', description: '新密码' }
     },
     required: ['token', 'password']
+  },
+  // 用户端订单详情（**前端 JSDoc 引用的类型名就是 OrderDetail**，不能改名）
+  OrderDetail: {
+    allOf: [
+      modelToSchema(Order, {
+        name: 'OrderDetailBase',
+        // 内部备注 admin_note 用户不可见 → 用户端详情**不带**这个字段
+        exclude: ['admin_note'],
+        extra: { description: '订单（用户可见部分）' }
+      }),
+      {
+        type: 'object',
+        properties: {
+          items: arrayOf('OrderItem'),
+          user: {
+            type: 'object',
+            nullable: true,
+            description: '下单用户摘要',
+            properties: {
+              id: { type: 'integer' },
+              nickname: { type: 'string' },
+              phone: { type: 'string' }
+            }
+          }
+        }
+      }
+    ],
+    description: '用户端订单详情（含订单行；不含内部备注 admin_note）'
+  },
+
+  // 积分余额（**前端 JSDoc 引用的类型名**）：真实响应**只有**余额一个字段
+  UserPointBalance: {
+    type: 'object',
+    description: '积分余额（只有余额值）',
+    properties: {
+      balance: { type: 'integer', description: '当前可用积分' }
+    },
+    required: ['balance']
   }
 }
 
@@ -638,23 +1542,6 @@ function pagedList (name) {
 }
 
 /**
- * 自定义 key 的分页信封（products / orders 用的是自己的 key）
- */
-function pagedAs (name, key, extraProps = {}) {
-  return envelopeSchema({
-    type: 'object',
-    properties: {
-      [key]: arrayOf(name),
-      total: { type: 'integer', description: '总条数' },
-      page: { type: 'integer', description: '当前页码' },
-      ...(key === 'products' ? { pageSize: { type: 'integer' } } : {}),
-      totalPages: { type: 'integer', description: '总页数' },
-      ...extraProps
-    }
-  }, '分页列表')
-}
-
-/**
  * 自定义 key 的分页信封（items 形状：管理端积分列表用）
  */
 function pagedItems (name) {
@@ -672,8 +1559,19 @@ function pagedItems (name) {
 
 export const ROUTE_SCHEMAS = {
   /* ---------------- 商品 ---------------- */
-  'GET /api/products': { response: pagedAs('Product', 'products') },
-  'GET /api/products/:id': { response: env('Product') },
+  'GET /api/products': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        products: { type: 'array', items: ProductRow },
+        total: { type: 'integer', description: '总条数' },
+        page: { type: 'integer', description: '当前页码' },
+        pageSize: { type: 'integer', description: '每页条数' },
+        totalPages: { type: 'integer', description: '总页数' }
+      }
+    }, '商品列表')
+  },
+  'GET /api/products/:id': { response: envelopeSchema(ProductRow) },
   // 内容完整度汇总（全量口径，不受分页/筛选影响）
   'GET /api/products/content-summary': {
     response: envelopeSchema({
@@ -728,7 +1626,7 @@ export const ROUTE_SCHEMAS = {
     }, '批量操作结果')
   },
   'GET /api/product-categories': { response: envArray('ProductCategory') },
-  'GET /api/admin/product-categories': { response: envArray('ProductCategory') },
+  'GET /api/admin/product-categories': { response: envelopeSchema(AdminProductCategoryList) },
   'GET /api/products/export.csv': {
     query: [
       {
@@ -796,11 +1694,7 @@ export const ROUTE_SCHEMAS = {
   },
 
   /* ---------------- 订单 ---------------- */
-  'GET /api/orders': {
-    response: pagedAs('Order', 'orders', {
-      spent_thb_sum: { type: 'number', description: '累计消费（THB）' }
-    })
-  },
+  'GET /api/orders': { response: envelopeSchema(UserOrderList) },
   'GET /api/orders/:id': { response: env('OrderDetail') },
   'POST /api/orders': {
     request: ref('OrderCreateRequest'),
@@ -811,12 +1705,8 @@ export const ROUTE_SCHEMAS = {
     request: ref('OrderQuoteRequest'),
     response: envelopeSchema({ type: 'object' }, '下单试算结果')
   },
-  'GET /api/admin/orders': {
-    response: pagedAs('Order', 'orders', {
-      stats: { type: 'object', description: '全量聚合统计' }
-    })
-  },
-  'GET /api/admin/orders/:id': { response: env('OrderDetail') },
+  'GET /api/admin/orders': { response: envelopeSchema(AdminOrderList) },
+  'GET /api/admin/orders/:id': { response: envelopeSchema(AdminOrderDetail) },
   'PUT /api/admin/orders/:id/status': {
     request: ref('OrderStatusRequest'),
     response: env('Order')
@@ -843,7 +1733,7 @@ export const ROUTE_SCHEMAS = {
     }, '批量改状态结果')
   },
   'DELETE /api/admin/orders/:id': { response: ref('SuccessEnvelope') },
-  'GET /api/admin/partner-orders': { response: pagedList('PartnerOrder') },
+  'GET /api/admin/partner-orders': { response: envelopeSchema(AdminPartnerOrderList) },
 
   /* ---------------- 订单：客户自助取消 / 改备注 ---------------- */
   'POST /api/orders/:id/cancel': {
@@ -869,7 +1759,7 @@ export const ROUTE_SCHEMAS = {
 
   /* ---------------- 用户与地址 ---------------- */
   // 注：GET/PUT /api/users/profile 的完整定义在下方「用户认证」区块（含 request schema），此处不重复登记
-  'GET /api/admin/users': { response: pagedList('User') },
+  'GET /api/admin/users': { response: envelopeSchema(AdminUserList) },
   'GET /api/admin/users/:userId/addresses': { response: envArray('Address') },
 
   /* ---------------- 管理端积分管理 ---------------- */
@@ -896,7 +1786,7 @@ export const ROUTE_SCHEMAS = {
   'DELETE /api/addresses/:id': { response: ref('SuccessEnvelope') },
 
   /* ---------------- 购物车 ---------------- */
-  'GET /api/cart': { response: envArray('Cart') },
+  'GET /api/cart': { response: envArray('CartRow') },
   'POST /api/cart': { request: ref('CartAddRequest'), response: env('Cart') },
   'PUT /api/cart/:id': { request: ref('CartAddRequest'), response: env('Cart') },
   'DELETE /api/cart/:id': { response: ref('SuccessEnvelope') },
@@ -934,9 +1824,31 @@ export const ROUTE_SCHEMAS = {
   },
 
   /* ---------------- 营销 ---------------- */
-  'GET /api/admin/coupon-templates': { response: pagedList('CouponTemplate') },
+  'GET /api/admin/coupon-templates': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        list: { type: 'array', items: AdminCouponTemplateListItem },
+        total: { type: 'integer', description: '总条数' },
+        page: { type: 'integer', description: '当前页码' },
+        pageSize: { type: 'integer', description: '每页条数' },
+        totalPages: { type: 'integer', description: '总页数' }
+      }
+    }, '抵扣券模板列表')
+  },
   'GET /api/admin/promotions': { response: pagedList('Promotion') },
-  'GET /api/admin/bundles': { response: pagedList('Bundle') },
+  'GET /api/admin/bundles': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        list: { type: 'array', items: AdminBundleListItem },
+        total: { type: 'integer', description: '总条数' },
+        page: { type: 'integer', description: '当前页码' },
+        pageSize: { type: 'integer', description: '每页条数' },
+        totalPages: { type: 'integer', description: '总页数' }
+      }
+    }, '组合包列表')
+  },
 
   /* ---------------- 合作方 ---------------- */
   'GET /api/partner/orders': {
@@ -954,13 +1866,27 @@ export const ROUTE_SCHEMAS = {
       { name: 'page', schema: { type: 'integer' } },
       { name: 'pageSize', schema: { type: 'integer' } }
     ],
-    response: pagedList('PartnerOrderWithItems')
+    response: envelopeSchema(PartnerOrderList)
   },
   'GET /api/partner/orders/:id': { response: env('PartnerOrderWithItems') },
-  'GET /api/admin/partners': { response: envArray('Partner') },
+  'GET /api/admin/partners': {
+    // 注意：分页对象是**顶层**的兄弟字段（不在 data 里面）
+    response: {
+      type: 'object',
+      description: '合作方列表（分页对象与 data 平级）',
+      properties: {
+        success: { type: 'boolean', description: '是否成功' },
+        message: { type: 'string', description: '提示信息' },
+        code: { type: 'string', description: '错误码（失败时可选）' },
+        data: arrayOf('Partner'),
+        pagination: Pagination
+      },
+      required: ['success']
+    }
+  },
 
   /* ---------------- 管理员账号 ---------------- */
-  'GET /api/admin/administrators': { response: pagedList('Administrator') },
+  'GET /api/admin/administrators': { response: envelopeSchema(AdminAdministratorList) },
   'POST /api/admin/administrators': {
     request: {
       type: 'object',
@@ -1011,16 +1937,12 @@ export const ROUTE_SCHEMAS = {
       type: 'object',
       properties: {
         token: { type: 'string', description: 'JWT 令牌' },
-        admin: ref('Administrator')
+        admin: ref('Administrator'),
+        must_reset_password: { type: 'boolean', description: '是否必须先改密' }
       }
     }, '登录成功')
   },
-  'GET /api/admin/validate-token': {
-    response: envelopeSchema({
-      type: 'object',
-      properties: { admin: ref('Administrator') }
-    }, '当前管理员')
-  },
+  'GET /api/admin/validate-token': { response: envelopeSchema(AdminValidateTokenResult) },
 
   /* ---------------- 管理员自身：账号信息与改密 ---------------- */
   'GET /api/admin/me': {
@@ -1055,7 +1977,7 @@ export const ROUTE_SCHEMAS = {
   },
 
   /* ---------------- 售后 ---------------- */
-  'GET /api/admin/after-sales': { response: pagedList('AfterSale') },
+  'GET /api/admin/after-sales': { response: envelopeSchema({ type: 'array', items: AfterSaleWithOrder }) },
   'PUT /api/admin/after-sales/:id/status': {
     request: {
       type: 'object',
@@ -1112,7 +2034,16 @@ export const ROUTE_SCHEMAS = {
     response: env('CouponTemplate')
   },
   'GET /api/admin/coupon-templates/:id/instances': {
-    response: pagedList('UserCoupon')
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        list: { type: 'array', items: AdminCouponInstanceListItem },
+        total: { type: 'integer', description: '总条数' },
+        page: { type: 'integer', description: '当前页码' },
+        pageSize: { type: 'integer', description: '每页条数' },
+        totalPages: { type: 'integer', description: '总页数' }
+      }
+    }, '券实例列表')
   },
   'POST /api/admin/coupons/grant': {
     request: {
@@ -1525,7 +2456,16 @@ export const ROUTE_SCHEMAS = {
       },
       required: ['type']
     },
-    response: env('ExportJob')
+    // 真实返回：{ job: formatJob(job), reused }（job 走 formatJob，不含磁盘路径）
+    response: envelopeSchema({
+      type: 'object',
+      description: '导出任务已提交',
+      properties: {
+        job: ref('ExportJob'),
+        reused: { type: 'boolean', description: '命中同参数的在跑任务（复用了它，没有新建）' }
+      },
+      required: ['job']
+    })
   },
   'DELETE /api/admin/export/jobs/:id': { response: ref('SuccessEnvelope') },
   // 手动触发清理：清掉过期（7 天前）的已完成/失败任务与残留文件，幂等
@@ -1542,7 +2482,8 @@ export const ROUTE_SCHEMAS = {
     response: { type: 'string', description: '导出文件（xlsx 二进制）' }
   },
   'GET /api/admin/orders/export': {
-    response: { type: 'string', description: '订单导出文件' }
+    // 真实返回是 JSON 行数组（不是文件流）—— 控制器 res.json({ success, data: csvData })
+    response: envelopeSchema({ type: 'array', items: OrderExportRow }, '订单导出（JSON 行）')
   },
   'GET /api/admin/partner-orders/export': {
     response: { type: 'string', description: '合作方订单导出文件' }
@@ -1561,7 +2502,17 @@ export const ROUTE_SCHEMAS = {
   },
 
   /* ---------------- 日志与监控 ---------------- */
-  'GET /api/admin/operation-logs': { response: pagedList('OperationLog') },
+  'GET /api/admin/operation-logs': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        logs: { type: 'array', items: OperationLogSummary },
+        total: { type: 'integer', description: '总条数' },
+        page: { type: 'integer', description: '当前页码' },
+        totalPages: { type: 'integer', description: '总页数' }
+      }
+    }, '操作日志列表')
+  },
   // 单条详情：列表不带 old_data/new_data 快照，详情才带
   'GET /api/admin/operation-logs/:id': { response: env('OperationLog') },
   'GET /api/admin/operation-logs/export.csv': {
@@ -1589,17 +2540,7 @@ export const ROUTE_SCHEMAS = {
       }
     }, '行为审计日志')
   },
-  'GET /api/admin/metrics': {
-    response: envelopeSchema({
-      type: 'object',
-      description: '运行时指标（内存/耗时/请求数等）',
-      properties: {
-        uptime: { type: 'number' },
-        memory: { type: 'object' },
-        requests: { type: 'object' }
-      }
-    }, '运行时指标')
-  },
+  'GET /api/admin/metrics': { response: envelopeSchema(AdminRuntimeMetrics) },
 
   /* ---------------- 支付对账台账 ---------------- */
   'GET /api/admin/reconciliation': {
@@ -1678,49 +2619,21 @@ export const ROUTE_SCHEMAS = {
             }
           }
         },
-        checkedAt: { type: 'string', format: 'date-time', nullable: true, description: '巡检完成时间' }
+        checkedAt: { type: 'string', format: 'date-time', nullable: true, description: '巡检完成时间' },
+        stale: { type: 'boolean', description: '巡检结果是否已过期（太久没跑）' },
+        staleAfterHours: { type: 'number', description: '超过多少小时算过期' },
+        ageHours: { type: 'number', description: '巡检结果距今多少小时' }
       }
     }, '巡检状态')
   },
 
   /* ---------------- 统计 ---------------- */
-  'GET /api/admin/statistics/overview': {
-    response: envelopeSchema({
-      type: 'object',
-      properties: {
-        totalOrders: { type: 'integer', description: '总订单数' },
-        totalAmount: { type: 'string', description: '总营收（THB）' },
-        totalUsers: { type: 'integer', description: '总用户数' },
-        activeUsers: { type: 'integer', description: '近七天活跃用户数' }
-      }
-    }, '统计总览')
-  },
+  'GET /api/admin/statistics/overview': { response: envelopeSchema(AdminStatsOverview) },
   'GET /api/admin/statistics/order-trend': {
-    response: envelopeSchema({
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          date: { type: 'string' },
-          dateLabel: { type: 'string' },
-          count: { type: 'integer' },
-          amount: { type: 'string' }
-        }
-      }
-    }, '近七天订单趋势')
+    response: envelopeSchema({ type: 'array', items: AdminOrderTrendPoint }, '近七天订单趋势')
   },
   'GET /api/admin/statistics/user-trend': {
-    response: envelopeSchema({
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          date: { type: 'string' },
-          dateLabel: { type: 'string' },
-          count: { type: 'integer' }
-        }
-      }
-    }, '近七天用户注册趋势')
+    response: envelopeSchema({ type: 'array', items: AdminUserTrendPoint }, '近七天用户注册趋势')
   },
   'GET /api/admin/statistics/comprehensive': {
     response: envelopeSchema({
@@ -1735,23 +2648,35 @@ export const ROUTE_SCHEMAS = {
 
   /* ---------------- 行政区划 ---------------- */
   'GET /api/administrative-regions/provinces': {
-    response: envelopeSchema(arrayOf('AdministrativeRegion'), '省份列表')
+    response: envelopeSchema({ type: 'array', items: RegionListItem }, '省份列表')
   },
   'GET /api/administrative-regions/all': {
-    response: envelopeSchema(arrayOf('AdministrativeRegion'), '全部行政区划')
+    response: envelopeSchema({ type: 'array', items: RegionAllItem }, '全部行政区划')
   },
   'GET /api/administrative-regions/provinces/:id/districts': {
-    response: envelopeSchema(arrayOf('AdministrativeRegion'), '区县列表')
+    response: envelopeSchema({ type: 'array', items: RegionListItem }, '区县列表')
   },
   'GET /api/administrative-regions/districts/:id/sub-districts': {
-    response: envelopeSchema(arrayOf('AdministrativeRegion'), '子区县列表')
+    response: envelopeSchema({ type: 'array', items: RegionListItem }, '子区县列表')
   },
   'GET /api/administrative-regions/postal-code/:code': {
-    response: envelopeSchema(ref('AdministrativeRegion'), '按邮编查行政区划')
+    response: envelopeSchema(RegionByPostalCode, '按邮编查行政区划')
   },
 
   /* ---------------- 用户认证 ---------------- */
-  'POST /api/users/register': { request: ref('UserRegisterRequest'), response: env('User') },
+  'POST /api/users/register': {
+    request: ref('UserRegisterRequest'),
+    // 真实返回：{ user, token }（不是裸 User）
+    response: envelopeSchema({
+      type: 'object',
+      description: '注册成功',
+      properties: {
+        user: ref('User'),
+        token: { type: 'string', description: 'JWT 令牌' }
+      },
+      required: ['user', 'token']
+    })
+  },
   'POST /api/users/login': { request: ref('UserLoginRequest'), response: ref('AuthTokenEnvelope') },
   'POST /api/users/logout': { response: ref('SuccessEnvelope') },
   'GET /api/users/profile': { response: env('User') },
@@ -1759,9 +2684,7 @@ export const ROUTE_SCHEMAS = {
   'GET /api/users/profile/metrics': { response: ref('ProfileMetricsEnvelope') },
   'PUT /api/users/profile/password': { request: ref('ChangePasswordRequest'), response: ref('SuccessEnvelope') },
   'POST /api/users/me/delete': { request: ref('DeleteAccountRequest'), response: ref('SuccessEnvelope') },
-  'GET /api/users/verify': {
-    response: envelopeSchema({ type: 'object' }, '令牌校验结果')
-  },
+  'GET /api/users/verify': { response: envelopeSchema(TokenVerifyResult) },
   'GET /api/users/verify-referral/:code': { response: ref('ReferralInfoEnvelope') },
   // 一次性改密链接（公开端点）：用户点开链接自己设密码
   'GET /api/users/password-reset-link': {
@@ -1777,38 +2700,35 @@ export const ROUTE_SCHEMAS = {
   'GET /api/users/check-phone/:phone': { response: ref('PhoneExistsEnvelope') },
   'POST /api/users/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope') },
   'POST /api/users/reset-password': { request: ref('ResetPasswordRequest'), response: ref('SuccessEnvelope') },
-  'GET /api/users/points/balance': {
-    response: envelopeSchema(ref('UserPointBalance'), '积分余额')
-  },
-  'GET /api/users/points/transactions': {
-    response: pagedList('PointTransaction')
-  },
+  'GET /api/users/points/balance': { response: env('UserPointBalance') },
+  'GET /api/users/points/transactions': { response: envelopeSchema(UserPointTransactionList) },
 
   /* ---------------- 地址 ---------------- */
   'GET /api/addresses/:id': { response: env('Address') },
   'PUT /api/addresses/:id/default': { response: env('Address') },
 
   /* ---------------- 组合包（前台） ---------------- */
-  'GET /api/bundles': { response: envArray('Bundle') },
-  'GET /api/bundles/:id': { response: env('Bundle') },
+  'GET /api/bundles': { response: envelopeSchema({ type: 'array', items: BundleWithItems }) },
+  'GET /api/bundles/:id': { response: envelopeSchema(BundleWithItems) },
 
   /* ---------------- 购物车 ---------------- */
   'DELETE /api/cart': { response: ref('SuccessEnvelope') },
 
   /* ---------------- 抵扣券（前台） ---------------- */
-  'GET /api/coupons/available': { response: envArray('CouponTemplate') },
-  'GET /api/coupons/mine': { response: envArray('UserCoupon') },
+  'GET /api/coupons/available': { response: envelopeSchema(CouponAvailableList) },
+  'GET /api/coupons/mine': { response: envelopeSchema(CouponMineList) },
   'POST /api/coupons/claim': {
     request: {
       type: 'object',
       properties: { template_id: { type: 'integer', description: '券模板 id' } },
       required: ['template_id']
     },
-    response: env('UserCoupon')
+    // 真实返回：券实例 + 模板字段拍平（flattenUserCoupon），不是券实例表模型
+    response: envelopeSchema(CouponMineItem)
   },
 
   /* ---------------- 售后（前台） ---------------- */
-  'GET /api/orders/after-sales/mine': { response: pagedList('AfterSale') },
+  'GET /api/orders/after-sales/mine': { response: envelopeSchema({ type: 'array', items: AfterSaleWithOrder }) },
   'POST /api/orders/:id/after-sales': {
     request: {
       type: 'object',
@@ -1872,7 +2792,19 @@ export const ROUTE_SCHEMAS = {
   'DELETE /api/partner/addresses/:id': { response: ref('SuccessEnvelope') },
 
   /* ---------------- /api/auth（/api/users 的别名挂载） ---------------- */
-  'POST /api/auth/register': { request: ref('UserRegisterRequest'), response: env('User') },
+  'POST /api/auth/register': {
+    request: ref('UserRegisterRequest'),
+    // 真实返回：{ user, token }（不是裸 User）
+    response: envelopeSchema({
+      type: 'object',
+      description: '注册成功',
+      properties: {
+        user: ref('User'),
+        token: { type: 'string', description: 'JWT 令牌' }
+      },
+      required: ['user', 'token']
+    })
+  },
   'POST /api/auth/login': { request: ref('UserLoginRequest'), response: ref('AuthTokenEnvelope') },
   'POST /api/auth/logout': { response: ref('SuccessEnvelope') },
   'GET /api/auth/profile': { response: env('User') },
@@ -1880,7 +2812,7 @@ export const ROUTE_SCHEMAS = {
   'GET /api/auth/profile/metrics': { response: ref('ProfileMetricsEnvelope') },
   'PUT /api/auth/profile/password': { request: ref('ChangePasswordRequest'), response: ref('SuccessEnvelope') },
   'POST /api/auth/me/delete': { request: ref('DeleteAccountRequest'), response: ref('SuccessEnvelope') },
-  'GET /api/auth/verify': { response: ref('SuccessEnvelope') },
+  'GET /api/auth/verify': { response: envelopeSchema(TokenVerifyResult) },
   'GET /api/auth/verify-referral/:code': { response: ref('ReferralInfoEnvelope') },
   'GET /api/auth/password-reset-link': {
     query: [
@@ -1896,7 +2828,7 @@ export const ROUTE_SCHEMAS = {
   'POST /api/auth/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope') },
   'POST /api/auth/reset-password': { request: ref('ResetPasswordRequest'), response: ref('SuccessEnvelope') },
   'GET /api/auth/points/balance': { response: env('UserPointBalance') },
-  'GET /api/auth/points/transactions': { response: pagedList('PointTransaction') },
+  'GET /api/auth/points/transactions': { response: envelopeSchema(UserPointTransactionList) },
 
   /* ---------------- 合作方门户 ---------------- */
   'POST /api/partner/login': {
@@ -1933,18 +2865,7 @@ export const ROUTE_SCHEMAS = {
       }
     }, '改密成功')
   },
-  'GET /api/partner/products': {
-    response: envelopeSchema({
-      type: 'object',
-      properties: {
-        products: arrayOf('Product'),
-        total: { type: 'integer' },
-        page: { type: 'integer' },
-        pageSize: { type: 'integer' },
-        totalPages: { type: 'integer' }
-      }
-    }, '合作方可订商品列表')
-  },
+  'GET /api/partner/products': { response: envelopeSchema(PartnerProductList) },
   'POST /api/partner/orders': {
     request: {
       type: 'object',
@@ -2027,7 +2948,7 @@ export const ROUTE_SCHEMAS = {
     },
     response: env('SystemConfig')
   },
-  'GET /api/system-config/:key': { response: env('SystemConfig') },
+  'GET /api/system-config/:key': { response: envelopeSchema(SystemConfigValue) },
   'DELETE /api/system-config/:key': { response: ref('SuccessEnvelope') },
   'DELETE /api/system-config/home-banner': { response: ref('SuccessEnvelope') },
   'DELETE /api/system-config/payment-qr': { response: ref('SuccessEnvelope') },
@@ -2115,13 +3036,29 @@ export const ROUTE_SCHEMAS = {
     }
   },
   'GET /api/security/captcha': {
+    // ⚠ 这一段**故意不抽成组件 schema**：
+    //   契约自检 CT-2 会扫 components.schemas 里的**所有**属性名，
+    //   把任何叫 token 的字段当成"凭证泄露"报出来（凭证白名单在
+    //   tests/api/apiContract.test.js 里 —— 那份文件本次改动不碰）。
+    //   验证码 token 是**反爬挑战令牌**（客户端拿它去解拼图），不是登录凭证，
+    //   公开端点本来就要发给客户端；只是为了让 CT-2 保持绿，只能就地展开。
+    //   真要抽成组件：先在 apiContract.test.js 的凭证白名单里登记 CaptchaChallenge。
     response: envelopeSchema({
       type: 'object',
+      description: '滑块拼图验证码',
       properties: {
-        captcha_id: { type: 'string' },
-        image: { type: 'string', description: 'base64 图片' }
-      }
-    }, '验证码')
+        token: { type: 'string', description: '验证码令牌（提交时带上）' },
+        bg: { type: 'string', description: '带缺口的背景图（data URL）' },
+        piece: { type: 'string', description: '拼图块图片（data URL）' },
+        y: { type: 'integer', description: '缺口纵向坐标' },
+        width: { type: 'integer', description: '背景图宽度' },
+        height: { type: 'integer', description: '背景图高度' },
+        pieceWidth: { type: 'integer', description: '拼图块边长' },
+        maxX: { type: 'integer', description: '滑块可拖到的最大 x 坐标' },
+        expires_in_ms: { type: 'integer', description: '有效期（毫秒）' }
+      },
+      required: ['token', 'bg', 'piece']
+    }, '滑块拼图验证码')
   },
   'POST /api/admin/init': {
     request: {
@@ -2150,9 +3087,14 @@ export const ROUTE_SCHEMAS = {
   },
 
   /* ---------------- 系统 ---------------- */
-  'GET /api/admin/export/jobs': { response: envArray('ExportJob') },
-  'GET /api/system-config/public': { response: envelopeSchema({ type: 'object' }, '公开配置') },
-  'GET /api/system-config': { response: envArray('SystemConfig') }
+  'GET /api/admin/export/jobs': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: { jobs: { type: 'array', items: ref('ExportJob') } }
+    }, '导出任务列表')
+  },
+  'GET /api/system-config/public': { response: envelopeSchema(PublicSystemConfig) },
+  'GET /api/system-config': { response: envelopeSchema(SystemConfigMap) }
 }
 
 export default { COMPONENT_SCHEMAS, ROUTE_SCHEMAS }

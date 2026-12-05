@@ -34,6 +34,26 @@
  *
  * 退出码：0 = 没命中；1 = 有账号用了弱口令
  *
+ * ## 并发（第 86 轮：降开销）
+ *
+ * bcrypt 比对是 **CPU 密集**的（cost 10，每次 60~100ms）：
+ * 候选 12 个 × 账号 N 个 ≈ **每秒 1 个账号** —— 账号涨上去，墙钟时间线性涨，
+ * 巡检那边按账号数给的超时预算也扛不住。
+ *
+ * `bcrypt.compare` 本身是**异步**的（原生模块把活派给 libuv 线程池），
+ * 所以**账号之间可以并发**：一次比 N 个账号，墙钟时间降到约 1/N。
+ *
+ * 不变的东西（**结果必须与并发前完全一致**）：
+ *   · 账号集合、候选表 —— 一个字没改；
+ *   · 判定口径 —— 仍是「候选逐个试，命中第一个就停」；
+ *   · 账号**内部**仍是串行试候选（候选顺序决定报哪一个口令，并发试会不稳定）；
+ *   · 输出结构与字段名 —— `{ scanned, hits: [{kind, account, password, mustReset}] }`；
+ *   · 输出**顺序** —— 仍按账号在库里的顺序（不是完成顺序），便于人工比对与回归。
+ *
+ * 并发数：默认 8（`DEFAULT_CONCURRENCY`），可用环境变量 `WEAK_SCAN_CONCURRENCY` 调。
+ * 另注：libuv 线程池默认只有 4 个线程 —— 不把池子调大，并发开再高也只是排队。
+ * 想超过 4 路并行，要在**启动进程前**设好 `UV_THREADPOOL_SIZE`（见下方 ensureThreadpoolSize）。
+ *
  * ## 处置
  *
  * 命中后**不要**直接改密码（客户会被锁在门外、而短信通道又不通）→
@@ -72,6 +92,68 @@ export const CANDIDATES = [
   'Aa@123456'
 ]
 
+/** 默认同时比对的账号数 */
+export const DEFAULT_CONCURRENCY = 8
+
+/** 并发数的环境变量名 */
+export const CONCURRENCY_ENV = 'WEAK_SCAN_CONCURRENCY'
+
+/**
+ * 要并发比对几个账号。
+ *
+ * 优先级：显式传入 > 环境变量 WEAK_SCAN_CONCURRENCY > 默认 8。
+ * 非法值（0 / 负数 / 非数字）→ 退回默认（不报错）：扫描器要的是"能跑完"。
+ */
+export function resolveConcurrency (explicit) {
+  const pick = (raw) => {
+    const n = Number(String(raw).trim())
+    if (Number.isFinite(n) && n > 0) return Math.floor(n)
+    return null
+  }
+  if (explicit !== undefined && explicit !== null && String(explicit).trim() !== '') {
+    const n = pick(explicit)
+    if (n) return n
+  }
+  const raw = process.env?.[CONCURRENCY_ENV]
+  if (raw !== undefined && String(raw).trim() !== '') {
+    const n = pick(raw)
+    if (n) return n
+    console.warn(`⚠️  ${CONCURRENCY_ENV}=${raw} 不是正整数 —— 用默认值 ${DEFAULT_CONCURRENCY}`)
+  }
+  return DEFAULT_CONCURRENCY
+}
+
+/**
+ * 把 libuv 线程池调大（并发要真的并行，线程池不能只有 4 个线程）。
+ *
+ * bcrypt 是原生模块，异步比对走的是 libuv 线程池 ——
+ * 池子默认只有 4 个线程，并发开 8 也只是排队，不会更快。
+ *
+ * ⚠️ **在进程内设置通常来不及**（实测过）：
+ *    libuv 在**第一次用到线程池**时就按 UV_THREADPOOL_SIZE 定大小，
+ *    而 ESM 加载器读源文件就已经用到线程池 → 等本模块的代码跑起来，
+ *    池子早就按默认的 4 个建好了。
+ *    实测（本机 21 个账号 × 12 个候选）：
+ *      模块内设置            → 有效并行 3.8 路，耗时 8477ms → 2215ms（3.8 倍）
+ *      **进程启动前**设好变量 → 有效并行 8 路，耗时 8554ms → 1152ms（7.4 倍）
+ *    → 想超过 4 路并行，必须由**调用方在启动进程前**设好 UV_THREADPOOL_SIZE
+ *      （systemd unit 的 Environment= / 父进程环境）。
+ *
+ * 这里仍然设一次：某些加载路径（CommonJS 入口、--eval）下能生效；
+ * 设了也无害（只是个环境变量）。
+ */
+export function ensureThreadpoolSize (concurrency) {
+  const want = Number(concurrency)
+  if (!Number.isFinite(want) || want <= 4) return
+  const current = Number(process.env?.UV_THREADPOOL_SIZE || 0)
+  if (!Number.isFinite(current) || current < want) {
+    process.env.UV_THREADPOOL_SIZE = String(want)
+  }
+}
+
+// 尽早定线程池大小（模块加载时还没跑过 bcrypt，也没有动态 import）
+ensureThreadpoolSize(resolveConcurrency())
+
 /**
  * 把 sequelize.query 的返回**归一化**成行数组。
  *
@@ -95,36 +177,77 @@ export function asRows (result) {
 }
 
 /**
+ * 比对一个账号：候选**按顺序**试，命中第一个就停。
+ *
+ * @returns {Promise<{kind:string, account:string, password:string, mustReset:boolean}|null>}
+ */
+async function checkOneAccount (bcrypt, acc, candidates) {
+  if (!acc?.hash) return null
+  for (const c of candidates) {
+    let ok = false
+    try {
+      ok = await bcrypt.compare(c, acc.hash)
+    } catch {
+      ok = false
+    }
+    if (ok) {
+      return {
+        kind: acc.kind,
+        account: acc.account,
+        password: c,
+        mustReset: !!acc.mustReset
+      }
+      // 一个账号只报第一个命中的（候选顺序决定报哪一个）
+    }
+  }
+  return null
+}
+
+/**
  * 在一批账号里找出用了弱口令的。
+ *
+ * ## 并发
+ *
+ * 账号之间**并发**比对（bcrypt.compare 是异步的，走 libuv 线程池），
+ * 账号**内部**仍然串行试候选。
+ *
+ * 为什么账号内部不并发：候选顺序**决定报哪一个口令**（第一个命中的那个）。
+ * 并发试候选时，若两个候选同时命中，报哪一个就变成"看谁先回来"——
+ * 结果不稳定，回归比对就失去意义了。
+ *
+ * ## 输出顺序
+ *
+ * 结果按**账号在入参里的顺序**返回（不是完成顺序）——
+ * 并发完成顺序是乱的，直接 push 会让输出每次都不一样。
  *
  * @param {Array<{kind:string, id:number, account:string, hash:string, mustReset:boolean}>} accounts
  * @param {string[]} [candidates]
+ * @param {{concurrency?: number}} [options]
  * @returns {Promise<Array<{kind:string, account:string, password:string, mustReset:boolean}>>}
  */
-export async function findWeakPasswords (accounts, candidates = CANDIDATES) {
+export async function findWeakPasswords (accounts, candidates = CANDIDATES, options = {}) {
   const bcrypt = require('bcrypt')
-  const hits = []
-  for (const acc of accounts) {
-    if (!acc?.hash) continue
-    for (const c of candidates) {
-      let ok = false
-      try {
-        ok = await bcrypt.compare(c, acc.hash)
-      } catch {
-        ok = false
-      }
-      if (ok) {
-        hits.push({
-          kind: acc.kind,
-          account: acc.account,
-          password: c,
-          mustReset: !!acc.mustReset
-        })
-        break // 一个账号只报第一个命中的
-      }
+  const list = Array.isArray(accounts) ? accounts : []
+  const concurrency = resolveConcurrency(options?.concurrency)
+  ensureThreadpoolSize(concurrency)
+
+  // 每个槽位对应一个账号 → 结果顺序 = 账号顺序（与完成顺序无关）
+  const hits = new Array(list.length).fill(null)
+  let cursor = 0
+  const worker = async () => {
+    for (;;) {
+      const i = cursor++
+      if (i >= list.length) return
+      hits[i] = await checkOneAccount(bcrypt, list[i], candidates)
     }
   }
-  return hits
+
+  const workers = []
+  const n = Math.min(concurrency, list.length)
+  for (let i = 0; i < n; i++) workers.push(worker())
+  await Promise.all(workers)
+
+  return hits.filter(Boolean)
 }
 
 async function main () {

@@ -111,10 +111,10 @@
             <el-table-column :label="t('bundles.actions')" width="170" fixed="right">
               <template #default="scope">
                 <div class="action-buttons">
-                  <el-button size="small" @click="editBundle(scope.row)">
+                  <el-button size="small" :disabled="loading" @click="editBundle(scope.row)">
                     {{ t('bundles.edit') }}
                   </el-button>
-                  <el-button size="small" type="danger" @click="deleteBundle(scope.row)">
+                  <el-button size="small" type="danger" :disabled="loading" @click="deleteBundle(scope.row)">
                     {{ t('bundles.delete') }}
                   </el-button>
                 </div>
@@ -639,17 +639,19 @@ const beforeImageUpload = (file) => {
 }
 
 const handleSearch = () => {
+  autoSearch?.markSearched?.()
   currentPage.value = 1
   loadBundles()
 }
 
 // 筛选条件改动 → 自动搜索（debounce 300ms），省掉每次"打字后再点搜索"
-useAutoSearch(searchForm, handleSearch)
+const autoSearch = useAutoSearch(searchForm, handleSearch)
 
 const resetSearch = () => {
   Object.assign(searchForm, { status: '' })
   currentPage.value = 1
   loadBundles()
+  autoSearch?.markSearched?.()
 }
 
 const handleSizeChange = (val) => {
@@ -671,6 +673,9 @@ const loadBundles = async () => {
   const seq = ++bundleLoadSeq
   try {
     loading.value = true
+    // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+    // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+    bundles.value = []
     const params = {
       page: currentPage.value,
       pageSize: pageSize.value,

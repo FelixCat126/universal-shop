@@ -34,10 +34,16 @@ describe('合作方端：服务端消息降级', () => {
     expect(err.message, '泰文界面不该再拿到中文提示').toBeUndefined()
     expect(err.messageRaw, '原文不能丢').toBe('库存不足')
 
-    // 成功响应不动（成功提示常带数据）
-    const ok = { success: true, message: '下单成功' }
+    // 成功响应：**带 data 载荷**的保留（信息在数据里）
+    const ok = { success: true, message: '下单成功', data: { id: 1 } }
     applyServerMessageLocale(200, ok, 'th-TH')
     expect(ok.message).toBe('下单成功')
+
+    // 成功响应：**纯文案型**的也降级（第 86 轮）—— 不然非中文界面照样甩中文
+    const pure = { success: true, message: '下单成功' }
+    applyServerMessageLocale(200, pure, 'th-TH')
+    expect(pure.message).toBeUndefined()
+    expect(pure.messageRaw).toBe('下单成功')
 
     // 200 但 success:false 也要降级
     const soft = { success: false, message: '起订量不足' }

@@ -53,9 +53,33 @@ async function deleteImportedProduct (page, name) {
   await page.keyboard.press('Enter')
 
   const row = page.locator('.el-table__row:visible').filter({ hasText: name }).first()
-  await row.getByRole('button', { name: /操作/ }).click()
-  // 商品的"删除"在 UI 上叫「下架」（软删：从公开列表里隐藏，数据还在）
-  await page.getByText('下架', { exact: true }).first().click()
+  await expect(row).toBeVisible({ timeout: 20_000 })
+
+  /**
+   * ⚠️ 为什么不能直接 `page.getByText('下架', { exact: true }).first().click()`（第 86 轮）：
+   *
+   * 1. 固定列会渲染**隐藏的副本行**，副本里也有一个下拉菜单。
+   *    `.first()` 很可能命中隐藏副本里的那个 → 永远 `element is not visible` → 90s 超时。
+   * 2. 已打开的 popper 可能被**表格行重渲染**销毁（trace 里能看到
+   *    `element was detached from the DOM, retrying`），这时必须重新点一次「操作」。
+   *
+   * 所以：限定在**可见的 popper** 里找菜单项；找不到就把菜单关掉、重新点一次「操作」，最多三次。
+   */
+  let clicked = false
+  for (let attempt = 1; attempt <= 3 && !clicked; attempt++) {
+    await row.getByRole('button', { name: /操作/ }).click()
+    // 商品的"删除"在 UI 上叫「下架」（软删：从公开列表里隐藏，数据还在）
+    const item = page.locator('.el-dropdown__popper:visible, .el-popper:visible')
+      .getByText('下架', { exact: true }).first()
+    try {
+      await item.click({ timeout: 5_000 })
+      clicked = true
+    } catch (e) {
+      if (attempt === 3) throw e
+      await page.keyboard.press('Escape').catch(() => {})
+      await page.waitForTimeout(300)
+    }
+  }
   // 二次确认
   await page.locator('.el-message-box').getByRole('button', { name: /确认|确定/ }).click()
   await expect(page.locator('.el-message--success')).toBeVisible({ timeout: 20_000 })

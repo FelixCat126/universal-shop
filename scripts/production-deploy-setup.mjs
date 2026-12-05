@@ -25,9 +25,16 @@ import { prepareSchema } from '../src/server/utils/schemaEnsures.js'
 import { runMigrations } from '../src/server/migrations/index.js'
 import { pinSequelizeToConnection } from '../src/server/utils/pinnedSequelize.js'
 import { bindSchemaExecutor, resetSchemaExecutor } from '../src/server/utils/schemaExecutor.js'
+import { ADVISORY_LOCK_ID } from '../src/server/utils/schemaLock.js'
 
-/** 与 src/server/app.js 的 ADVISORY_LOCK_ID 保持一致 */
-const LOCK_ID = 862427113
+/**
+ * 咨询锁 id **不再写死**（第 86 轮）。
+ *
+ * 以前这里写着一份字面量 862427113，靠"注释提醒"与 app.js / 迁移 CLI 保持一致 ——
+ * 注释维持一致迟早会漂移：改了一处忘了另一处，两把互不相干的锁 = 锁罩不住。
+ * 现在统一从 src/server/utils/schemaLock.js 导入**同一个常量**。
+ */
+const LOCK_ID = ADVISORY_LOCK_ID
 
 await sequelize.authenticate()
 

@@ -76,7 +76,7 @@ export default {
     )
     console.log(`✅ orders.shipped_at 已改为 timestamptz（历史值按 ${nodeTz} 解释）`)
   },
-  async down (queryInterface, sequelize) {
+  async down (_queryInterface, _sequelize) {
     // 回退方向不做类型还原：naive 是"错"的语义，回退等于把 bug 装回去。
     console.log('ℹ️  不回退 shipped_at 的类型（naive 语义本身就是缺陷）')
   }

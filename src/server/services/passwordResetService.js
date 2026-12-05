@@ -1,6 +1,5 @@
 import crypto from 'crypto'
 import { createSharedStore } from '../utils/sharedState.js'
-import { logger } from '../utils/logger.js'
 import { sendSms, SMS_EVENTS } from './smsService.js'
 
 const store = createSharedStore('password-reset-otp')

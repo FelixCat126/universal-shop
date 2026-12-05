@@ -3,20 +3,22 @@ import { ref, computed } from 'vue'
 import config from '../../config/index.js'
 import { demoteServerMessage } from '../../utils/serverMessageLocale.js'
 import i18n from '../i18n/index.js'
+import { getAdminLocale } from '../utils/locale.js'
 
 /**
  * 当前界面语言（服务端消息降级的判据）
  *
- * 口径与 `src/admin/api/index.js` 里 `installServerMessageLocale` 保持一致：
- * 都以 localStorage 的 'admin-language' 为准（界面切语言时两处一起写）。
+ * 口径与 `src/admin/api/index.js` / `src/admin/api/products.js` 里
+ * `installServerMessageLocale` **完全一致**（第 86 轮）：
+ * 三处都调 `getAdminLocale()`（`src/admin/utils/locale.js`）。
+ *
+ * 之前这条 fetch 路径回落 `i18n.global.locale.value`，而 axios 那条路
+ * 直接读 `localStorage.getItem('admin-language')` —— 那个键**启动时并不存在**
+ * （只有手动切语言才写）→ 新浏览器里 axios 那条路读到 null →
+ * **中文界面**下服务端的中文报错被静默丢掉，fetch 这条路却留着原文。
+ * 现在只有一个口径。
  */
-const currentLocale = () => {
-  try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('admin-language') : ''
-    if (raw) return raw
-  } catch (e) { /* localStorage 不可用（SSR/隐私模式）→ 落到 i18n 的当前语言 */ }
-  return i18n.global.locale.value || 'zh-CN'
-}
+const currentLocale = () => getAdminLocale()
 
 /**
  * 给 fetch 的 Response 打补丁：json() 解析后按当前界面语言**降级服务端中文消息**。
@@ -39,10 +41,9 @@ const patchServerMessageLocale = (response) => {
     if (!parsed) {
       cached = await originalJson()
       parsed = true
-      // 与 axios 拦截器同一口径：只降级**错误**响应
-      if (Number(response.status || 0) >= 400 || cached?.success === false) {
-        demoteServerMessage(cached, locale)
-      }
+      // 与 axios 拦截器同一口径：错误响应**和**纯文案型成功响应都降级
+      // （带 data 载荷的成功响应由 demoteServerMessage 自己放行，见文件头说明）
+      demoteServerMessage(cached, locale)
     }
     return cached
   }
@@ -192,7 +193,8 @@ export const useAdminStore = defineStore('admin', () => {
       if (typeof window !== 'undefined') {
         window.location.href = `${import.meta.env.BASE_URL || '/'}login`
       }
-      throw new Error('登录已过期，请重新登录')
+      // 错误文案走 i18n（第 86 轮）：原来写死中文 → 泰文/英文界面也甩中文
+      throw new Error(i18n.global.t('login.sessionExpired'))
     }
 
     return response

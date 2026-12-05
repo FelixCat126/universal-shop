@@ -50,9 +50,19 @@ const SERVER_ONLY_ENTRIES = [
 /** 无论有没有 --delete，这几样都绝不能被复制进版本目录 */
 const NEVER_COPY = ['.env', 'database/', 'public/uploads/', 'logs/', 'ssl/', 'node_modules/']
 
-/** 找出 rsync 那条命令（含换行续接）；目标变量名不写死（RELEASE_DIR / DEPLOY_PATH 都认） */
+/**
+ * 找出 rsync 那条命令（含换行续接）。
+ *
+ * 目标变量名不写死（RELEASE_DIR / DEPLOY_PATH 都认），并且**两种引号写法都认**：
+ *   "\${SOURCE_DIR}/" 与 "\$SOURCE_DIR/"、"\${RELEASE_DIR}/" 与 "\$RELEASE_DIR/"
+ * （老版本只认带花括号那一种 → 脚本换个写法，护栏就直接失效）
+ *
+ * @returns {{text: string, targetVar: string}|null}
+ */
 function findRsync (script) {
-  return /rsync\s+-a[\s\S]*?"\$\{SOURCE_DIR\}\/"\s+"\$\{[A-Z_]+\}\/"/.exec(script)
+  const m = /rsync\s+-a\b[\s\S]*?(?:"\$\{SOURCE_DIR\}\/"|"\$SOURCE_DIR\/")\s+(?:"\$\{([A-Z_]+)\}\/"|"\$([A-Z_]+)\/")/.exec(script)
+  if (!m) return null
+  return { text: m[0], targetVar: m[1] || m[2] }
 }
 
 const covers = (excludes, entry) =>
@@ -61,12 +71,11 @@ const covers = (excludes, entry) =>
 describe('部署脚本护栏', () => {
   const script = fs.readFileSync(SCRIPT, 'utf8')
 
-  it('DS-1 服务器专属文件不进包；用 --delete 时必须全部排除；目标不能是 DEPLOY_PATH', () => {
-    const m = findRsync(script)
-    expect(m, '没找到 rsync 命令 —— 脚本结构变了？').toBeTruthy()
-    const rsyncCmd = m[0]
+  it('DS-1 服务器专属文件一律不进包；目标不能是 DEPLOY_PATH', () => {
+    const found = findRsync(script)
+    expect(found, '没找到 rsync 命令 —— 脚本结构变了？').toBeTruthy()
+    const rsyncCmd = found.text
 
-    const usesDelete = /--delete/.test(rsyncCmd)
     const excludes = [...rsyncCmd.matchAll(/--exclude\s+'([^']+)'/g)].map(x => x[1])
     expect(excludes.length, 'rsync 应当有排除清单').toBeGreaterThan(0)
 
@@ -76,25 +85,40 @@ describe('部署脚本护栏', () => {
       '这些服务器专属文件没排除 → 会被复制进版本目录：' + leaked.join(', ')
     ).toEqual([])
 
-    if (usesDelete) {
-      const missing = SERVER_ONLY_ENTRIES.filter(e => !covers(excludes, e))
-      expect(
-        missing,
-        '这些服务器专属文件没有排除 → rsync --delete 会把它们删掉：\n  ' + missing.join('\n  ')
-      ).toEqual([])
-    }
+    /**
+     * ⚠️ 无条件断言（不再只在 --delete 时才查）。
+     *
+     * 以前这段挂在 if (usesDelete) 里，而第 84 轮的脚本**已经不用 --delete**
+     * 了（改成 releases/<版本>/ + current 软链）→ 这个分支成了**死代码**，
+     * 「SERVER_ONLY_ENTRIES 必须全部排除」这条规则实际上没人守。
+     * 现在：不管用不用 --delete，服务器专属文件都不许进包。
+     */
+    const missing = SERVER_ONLY_ENTRIES.filter(e => !covers(excludes, e))
+    expect(
+      missing,
+      '这些服务器专属文件没有排除 → 会被复制进版本目录：\n  ' + missing.join('\n  ')
+    ).toEqual([])
 
     // 覆盖式部署（目标 = DEPLOY_PATH）没有回滚点；第 84 轮已改成版本目录
     expect(
+      found.targetVar,
+      'rsync 目标不能是 DEPLOY_PATH 本身（会覆盖上一版本、失去回滚点）—— 应指向 releases/<版本>/'
+    ).not.toBe('DEPLOY_PATH')
+    // 两种写法都要挡住（脚本换写法不能绕过这条）
+    expect(
       /"\$\{DEPLOY_PATH\}\/"/.test(rsyncCmd),
+      'rsync 目标不能是 DEPLOY_PATH 本身（会覆盖上一版本、失去回滚点）—— 应指向 releases/<版本>/'
+    ).toBe(false)
+    expect(
+      /"\$DEPLOY_PATH\/"/.test(rsyncCmd),
       'rsync 目标不能是 DEPLOY_PATH 本身（会覆盖上一版本、失去回滚点）—— 应指向 releases/<版本>/'
     ).toBe(false)
   })
 
   it('DS-2 排除清单里不能有通配（会把要同步的代码也排除掉）', () => {
-    const m = findRsync(script)
-    expect(m).toBeTruthy()
-    const excludes = [...m[0].matchAll(/--exclude\s+'([^']+)'/g)].map(x => x[1])
+    const found = findRsync(script)
+    expect(found).toBeTruthy()
+    const excludes = [...found.text.matchAll(/--exclude\s+'([^']+)'/g)].map(x => x[1])
     const wildcards = excludes.filter(e => e.includes('*') || e === '.' || e === './')
     expect(
       wildcards,

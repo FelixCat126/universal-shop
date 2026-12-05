@@ -172,7 +172,7 @@ import { validatePhoneI18n, getCountryInfo, getPhoneLengthRange, getPhoneLengthT
 import { describePasswordPolicyFailure } from '../utils/passwordPolicy.js'
 import { loadPublicConfig } from '../../utils/publicConfig.js'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const { success: showToastSuccess } = useToast()
 
@@ -374,17 +374,47 @@ const RESET_ERROR_CODE_FIELD = {
   INVALID_OTP: 'otp',
   VERIFICATION_CODE_INVALID: 'otp',
   PASSWORD_POLICY_FAILED: 'newPassword',
-  WEAK_PASSWORD: 'newPassword'
+  WEAK_PASSWORD: 'newPassword',
+  // 第 86 轮 · M8：服务端还有别的策略类 code，一律落 newPassword
+  PASSWORD_TOO_SHORT: 'newPassword',
+  PASSWORD_TOO_WEAK: 'newPassword',
+  INVALID_PASSWORD: 'newPassword'
 }
 
-/** 服务端给出的字段名 → 本地 errors 的键 */
+/**
+ * 服务端给出的字段名 → 本地 errors 的键。
+ *
+ * 第 86 轮 · M8 补上「策略」相关的字段：
+ * 服务端可能把策略错误放在 `field: 'policy'` / `policy: { message }`
+ * / `policy_message` 里 —— 不映射的话就会掉进 OTP 分支，
+ * **密码框上的错误被显示到验证码框上**。
+ */
 const FIELD_TO_ERROR_KEY = {
   otp: 'otp',
   code: 'otp',
   verification_code: 'otp',
   newPassword: 'newPassword',
   new_password: 'newPassword',
-  password: 'newPassword'
+  password: 'newPassword',
+  policy: 'newPassword',
+  password_policy: 'newPassword'
+}
+
+/**
+ * 服务端把「密码策略的原因」放在哪些字段里。
+ *
+ * 优先级：policy.message → policy_message → data.message
+ * （message 在非中文界面会被降级掉，所以优先用 policy 里的原文）
+ */
+const readPolicyMessage = (data) => {
+  if (!data || typeof data !== 'object') return ''
+  if (data.policy && typeof data.policy === 'object' && typeof data.policy.message === 'string') {
+    return data.policy.message
+  }
+  if (typeof data.policy_message === 'string') return data.policy_message
+  if (typeof data.policy === 'string') return data.policy
+  if (typeof data.message === 'string') return data.message
+  return ''
 }
 
 /** 从服务端响应里取出「机器可读」的字段名（没有就返回 null） */
@@ -398,33 +428,62 @@ const readErrorField = (data) => {
     const f = data.errors[0]?.field
     if (typeof f === 'string') return f
   }
+  // 第 86 轮 · M8：服务端把策略信息放在 policy / policy_message 里
+  if (data.policy && typeof data.policy === 'object') {
+    if (typeof data.policy.field === 'string') return data.policy.field
+    return 'policy'
+  }
+  if (typeof data.policy_message === 'string') return 'policy'
   return null
 }
 
-/** 把服务端错误落到对应字段上 */
+/** 本地密码策略的失败原因 → i18n key */
+const POLICY_KEY_MAP = {
+  short: 'validation.passwordMinLength',
+  digit: 'validation.passwordNeedsDigit',
+  letter: 'validation.passwordNeedsLetter'
+}
+
+/**
+ * 把服务端错误落到对应字段上。
+ *
+ * 落点顺序（第 86 轮 · M8）：
+ *
+ *   1. 服务端给了**机器可读**的字段（code / field / errors[].field / policy）
+ *      → 直接用；密码策略类一律落 `newPassword`（原来会掉进 OTP 分支，
+ *      把「密码太短」显示到**验证码框**上）
+ *   2. 兜底：先用**本地**密码策略判断当前密码是否不满足策略
+ *      → 能判断就落 `newPassword`
+ *   3. 再落到 `otp`（这个端点上服务端能拒的只有验证码/策略两类）
+ */
 const routeResetError = (data, fallback) => {
   const field = readErrorField(data)
   const key = field ? FIELD_TO_ERROR_KEY[field] : null
 
   // 服务端给了机器可读字段 → 直接用
   if (key) {
-    errors[key] = data?.message || fallback
+    if (key === 'newPassword') {
+      // 中文界面：用服务端那句（更具体）；非中文界面：服务端那句已被降级删掉
+      // → 换成本地化文案（别把 policy.message / messageRaw 的中文甩给泰文/英文用户）
+      const local = describePasswordPolicyFailure(form.newPassword)
+      const zh = locale.value === 'zh-CN'
+      errors.newPassword = data?.message ||
+        (zh ? readPolicyMessage(data) : '') ||
+        (local ? t(POLICY_KEY_MAP[local] || 'validation.password') : t('validation.password'))
+    } else {
+      errors[key] = data?.message || fallback
+    }
     return
   }
 
-  // 兜底：本地再判一次密码策略（与服务端逐条对齐）
+  // 兜底 1：本地再判一次密码策略（与服务端逐条对齐）
   const policy = describePasswordPolicyFailure(form.newPassword)
   if (policy) {
-    const keyMap = {
-      short: 'validation.passwordMinLength',
-      digit: 'validation.passwordNeedsDigit',
-      letter: 'validation.passwordNeedsLetter'
-    }
-    errors.newPassword = t(keyMap[policy] || 'validation.password')
+    errors.newPassword = t(POLICY_KEY_MAP[policy] || 'validation.password')
     return
   }
 
-  // 其余情况按验证码处理（这个端点上服务端能拒的只有验证码/策略两类）
+  // 兜底 2：其余情况按验证码处理（这个端点上服务端能拒的只有验证码/策略两类）
   errors.otp = data?.message || t('user.otpInvalid')
 }
 

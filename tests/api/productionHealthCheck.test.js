@@ -26,7 +26,8 @@ import {
   countRecentErrors,
   summarize,
   formatAlert,
-  readCrashRestartsSinceBaseline
+  readCrashRestartsSinceBaseline,
+  checkInvariantsResult
 } from '../../scripts/production-health-check.mjs'
 
 const NOW = Date.parse('2026-11-29T12:00:00.000Z')
@@ -166,5 +167,44 @@ describe('生产巡检：汇总与告警', () => {
     expect(text).toContain('B')
     expect(text).toContain('坏了')
     expect(text).toContain('2026-11-29')
+  })
+})
+
+/**
+ * 第 86 轮补的用例：基线格式与数据不变量的退出码口径。
+ *
+ * 这两条都是**曾经长期误报**的源头：
+ *   - 基线格式从"纯数字"变成"数字 + 时间戳"（写入方改了）→ 读取方必须两种都认；
+ *   - 基线写空（pm2 失败）→ 必须当"未知"，不能当 0（否则增量 = 累计 → 永久误红）。
+ */
+describe('生产巡检：基线格式与数据不变量退出码', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'health-baseline-fmt-'))
+  const writeBaseline = (v) => {
+    fs.mkdirSync(path.join(tmp, 'logs'), { recursive: true })
+    fs.writeFileSync(path.join(tmp, 'logs/pm2-restart-baseline.txt'), String(v), 'utf8')
+  }
+
+  it('HC-10 新格式基线（数字 + 时间戳）→ 增量按基线算', () => {
+    writeBaseline('202\n# baseline written at 2026-12-05T15:04:05Z\n')
+    expect(readCrashRestartsSinceBaseline(tmp, 202)).toBe(0)
+    expect(readCrashRestartsSinceBaseline(tmp, 205)).toBe(3)
+  })
+
+  it('HC-11 基线文件是空的 → null（未知），不能当成 0', () => {
+    writeBaseline('')
+    expect(readCrashRestartsSinceBaseline(tmp, 202)).toBe(null)
+  })
+
+  it('HC-12 数据不变量：退出码 1/2/3 的口径各不相同', () => {
+    // 1 = 数据真的违规 → 红
+    expect(checkInvariantsResult(1, '2 项检查有数据违规').ok).toBe(false)
+    // 2 = 没跑起来（环境/参数不对）→ 黄（不是"数据坏了"）
+    const notRun = checkInvariantsResult(2)
+    expect(notRun.ok).toBe(true)
+    expect(notRun.level).toBe('warn')
+    // 3 = 查询失败 → 红（查不了 ≠ 没毛病）
+    expect(checkInvariantsResult(3).ok).toBe(false)
+    // 0 = 全部通过 → 绿
+    expect(checkInvariantsResult(0).ok).toBe(true)
   })
 })

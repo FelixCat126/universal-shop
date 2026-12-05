@@ -75,9 +75,9 @@
         </el-table-column>
         <el-table-column :label="t('common.actions')" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button type="primary" link size="small" @click="openEdit(row)">{{ t('partnersMgmt.edit') }}</el-button>
-            <el-button type="warning" link size="small" @click="openPwd(row)">{{ t('partnersMgmt.resetPwd') }}</el-button>
-            <el-button type="danger" link size="small" @click="confirmDelete(row)">{{ t('partnersMgmt.delete') }}</el-button>
+            <el-button type="primary" link size="small" :disabled="loading" @click="openEdit(row)">{{ t('partnersMgmt.edit') }}</el-button>
+            <el-button type="warning" link size="small" :disabled="loading" @click="openPwd(row)">{{ t('partnersMgmt.resetPwd') }}</el-button>
+            <el-button type="danger" link size="small" :disabled="loading" @click="confirmDelete(row)">{{ t('partnersMgmt.delete') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -295,6 +295,9 @@ async function load () {
   // seq 必须在 try 外声明：finally 块会访问它
   const seq = ++partnerLoadSeq
   loading.value = true
+  // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+  // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+  rows.value = []
   try {
     const params = new URLSearchParams({
       page: String(pagination.page),
@@ -425,18 +428,20 @@ async function submitPwd () {
 }
 
 function handleSearch () {
+  autoSearch?.markSearched?.()
   pagination.page = 1
   load()
 }
 
 // 筛选条件改动 → 自动搜索（debounce 300ms），省掉每次"打字后再点搜索"
-useAutoSearch(searchForm, handleSearch)
+const autoSearch = useAutoSearch(searchForm, handleSearch)
 
 
 function resetSearch () {
   searchForm.keyword = ''
   pagination.page = 1
   load()
+  autoSearch?.markSearched?.()
 }
 
 function handlePageChange (page) {

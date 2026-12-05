@@ -1,6 +1,5 @@
 import { Op } from 'sequelize'
 import { formatAmount } from '../../shared/money.js'
-import { LRUCache } from 'lru-cache'
 import sequelize from '../config/database.js'
 import User from '../models/User.js'
 import Order from '../models/Order.js'

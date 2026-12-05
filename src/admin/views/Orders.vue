@@ -321,7 +321,11 @@
 
         <el-table-column :label="t('orders.actions')" width="110" align="center" fixed="right">
           <template #default="scope">
-            <el-dropdown trigger="click" @command="(cmd) => handleOrderAction(cmd, scope.row)">
+            <!--
+              加载中禁用（第 86 轮 · M6）：表格里的行可能还是**旧筛选结果**，
+              这时候点"改状态 / 删除"作用在错的行上。
+            -->
+            <el-dropdown trigger="click" :disabled="loading" @command="(cmd) => handleOrderAction(cmd, scope.row)">
               <el-button size="small">
                 {{ t('orders.actions') }}<AppIcon name="chevronDown" class="el-icon--right"/>
               </el-button>
@@ -1005,6 +1009,9 @@ const loadOrders = async () => {
   const seq = ++orderLoadSeq
   try {
     loading.value = true
+    // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
+    // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+    orders.value = []
     const params = {
       page: pagination.page,
       limit: pagination.limit,

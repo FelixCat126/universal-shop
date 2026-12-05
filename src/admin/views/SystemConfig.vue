@@ -881,7 +881,8 @@ const saveSmsNotify = async () => {
       'boolean',
       t('systemConfig.configDescriptions.smsBusinessEnabled')
     )
-    if (!enabledRes.ok) throw new Error('保存开关失败')
+    // 错误文案走 i18n（第 86 轮）：原来这里写死中文 → 泰文/英文界面也甩中文
+    if (!enabledRes.ok) throw new Error(t('systemConfig.messages.smsNotifySaveFailed'))
 
     const eventsRes = await post(
       'sms_business_events',
@@ -889,7 +890,7 @@ const saveSmsNotify = async () => {
       'text',
       t('systemConfig.configDescriptions.smsBusinessEvents')
     )
-    if (!eventsRes.ok) throw new Error('保存事件失败')
+    if (!eventsRes.ok) throw new Error(t('systemConfig.messages.smsNotifySaveFailed'))
 
     ElMessage.success(t('systemConfig.messages.smsNotifySaved'))
   } catch (error) {

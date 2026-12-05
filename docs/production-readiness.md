@@ -52,10 +52,15 @@
 | 巡检自己过期 | ❌ 没有 | ✅ 有（巡检项：**巡检新鲜度**，上一次结果 >36h 即红） |
 | 备份入口本身活着吗 | ❌ 没有 | ✅ 有（巡检项：**备份定时器**，`universal-shop-backup.timer` 必须 active） |
 
-**巡检现在的实际项目（15 项，按脚本里的顺序）**：
+**巡检项（16 项，按脚本里的顺序）**：
 服务存活、每日备份、恢复演练、接口错误、进程重启次数、弱口令（可选）、
 巡检新鲜度、磁盘使用率、日志目录大小、异地备份、数据不变量、
-遗留临时文件、备份空壳文件、部署前快照、备份定时器。
+遗留临时文件、备份空壳文件、部署前快照、备份定时器、迁移未应用。
+
+> 项数**以 `scripts/production-health-check.mjs` 为准**（脚本里另有一条
+> 「巡检脚本」的失败占位，不算巡检项）。
+> `tests/api/healthCheckItems.test.js` 会把本文档写的数字和脚本实际项数
+> 对上 —— 脚本加了一项而本文档没改，门禁直接红。
 
 另外补了一条以前没有的：**脚本自己出错时也要落一份"失败"结果**。
 以前 `main()` 抛错只 `process.exitCode = 2`、**不写新文件** →
@@ -75,7 +80,7 @@
 | 每日备份 | `universal-shop-backup.timer` 已启用，**每日 02:40**；最近一次 11-29 02:43 成功（192K）；现存 **18 份**（14 天每日 + 2 份部署前快照），共 99M |
 | 备份**能恢复** | 恢复演练**真跑过**：`✅ 演练通过：30 张表恢复内容与备份快照完全一致`（临时库已自动删除） |
 | 恢复演练已自动化 | `universal-shop-restore-drill.timer` 已启用（**每周日 03:30**），演练结果写 `logs/restore-drill.log` |
-| 生产巡检 | `universal-shop-health-check.timer` 已启用（**每日 09:10**）；第 73 轮把巡检从 6 项扩到 **15 项**（新增磁盘 / 异地备份 / 数据不变量 / 巡检新鲜度 / 临时文件 / 部署前快照 / 备份定时器 / 日志大小），并补上"脚本自身出错也要落失败结果" |
+| 生产巡检 | `universal-shop-health-check.timer` 已启用（**每日 09:10**）；第 73 轮把巡检从 6 项扩到 **16 项**（新增磁盘 / 异地备份 / 数据不变量 / 巡检新鲜度 / 临时文件 / 部署前快照 / 备份定时器 / 日志大小 / 迁移未应用），并补上"脚本自身出错也要落失败结果"。**当前项数见上文「巡检项（16 项）」** |
 | HTTPS 证书 | Let's Encrypt，`eshop.cider-bar.com`，有效期至 **2027-02-04** |
 | HSTS | `strict-transport-security: max-age=31536000; includeSubDomains` |
 | HTTP/3 广告 | `alt-svc: h3=":443"; ma=86400`（`always`，错误页也带） |
@@ -198,11 +203,28 @@
 
 | 套件 | 结果 |
 |---|---|
-| vitest（api + integration） | **1496** 通过 / 206 文件 |
-| vitest vue | **207** 通过 / 34 文件 |
-| playwright（两个 project） | **203** 通过 / 1 skipped / 204 条 |
-| eslint | **0 error**（1108 warning 是历史存量） |
+| vitest（api + integration） / vitest vue / playwright | **见 `docs/test-counts.md`**（自动生成，勿手抄）。口径：定义数 = 源码里的用例条数；执行数 = vitest 1:1、playwright 定义数 × 2（两个 project 各跑一遍） |
+| eslint | **0 error / 1041 warning** —— `no-unused-vars` **0**（第 84 轮体检时是 28 处，后端线已清零）；剩下是 `indent` 843 / `quotes` 173 / `comma-dangle` 25 这类风格项。`npm run lint` 以 error 为阻断条件，所以这些 warning **不会**让流水线红，但"lint 干净"这句话目前不成立 |
 | 生产数据不变量 | **25/25 通过** |
+
+### eslint 现状（第 84 轮实测口径）
+
+- 命令：`npx eslint src --ext .js,.vue`（扫 317 个文件）。
+- 结果：**0 error / 1041 warning**，其中 **`no-unused-vars` = 0**。
+- 第 84 轮体检时 `no-unused-vars` 曾有 **28** 处（全在 `src/server/**`）：
+  `app.js`（`DataTypes`、`getRuntimeMetrics`）、`config/database.js`（`options`）、
+  `addressController.js`（`full_address`）、`administrativeRegionController.js`（`formatRegion`）、
+  `administratorController.js`（`superAdmin`）、`cartController.js`（`Op`）、
+  `exportController.js`（`XLSX`）、`notificationController.js`（`Op`）、
+  `statisticsController.js`（`LRUCache`）、`systemConfigController.js`（`config`）、
+  `userController.js`（`Address`、`Cart`）、`errorHandler.js`（`next`）、
+  `014_orders_shipped_at_timestamptz.js`（`queryInterface`、`sequelize`）、
+  `AdministrativeRegion.js`（`locale`）、`Administrator.js` / `Partner.js` / `User.js`
+  （各自的 `password`）、`seeds/index.js`（`Order`、`admin`）、
+  `exportJobService.js`（`UserCoupon`、两处 `tz`）、`partnerCsvService.js`（`ids`）、
+  `passwordResetService.js`（`logger`）、`userCsvService.js`（`crypto`）
+  —— **后端线已在本轮清零**（本轮复查 `no-unused-vars` = 0）。
+- warning 数本身也会漂（下面这行是快照）：想拿准确数字就自己跑一次 eslint。
 
 ---
 

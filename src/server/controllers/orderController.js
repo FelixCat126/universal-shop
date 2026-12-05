@@ -40,6 +40,43 @@ import { respondDbError } from '../utils/dbInputError.js'
 const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100
 
 /**
+ * 业务错误码白名单（第 85 轮）。
+ *
+ * ## 为什么不能"有 code 就算业务错误"
+ *
+ * **Node 内建错误也带 `.code`**：
+ *   - `TypeError` → `ERR_INVALID_ARG_TYPE`
+ *   - `RangeError` → `ERR_OUT_OF_RANGE`
+ *   - 系统错误（`EACCES` / `ECONNREFUSED`…）→ 也带
+ * 而 Sequelize 的错误类**不带** `.code`。
+ *
+ * 第 84 轮写的是"err.code 是非空字符串 → isBusiness = true"，
+ * 于是这些**内部异常**被判成业务错误 → 返回 **400 + 原始 error.message**，
+ * 把内部细节（函数名、字段名、SQL 片段）直接外泄给了客户端。
+ *
+ * 口径：**只有我们自己定义的 code** 才算业务错误 ——
+ * 前缀命中（PHONE_ / ACCOUNT_ / EMAIL_ / PASSWORD_ / GUEST_）或命中精确值。
+ * 白名单外一律按内部错误处理（500 + 通用文案，不外泄）。
+ */
+const BUSINESS_ERROR_CODE_PREFIXES = ['PHONE_', 'ACCOUNT_', 'EMAIL_', 'PASSWORD_', 'GUEST_']
+const BUSINESS_ERROR_CODES = new Set([
+  'PHONE_INVALID',
+  'PASSWORD_POLICY_FAILED'
+])
+
+/**
+ * 这个 code 是不是我们自己定义的业务错误码。
+ * @param {unknown} code
+ * @returns {boolean}
+ */
+export function isBusinessErrorCode (code) {
+  if (typeof code !== 'string' || !code) return false
+  const normalized = code.toUpperCase()
+  if (BUSINESS_ERROR_CODES.has(normalized)) return true
+  return BUSINESS_ERROR_CODE_PREFIXES.some(prefix => normalized.startsWith(prefix))
+}
+
+/**
  * 订单列表「统计卡片」的短缓存 —— 见 utils/statsCache.js。
  * 写时失效挂在模型层（订单任何写入立刻清），不用在控制器里手写。
  */
@@ -607,10 +644,15 @@ class OrderController {
            * 第 84 轮：优先用**结构化 code** 判定，不再靠匹配中文 message ——
            * 前端在非中文界面会把中文 message 降级掉，靠文案分流会失明。
            * code 缺失时（第三方库抛错等）才回退到中文正则。
+           *
+           * 第 85 轮：code 必须**命中白名单**才算业务错误（见 isBusinessErrorCode）——
+           * Node 内建错误也带 .code（ERR_INVALID_ARG_TYPE 等），
+           * "有 code 就是业务错误"会把内部异常判成业务错误、
+           * 连原始 error.message 一起外泄。
            */
           const errCode = typeof error?.code === 'string' ? error.code : null
           const isBusiness = errCode
-            ? true
+            ? isBusinessErrorCode(errCode)
             : /已被注册|已被禁用|无法自动注册|无效|不符合/.test(error?.message || '')
           const businessMessage = isBusiness ? error.message : '账号创建失败，请稍后重试'
           return res.status(isBusiness ? 400 : 500).json({

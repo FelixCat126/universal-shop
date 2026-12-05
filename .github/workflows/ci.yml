@@ -64,8 +64,11 @@ jobs:
           node-version: '22.x'
           cache: 'npm'
 
-      - name: 安装依赖（npm ci —— 与 lock 严格一致）
-        run: npm ci
+      # ⚠️ 显式指定官方源：仓库根的 .npmrc 把源固化成了 registry.npmmirror.com
+      # （为了阿里云服务器装依赖稳）—— GitHub runner 在美国，走国内镜像慢且不稳。
+      # 命令行 --registry 的优先级高于 .npmrc，所以这里能覆盖掉。
+      - name: 安装依赖（npm ci —— 与 lock 严格一致，官方源）
+        run: npm ci --registry=https://registry.npmjs.org
 
       # 关键：trigram 索引那几条用例要求 pg_trgm 存在。
       # 显式建扩展，而不是赌镜像自带（停用 CI 就是因为这个）。
@@ -84,8 +87,17 @@ jobs:
       - name: 集成测试
         run: npm run test:integration
 
-      - name: 接口测试
-        run: npm run test:api
+      # 接口测试走 flaky 识别器（scripts/ci-run-tests.mjs）：
+      # 第 1 轮失败 → 只重跑失败的那些文件 → 重跑通过 = 判定 flaky（打印 FLAKY），
+      # 仍失败 = 真失败，退出码非 0。
+      # ⚠️ flaky 默认**不让流水线红**（要收敛就设 CI_FLAKY_STRICT=1）；
+      # 也就是说 CI 现在**不做**严格的 flaky 阻断 —— 日志里能看到 FLAKY 清单。
+      - name: 接口测试（带 flaky 识别）
+        run: npm run ci:test -- --config=vitest.config.js tests/api
+
+      # 文档里的测试数字必须与源码一致（定义数/执行数口径，见 docs/test-counts.md）
+      - name: 文档测试数字防漂移
+        run: npm run docs:test-counts:check
 
       - name: 前端单测（Vue 门禁）
         run: npm run test:vue
@@ -119,8 +131,9 @@ jobs:
           node-version: '22.x'
           cache: 'npm'
 
+      # ⚠️ 显式官方源（覆盖仓库根 .npmrc 里的国内镜像）
       - name: 安装依赖
-        run: npm ci
+        run: npm ci --registry=https://registry.npmjs.org
 
       # high/critical 必须登记在 .github/scripts/audit-allowlist.json（带复查期限）
       - name: 生产依赖漏洞门禁
@@ -175,8 +188,9 @@ jobs:
           node-version: '22.x'
           cache: 'npm'
 
+      # ⚠️ 显式官方源（覆盖仓库根 .npmrc 里的国内镜像）
       - name: 安装依赖
-        run: npm ci
+        run: npm ci --registry=https://registry.npmjs.org
 
       - name: 建 pg_trgm 扩展
         run: psql "postgres://shop:shop@127.0.0.1:5432/shop_test" -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"

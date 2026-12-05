@@ -155,7 +155,7 @@ AdministrativeRegion.getSubDistricts = function(districtId, locale = 'th-TH') {
 }
 
 // 静态方法：根据邮编查找区域
-AdministrativeRegion.getByPostalCode = function(postalCode, locale = 'th-TH') {
+AdministrativeRegion.getByPostalCode = function(postalCode, _locale = 'th-TH') {
   return this.findOne({
     where: {
       postal_code: postalCode,

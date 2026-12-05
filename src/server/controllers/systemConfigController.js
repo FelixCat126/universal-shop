@@ -384,7 +384,7 @@ class SystemConfigController {
             message: '业务时区必须是有效的时区名（如 Asia/Bangkok、Asia/Shanghai）'
           })
         }
-        const config = await SystemConfig.setConfig(
+        await SystemConfig.setConfig(
           key,
           tz,
           'text',

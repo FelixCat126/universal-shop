@@ -327,7 +327,7 @@
                   v-model="orderForm.referral_code"
                   type="text"
                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  :placeholder="t('referral.placeholder') || '请输入推荐码'"
+                  :placeholder="t('referral.placeholder')"
                 />
                 <p class="text-gray-500 text-xs mt-1">
                   {{ t('referral.checkoutHint') || '填写推荐码可享受相关优惠，注册时将自动关联推荐人' }}
@@ -1557,11 +1557,87 @@ const isPhoneRegisteredError = (data) => {
   return PHONE_REGISTERED_PATTERN.test(String(raw))
 }
 
-/** 「手机号已注册」→ 本地化提示 + 引导去登录（游客没法自动注册了） */
+/**
+ * 跳登录前暂存的结算信息（第 86 轮 · M10）
+ *
+ * 「手机号已注册」→ 游客没法自动注册 → 必须去登录。
+ * 原来 `router.push('/login')` **不带 redirect** → 登录完回到首页，
+ * 用户辛辛苦苦填的收货信息**全没了**，只能从头再来一遍。
+ *
+ * 这里把**非敏感**的表单字段暂存在 sessionStorage（同源、关标签页即失效），
+ * 登录后回到结算页时再填回去。
+ *
+ * ⚠️ 只存下面 CHECKOUT_PENDING_FIELDS 里列出的字段：
+ *    **不存**账号、令牌、支付信息，也**不存**备注（自由文本，可能夹带敏感内容）。
+ */
+const CHECKOUT_PENDING_KEY = 'checkout_pending_form'
+
+/** 允许暂存的字段（白名单：只存表单字段，不存任何账号/令牌/支付信息） */
+const CHECKOUT_PENDING_FIELDS = [
+  'contact_name',
+  'contact_country_code',
+  'contact_phone',
+  'province',
+  'city',
+  'district',
+  'detail_address',
+  'postal_code',
+  'address_type',
+  'delivery_address',
+  'payment_method',
+  'referral_code'
+]
+
+/** 把当前填好的结算信息暂存起来 */
+const stashCheckoutForm = () => {
+  try {
+    const snapshot = {}
+    for (const key of CHECKOUT_PENDING_FIELDS) {
+      const value = orderForm[key]
+      if (typeof value === 'string' && value) snapshot[key] = value
+    }
+    sessionStorage.setItem(CHECKOUT_PENDING_KEY, JSON.stringify(snapshot))
+  } catch (e) {
+    // sessionStorage 不可用（隐私模式）→ 就这样，用户重填
+  }
+}
+
+/** 登录后回到结算页：把暂存的结算信息填回去 */
+const restoreCheckoutForm = () => {
+  try {
+    const raw = sessionStorage.getItem(CHECKOUT_PENDING_KEY)
+    if (!raw) return false
+    // 先删掉：只恢复一次，避免下次进来又被旧数据盖住
+    sessionStorage.removeItem(CHECKOUT_PENDING_KEY)
+    const snapshot = JSON.parse(raw)
+    if (!snapshot || typeof snapshot !== 'object') return false
+    let restored = false
+    for (const key of CHECKOUT_PENDING_FIELDS) {
+      const value = snapshot[key]
+      if (typeof value === 'string' && value) {
+        orderForm[key] = value
+        restored = true
+      }
+    }
+    return restored
+  } catch (e) {
+    return false
+  }
+}
+
+/**
+ * 「手机号已注册」→ 本地化提示 + 引导去登录（游客没法自动注册了）
+ *
+ * 第 86 轮 · M10：带上 redirect，登录后**回到结算页**，
+ * 并把填好的收货信息暂存 → 登录后自动填回。
+ */
 const showPhoneRegisteredHint = () => {
   showMessage(t('user.phoneRegisteredLoginFirst'), 'error')
+  stashCheckoutForm()
   trackTimer(setTimeout(() => {
-    if (router.currentRoute.value.name === 'Checkout') router.push('/login')
+    if (router.currentRoute.value.name === 'Checkout') {
+      router.push({ path: '/login', query: { redirect: '/checkout' } })
+    }
   }, 2000))
 }
 
@@ -1802,6 +1878,14 @@ onMounted(async () => {
     if (codDisabled.value && orderForm.payment_method === 'cod') {
       orderForm.payment_method = 'online'
     }
+
+    /**
+     * 恢复「跳登录前暂存」的结算信息（第 86 轮 · M10）。
+     *
+     * 必须放在 loadAddresses() **之后**：登录用户会自动选中已保存的地址并
+     * 覆盖表单，而用户从游客流程带回来的地址才是他刚才填的 → 以它为准。
+     */
+    restoreCheckoutForm()
 
     // 初次报价（满减摘要）
     loadQuote()

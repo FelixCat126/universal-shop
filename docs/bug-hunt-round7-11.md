@@ -8288,3 +8288,84 @@ Redis 契约用例不再静默跳过（新增 **SR-0**：探测不到 Redis 直�
 - "鉴权中间件多密钥轮试可提权"**不成立**：那是可选认证把员工令牌当匿名。
 - "生产没有 `CAPTCHA_SECRET`"**不成立**：实测存在、63 字符、非占位值（所以新校验不会让服务起不来）。
 - `errorHandler.js` "有 2 个既有 lint error"**不成立**：实测 0 error（1 个 warning）。
+
+### 84.5 第二次体检：查出了什么
+
+**方法**：4 个并行只读探查（后端安全与一致性 / 测试有效性与代码质量 / 运维部署与可观测性 / 前端三端），
+全部只看代码 + 实跑只读校验，**不连生产**；我逐条核实后分派修复。
+
+**规模**：后端 13（5 中等 + 8 轻微）、测试 18（2 严重 + 8 中等 + 8 轻微）、运维 22（2 严重 + 13 中等 + 7 轻微）、前端 17（11 中等 + 6 轻微）。
+
+**没有**资损 / 数据丢失 / 白屏级问题。但这一轮最值得记的不是数量，而是**同一个形状反复出现：东西做了，但没做到它声称的那件事**。
+
+- **CT-1（前端契约反查）是空过护栏**：扫描器只认同文件内 `api.get(` 字面量 + 700 字符窗口内的 `data.data.X`；实测全三端只认出 11 个调用点、3 个进入核对，而**这 3 个全部拿不到 200**（两个实际是 `api.post` → GET 404，一个要用户令牌而测试发的是管理员令牌）→ `problems` 恒空 → **断言恒真**。第 84 轮之前是「已核对 0 个」，之后**仍是 0 个**。结构性原因：管理端调用在 `src/admin/api/*.js`、字段读取在 `views/*.vue`，跨文件永远配不上对。
+- **文档防漂移闸门既红又没接线**：`gen-test-counts.mjs --check` 当时 exit 1（文档写 vue 文件数 45、实测 53），而 `ci.yml` 里**根本没有这一步** —— README 却写着「CI 里用 --check 防止再次漂移」。
+- **审计门禁必红**：白名单是按「只有 tar 是 high」的旧快照写的，漏洞库天天变 → `vue-i18n` 11.4.16 及两个 `@intlify/*` 未登记 → 每次 push/PR 的 `security-scan` 都失败。门禁从「拦住问题」变成「天天报红」，迟早被当噪音忽略。
+- **自动回滚只回滚代码、不回滚数据库结构，回滚后还不复探健康** → 旧代码遇到新 schema 可能起不来，而运维从输出里**分不清「回滚成功」和「回滚后服务仍是坏的」**。
+- **巡检三处假绿 / 假红**：`du -sk` 对软链恒返回 0（新结构下 `logs` 就是软链 → 「日志目录大小」永远绿）；空壳备份只扫 `backups/` 顶层（每日备份是 `backups/<时间戳>/shop.sql.gz` → 第 71 轮在生产踩到的正是这种空壳，巡检却看不见）；PM2 基线文件为空时被当成 0 → 增量变成累计 → 永久误红「崩溃重启 200 次」。
+- **两条用户看得见的错位**：管理端 axios 路径与 store 路径的 locale 口径不一致 → 新浏览器首次进管理端（中文界面）时，服务端的中文报错被降级进 `messageRaw` 而调用点只读 `message` → 用户只看到英文兜底，具体原因彻底消失；成功响应里的中文**不降级** → 泰文 / 英文门户里仍会甩一句中文。
+- **四个门禁粒度太粗**：a11yDialog 按文件判定（同文件第二个弹窗没有 dialog 语义照样通过）、adminLoadSeq 的正则可被空格绕过（写成 `loading.value=true` 就整页跳过检查）、组件单测缺口门禁用子串匹配（把注释和路由名断言里的词当覆盖 —— 真实未覆盖组件从 16 纠正为 **53**）、硬编码中文扫描器漏 4 类（`ElMessage('...')`、`const errorText='...'`、`throw new Error('...')`、`window.alert`、以及平铺的 `src/partner/router.js` 完全没被扫）。
+
+### 84.6 修复：九条线 + 我自己
+
+**A 后端副作用**（11 项）：脱敏从「子串黑名单」改成「先白名单后黑名单」（`country_code`/`postal_code`/`currency_code`/`referral_code`/`avatar_url`/券码不再被 `code`/`url` 误伤，真凭证仍挡住）；审计截断保留导入失败明细（`failed`/`skipped`/`errors`/`invalid`，50 条上限 + `failedTruncated` 计数）；迁移 `up()` 返回 `skipped` 单独记入 `deferred`、启动时 `logger.error` + 控制台告警、巡检新增「迁移未应用」项；advisory lock 收敛到 `utils/schemaLock.js` 并覆盖 seeder DDL 与三个迁移 CLI；`orderController` 只认业务错误码白名单（Node 内建 `ERR_*`/`EACCES` 不再当业务错误外泄）；公开注册接口补 `PHONE_ALREADY_REGISTERED`/`EMAIL_ALREADY_REGISTERED`/`DUPLICATE`；改密失败计数限流（10 次/15 分，`skipSuccessfulRequests`）；深度超限返回 `[truncated]` 而不是 `null`；新增 `scripts/db/redact-operation-log-credentials.mjs`（默认 dry-run，只打印命中行数与**键名**，绝不打印值）。
+
+**B 前端三端**（11 中等 + 6 轻微 + 4 门禁）：管理端 locale 抽成共享 helper；`demoteServerMessage` 改成「带 `data` 载荷的成功消息保留、纯文案成功消息也降级」；`useModalDialog` 补 focus trap + 背景 `inert` + Esc 捕获阶段 + 弹窗栈（只关最上层）；两个漏网弹窗补 dialog 语义并接线；三个次级 loader 补序号守卫；15 个管理端列表页统一「筛选清空旧行 + 行级操作在 loading 时禁用」；a11yDialog 改 template AST 逐元素判定（class 顺序无关）、adminLoadSeq 改逐函数判定、组件缺口门禁改解析 import 语句、硬编码中文扫描器收紧并把新扫出的 3 处存量违规改成 i18n。
+
+**C1 运维**：`vue-i18n` 升到 11.4.25 让审计门禁回绿，并给门禁加「白名单条目已不再需要」的反向体检；生成的 `ecosystem.config.cjs` 写死 `interpreter`（默认 `/usr/local/bin/node`，`DEPLOY_NODE_BIN` 可覆盖）并让 `check-runtime-compat.mjs` 核对 PM2 实际 `exec_interpreter`；systemd 巡检单元从 Node 18 换成 Node 22；产物补 `deploy/`；一键部署脚本正式入库（逐行核查无硬编码凭据）并删掉已分叉的 `.example.sh`；新增 `.npmrc` 固化镜像源 + `replace-registry-host=npmjs`；部署前探测 Redis 并给可执行提示 + `npm run test:setup:all`；巡检从营业时段 09:10 挪到 04:10；弱口令扫描默认关；部署后跑一次凭据清理 **dry-run**（绝不自动 `--apply`）。
+
+**C2 巡检与回滚**：三态（未配置 = 黄灯 / 坏了 = 红灯 / 正常）+ 报告新增「未配置项」计数；回滚后复探健康并用退出码 **10 / 11 / 12** 区分「回滚成功且健康 / 回滚后仍不健康 / 未回滚需人工」；部署前判定「本次**新增**不可逆迁移」→ 禁止自动回滚、要求人工确认（口径与 `package.sh` 探测器逐字一致）；健康门禁从固定 30 秒改成总时长上限（默认 180 秒）+ 回滚前宽限窗口；空基线视为未知；空壳扫描递归到 `backups/*/shop.sql.gz`；`du -skL`；三处「迁移没取锁」的脚本补上 `withSchemaLock`；锁 id 统一从 `schemaLock.js` 导入。它还修掉两个**会让部署直接崩**的真 bug：`$var` 紧跟全角字符在 UTF-8 locale 下会被 bash 并进变量名、`set -u` 直接退出（7 处）；以及自己引入的 ESM 模块缓存 + `close()` 问题。
+
+**D 测试与文档**：CT-1 重写成**跨文件**关联（先收集 `src/*/api/*.js` 的 URL → 导出函数，再在 views/stores 里找调用点与字段读取），实测**核对 55 个调用点 / 42 个接口**（改造前 0），并加 `checked.length > 0` 的命门断言；文档数字统一为「定义数 / 执行数」两列并由脚本生成、`--check` 归零且接进 CI；测试 Redis 只认 `TEST_REDIS_URL`（不再回退 `REDIS_URL`，避免测试写进共享 / 生产 Redis）；两张契约白名单加 `reviewBy` 到期检查 + 反向检查；新增 OA-8（18 个挂载 router / 191 条路由与 openapi.json 零缺口）；CHANGELOG 补第 84 轮的安全修复。
+
+**E openapi 契约**（修复过程中新查出的问题）：`docs/openapi.json` 的响应结构与控制器真实返回有 **263 处**不一致、涉及 43 个 GET 操作（例：`GET /api/admin/users` 文档写 `data.{list,total,page,pageSize,totalPages}`，真实是 `data.{users,pagination{...},stats{...}}`）。根因是 `routeSchemas.js` 的手写登记表过期 —— **前端是对的，文档是错的**。已按真实响应逐条改正并重新生成 `docs/openapi.json` 与 `src/types/api.d.ts`（159 条路径零增删），新增 `tests/api/openapiResponseShape.test.js` 覆盖 76 个 GET 的顶层 / data 层 / 数组元素层字段集合双向比对。
+
+**F 降开销**：数据不变量每条检查加独立 `statement_timeout`（用 `SET LOCAL`，不污染池里别的业务查询）+ 8 条反连接标 `heavy` + `INVARIANTS_SKIP_HEAVY` / `INVARIANTS_SKIP_DEFENSIVE`（**默认都不跳**，避免静默少查）；新增迁移 `023_invref_child_column_indexes.js`（10 个外键子列 / 时间列索引，`CONCURRENTLY` + 幂等 + 「首列已覆盖就不建」预检 + `down()` 只删自己建的）；弱口令扫描改并发（本地 21 账号实测 8477ms → 2215ms，启动前设 `UV_THREADPOOL_SIZE=8` 时 → 1152ms，命中逐条一致）。
+
+**G 门禁**：5 个新门禁（回滚策略 6 分支 + 退出码语义、不可逆探测器 + 与 `package.sh` 的口径漂移门禁、巡检三态每个入口、假数据回归、健康窗口总时长与宽限窗口），既有文件只追加；每个门禁都做了**真反向验证**（把实现弄坏必须红，实际红灯输出逐条记录）。
+
+**我自己**：28 处 `no-unused-vars` 归零（真死代码删掉；「解构丢弃密码字段」用 `ignoreRestSiblings`，Express 错误中间件第四参与迁移 `down` 位置参数用 `_` 前缀）；密码重置错误响应补机器可读 `field`（`PASSWORD_POLICY_FAILED` → `new_password`、`OTP_INVALID` → `otp`）；`deploy.env.example` 修掉 `DEPLOY_HEALTH_RETRIES=10` 这个语义陷阱并补 6 个新变量；发现这 6 个变量**此前没有转发到服务器端**（写了也不生效）并补上转发；把 F 留下的衔接缺口补完 —— 单条检查超时此前会被归进「查询失败」并报红写「连接/权限问题」，改成独立退出码 **4**、巡检按黄灯处理；systemd 巡检单元补 `INVARIANTS_STATEMENT_TIMEOUT_MS=5000` / `UV_THREADPOOL_SIZE=8` / `WEAK_SCAN_CONCURRENCY=8`；`deploy/RUNTIME.md` 新增「巡检与校验的环境变量」表；按 G 的发现修掉基线临时文件泄漏、汇总把「未配置」重复计入黄灯、以及空壳扫描 50 个上限的**静默漏检**（用不可枚举属性带出 `truncated`）。
+
+### 84.7 门禁与验证
+
+**新增 / 收紧的门禁**（一律要求「真能红」，并做了反向验证）：
+
+- **契约与文档**：CT-1 重写为跨文件关联并加 `checked.length > 0` 命门，实测核对 **55 个调用点 / 42 个接口**（改造前 **0**）；CT-5/CT-6 给两张白名单加 `reviewBy` 到期检查与「登记项不再需要」反向检查；OA-8 断言 18 个挂载 router / 191 条路由与 `openapi.json` 零缺口；新增 `openapiResponseShape.test.js`（76 个 GET 的真实响应 vs 文档字段集合，顶层 / data 层 / 数组元素层双向比对，7 条例外带 `reviewBy`，护栏自身带 `checked.length >= 60` 命门）；`docs:test-counts:check` 接进 CI，表格拆成「定义数 / 执行数」。
+- **巡检与部署**：`deployRollbackPolicy`（6 个分支 + 退出码 10/11/12 + 落盘结局 + 基线写入 + 能在 bash 3.2 下 source）、`deployIrreversibleDetector`（含与 `package.sh` 探测器的**口径漂移门禁**）、`healthCheckTriState`（三态每个入口 + 退出码 0/1/2/3/4/9 + `notConfiguredCount`）、`healthCheckFakeData`（软链大小 / 每日备份空壳 / 空基线 / 50 上限 `truncated`）、`deployHealthWindow`（总时长截止 + 宽限窗口）、`deployScriptSyntax`（`bash -n` + 坏参数替换 + `$var` 紧跟全角字符）、`healthCheckItems`（巡检项数 16 与文档一致）。
+- **前端**：`a11yDialog` 改 template AST 逐元素判定（class 顺序无关）、`adminLoadSeq` 改逐函数且容忍空格、`coverage.componentTests` 改解析 import 语句（真实未覆盖组件从 16 纠正为 **53**）、`hardcodedChinese` 扫描器收紧；新增 `adminLocale`（axios 与 store 同一 locale 口径）、`useModalDialog`（focus trap / Esc 栈）、`adminAutoSearchDedupe`（手动搜索不重复发请求）。
+- **静态**：`no-unused-vars` 从 warn 提成 **error**（28 处存量清零之后）；eslint 现状 **0 error / 1041 warning**（全是风格类）。
+
+**反向验证**（都真做过，红灯输出逐条记录在各自的交付报告里）：把 `du -skL` 改回 `du -sk` → `expected 0 to be greater than or equal to 102400`；把空基线解析改回 `Number('')` → `expected 202 to be null`；把健康窗口改回固定 30 秒 → `拖了 29495ms`；把不可逆分支短路 → `expected 'ROLLBACK' to be 'MANUAL_IRREVERSIBLE'`；拿掉 openapi 字段比对 → `文档声明了，但真实响应里没有`；把弹窗 class 写成 `inset-0 fixed` 并删语义 → a11y 门禁红并点名文件；把 `loading.value = true` 改成无空格并删守卫 → loadSeq 门禁红；拿掉自动搜索去重判定 → `重置后不该再自动搜一次: expected spy to be called +0 times, but got 1 times`；在 `/tmp` 副本上 reintroduce 部署脚本的两类坏写法 → 语法门禁 3 条红。
+
+**全量回归（顺序执行，避免抢 PG / 端口）**：
+
+| 阶段 | 结果 |
+|---|---|
+| `npm run build:all` | 三端均构建通过 |
+| `npm run test:vue` | **56 文件 / 326 例** 全绿 |
+| `npm run test:api` | **218 文件 / 1595 例** 全绿 |
+| `npm run test:integration` | **13 文件 / 105 例** 全绿 |
+| `npx playwright test` | **261 通过 / 1 skipped / 0 失败** |
+| `node .github/scripts/audit-gate.mjs` | exit 0（high 只剩已登记的 `tar`） |
+| `gen-test-counts --check` / `generate-openapi --check` / `generate-api-types --check` | 全部 exit 0 |
+
+**回归过程中抓到并修掉的问题**（只有真跑才暴露，值得单独记）：
+
+1. `src/portal/App.vue` 引用 `../utils/seo.js`，但它在 `src/portal/` 下，正确是 `./utils/seo.js` → **构建失败**。SFC 语法校验查不出模块解析问题，只有真构建能抓。
+2. e2e CI-3 失败：trace 显示下拉**确实打开了**，但菜单项在点击前被 `element was detached from the DOM`（表格行重渲染销毁了已打开的 popper），随后 `getByText('下架').first()` 命中**固定列隐藏副本行**里的菜单项 → 永远 not visible → 90s 超时。已把清理助手改成「限定可见 popper + 失败就重点一次操作（最多三次）」。
+3. 「输入即搜」有**两条通道**（`useAutoSearch` 300ms + `Products.vue` 本地 500ms watch），且手动搜索不会取消待执行的自动搜索 → 同一组条件**发两次请求**。已把 composable 改成按条件快照去重、7 个页面接上 `markSearched()`、删掉重复的本地 watch。
+4. 部署闸门里写成 `"${( ... )}"`（坏的参数替换）→ 真跑到那行会 `bad substitution` **中止部署**；`bash -n` 查不出来。已修并加门禁。
+5. api 套件 1 例 favicon 404：是 `dist/` 被清空后构建失败造成的**假失败**（复跑 10/10 绿），不是回归。
+
+**已知缺口（没修 / 没验证）**：
+
+- 105 个**写接口**的响应形状只抽查了 4 处，其余 101 个未逐条核对（CT-1 与新门禁都只 live-call GET，因为写接口有副作用）。
+- `openapi.json` 深层嵌套只比到「键集合」，**未比对类型 / 可空性**（真实响应里 DECIMAL 是字符串、文档写 number 这类差异未修）。
+- `DEPLOY_POLICY_ONLY=1` 在第 288 行就 `return`，导致 `rollback_to_previous` / `deploy_failed` 取不到；门禁改用「从源码原样抽取函数」绕过（抽不到就红）。要修得把主流程包进条件分支，部署前动它风险太大。
+- 自动回滚**只回滚代码、不回滚数据库结构** —— 这是设计取舍，`deploy/RUNTIME.md` 已写清人工恢复步骤（`migrate:rollback` + predeploy 快照）。
+- 未在生产做过「真部署失败 → 自动回滚 → 复探健康」的**端到端演练**（判定逻辑是函数级干跑 + 门禁）。
+- 弱口令扫描的自适应超时未在上千账号的库上实测。
+- e2e 夹具缺 `uploads/products/e2e-fixture-800x600.png`（商品图 404、行里显示「加载失败」）—— 既有欠账，本轮未修。
+- 生产 `operation_logs` 里 2 条历史明文凭据行需要人工执行 `--apply`（部署脚本只跑 dry-run，绝不自动改库）。
+
+> 编号说明：代码注释里出现的「第 85 轮」「第 86 轮」是各修复线对同一批改动的**批次标记**（先做的一批标 85、回归中追加的一批标 86），文档统一记在第 84 轮的 84.5~84.8 下；下一轮起统一编号。
