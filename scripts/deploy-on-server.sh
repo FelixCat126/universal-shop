@@ -136,9 +136,24 @@ const listFiles = (dir) => {
 const appliedSet = await (async () => {
   try {
     const root = path.resolve(newDir, "../../..")
-    // ⚠️ 必须先 chdir 到版本根目录（第 86 轮修）：config/database.js 里的 dotenv 是按 **cwd**
-    //   找 .env 的 —— 不切目录就拿不到 DATABASE_URL → 连不上库 → appliedSet=null
-    //   → 保守地把**所有**迁移都当成新增 → 早已上线的 014 也会把部署拦下来。
+    // ⚠️ 必须**自己**把版本根目录的 .env 读进 process.env（第 86 轮修）：
+    //   config/database.js **不读 .env**（读 .env 的是 app.js），只 import 它的话
+    //   DATABASE_URL 是空的 → 走默认回退地址 → 生产上报
+    //   `password authentication failed for user "shop"` → appliedSet=null
+    //   → 保守地把**所有**迁移都当成「新增」→ 早已上线的 014 把部署拦下来。
+    //   （scripts/check-data-invariants.mjs 早就因为同样的原因踩过这个坑。）
+    try {
+      const envText = fs.readFileSync(path.join(root, ".env"), "utf8")
+      for (const line of envText.split("\n")) {
+        if (line.trim().startsWith("#")) continue
+        const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line)
+        if (!m) continue
+        let v = m[2].trim()
+        v = v.replace(/^["']|["']$/g, "")
+        if (process.env[m[1]] === undefined) process.env[m[1]] = v
+      }
+    } catch { /* 没有 .env 就靠继承的环境变量 */ }
+    // 再 chdir 到版本根目录：有些模块按 cwd 找 .env
     try { process.chdir(root) } catch {}
     const dbPath = path.join(root, "src/server/config/database.js")
     const { default: sequelize } = await import(pathToFileURL(dbPath).href)
@@ -149,7 +164,10 @@ const appliedSet = await (async () => {
     } finally {
       await sequelize.close().catch(() => {})
     }
-  } catch {
+  } catch (e) {
+    // ⚠️ 不再静默吞掉（第 86 轮）：读不到库就按最保守处理（全部算新增），
+    //   但**必须把原因写进部署日志** —— 否则运维只看到「新增了不可逆迁移」却不知道为什么。
+    console.error("⚠️  探测器读不到 schema_migrations（" + (e && e.message ? e.message : e) + "）→ 按最保守处理：本次所有不可逆迁移都算新增")
     return null
   }
 })()
@@ -177,7 +195,8 @@ for (const f of listFiles(newDir)) {
 process.stdout.write(out.join("\n"))
 NODE_EOF
 )"
-  node --input-type=module -e "$script" "$new_dir" "$prev_dir" 2>/dev/null || true
+  # 不再屏蔽 stderr（第 86 轮）：探测器读不到库时会把原因打出来，部署日志里看得见
+  node --input-type=module -e "$script" "$new_dir" "$prev_dir" || true
 }
 
 print_recovery_hints () {
