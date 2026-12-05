@@ -42,16 +42,9 @@ VERSION="$(node -p "require('./package.json').version" 2>/dev/null || echo "1.2.
 # 产物名（第 73 轮起带 commit sha）：universal-shop-v<版本>-<sha>.tar.gz
 # 以前产物名恒为 universal-shop-v<版本>.tar.gz —— 同一个版本反复打包，
 # 服务器上根本分不清"这次部署的到底是哪份代码"。
+# ⚠️ 产物在**打包之后**才存在 → 定位放在 package.sh 之后（见下方"本地执行 package.sh"下面）。
+#    第 84 轮踩过：先定位会捡到上一版的旧名字包，而 package.sh 打包时会清掉旧名字 → 必然失败。
 GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo "nogit")"
-TGZ="universal-shop-v${VERSION}-${GIT_SHA}.tar.gz"
-if [[ ! -f "${ROOT}/${TGZ}" ]]; then
-  # 兜底：sha 对不上（打包发生在别的提交上）时，取最新的一个产物
-  TGZ="$(basename "$(ls -1t "${ROOT}"/universal-shop-v*.tar.gz 2>/dev/null | head -1)" 2>/dev/null || echo "")"
-fi
-if [[ -z "${TGZ}" || ! -f "${ROOT}/${TGZ}" ]]; then
-  echo "❌ 没有找到打包产物（期望 ${ROOT}/universal-shop-v${VERSION}-${GIT_SHA}.tar.gz）"
-  exit 1
-fi
 
 SSH_OPTS=()
 SCP_OPTS=()
@@ -61,7 +54,6 @@ if [[ -n "${DEPLOY_SSH_KEY:-}" ]]; then
 fi
 
 REMOTE="${DEPLOY_USER}@${DEPLOY_HOST}"
-TGZ_BASENAME="$(basename "${TGZ}")"
 
 # ===========================================
 # 回归门禁（默认开启）
@@ -107,10 +99,17 @@ fi
 echo "📦 本地执行 package.sh ..."
 bash "${ROOT}/package.sh"
 
+# 打包完成后才定位产物（见上面"产物名"注释）
+TGZ="universal-shop-v${VERSION}-${GIT_SHA}.tar.gz"
 if [[ ! -f "${ROOT}/${TGZ}" ]]; then
-  echo "❌ 未找到压缩包 ${TGZ}"
+  # 兜底：sha 对不上（打包发生在别的提交上）时，取最新的一个产物
+  TGZ="$(basename "$(ls -1t "${ROOT}"/universal-shop-v*.tar.gz 2>/dev/null | head -1)" 2>/dev/null || echo "")"
+fi
+if [[ -z "${TGZ}" || ! -f "${ROOT}/${TGZ}" ]]; then
+  echo "❌ 未找到压缩包（期望 ${ROOT}/universal-shop-v${VERSION}-${GIT_SHA}.tar.gz）"
   exit 1
 fi
+TGZ_BASENAME="$(basename "${TGZ}")"
 
 echo "📤 上传 ${TGZ} → ${REMOTE}:/tmp/${TGZ_BASENAME}"
 scp "${SCP_OPTS[@]}" "${ROOT}/${TGZ}" "${REMOTE}:/tmp/${TGZ_BASENAME}"

@@ -207,7 +207,7 @@ npm run setup
 echo "✅ 安装完成！"
 echo ""
 echo "🚀 启动服务: ./start.sh"
-echo "🔑 默认管理员: admin / 123456"
+echo "🔑 管理员：admin（密码由 npm run setup 随机生成并打印；可用 INIT_ADMIN_PASSWORD 指定）"
 EOF
 
 # 生成启动脚本
@@ -298,7 +298,7 @@ npm install -g pm2
 # 用户端: http://your-server:3000/portal/
 # 管理端: http://your-server:3000/admin/
 # 合作方: http://your-server:3000/partner/
-# 账户: admin / 123456
+# 账户: admin（密码由 npm run setup 随机生成并打印；可用 INIT_ADMIN_PASSWORD 指定）
 ```
 
 ## ✨ v1.2版本新特性
@@ -393,4 +393,4 @@ echo "2. 解压: tar -xzf ${PACKAGE_DIR}.tar.gz"
 echo "3. 安装: cd ${PACKAGE_DIR} && ./install.sh (自动初始化管理员)"
 echo "4. 启动: ./start.sh"
 echo ""
-echo "📋 管理员: admin / 123456"
+echo "📋 管理员：admin（密码随机生成，install 时打印；可用 INIT_ADMIN_PASSWORD 指定）"

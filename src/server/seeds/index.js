@@ -16,6 +16,19 @@ const {
 } = models
 import { importThailandData } from './thailandRegions.js'
 import { ensureProductCategoriesMigrate } from '../utils/ensureProductCategoriesMigrate.js'
+import crypto from 'node:crypto'
+
+/**
+ * 随机强口令（第 84 轮）。
+ *
+ * 为什么不再用固定口令：仓库里长期写着 admin / 123456 —— 弱口令扫描会红、
+ * 违反 README「不预置任何明文账号」的承诺，而且**全新安装**（package.sh 生成的
+ * install.sh 会跑 npm run setup）会直接建出一个弱口令超管。
+ * 现在：新建管理员用 INIT_ADMIN_PASSWORD（>=12 位），没设就随机生成并只打印一次。
+ */
+function randomAdminPassword () {
+  return crypto.randomBytes(12).toString('base64url')
+}
 
 class DataSeeder {
   static async run() {
@@ -29,7 +42,8 @@ class DataSeeder {
       console.warn('🚫 检测到 NODE_ENV=production：本次 seed 不会重置管理员密码')
       console.warn('   生产环境增量部署请改用 runProductionUpdate()（见 scripts/production-deploy-setup.mjs）')
     } else {
-      console.warn('⚠️  警告：本命令会将 admin 密码强制重置为 123456，仅限本地/测试环境，切勿对生产数据库执行！')
+      console.warn('⚠️  警告：本命令会**重置** admin 密码（随机生成，或用 LOCAL_ADMIN_PASSWORD 指定）')
+      console.warn('   仅限本地/测试环境，切勿对生产数据库执行！')
     }
 
     try {
@@ -137,30 +151,35 @@ class DataSeeder {
       const existingAdmin = await Administrator.findOne({ where: { username: 'admin' } })
       if (existingAdmin) {
         if (allowPasswordReset) {
-          // 本地开发 / npm run setup：强制重置密码为123456，确保始终可用
-          existingAdmin.password = '123456'
+          // 本地开发 / npm run setup：重置成随机口令（或 LOCAL_ADMIN_PASSWORD）
+          const pwd = process.env.LOCAL_ADMIN_PASSWORD || randomAdminPassword()
+          if (pwd.length < 12) throw new Error('LOCAL_ADMIN_PASSWORD 至少 12 位')
+          existingAdmin.password = pwd
           await existingAdmin.save()
-          console.log('✅ 默认管理员密码已重置为123456')
+          console.log('✅ 本地管理员密码已重置')
           console.log('   用户名: admin')
-          console.log('   密码: 123456')
+          console.log('   密码: ' + pwd + '   ← 仅本次打印，登录后请立即修改')
         } else {
           console.log('ℹ️  生产部署：检测到已有管理员，不修改密码与账户信息')
         }
         return
       }
-      
+
+      // 全新安装：绝不建弱口令超管
+      const pwd = process.env.INIT_ADMIN_PASSWORD || randomAdminPassword()
+      if (pwd.length < 12) throw new Error('INIT_ADMIN_PASSWORD 至少 12 位')
       const admin = await Administrator.create({
         username: 'admin',
-        password: '123456',
+        password: pwd,
         email: 'admin@example.com',
         role: 'super_admin',
         permissions: JSON.stringify(['*']),
         is_active: true
       })
-      
-      console.log('✅ 默认管理员创建成功')
+
+      console.log('✅ 管理员创建成功')
       console.log('   用户名: admin')
-      console.log('   密码: 123456')
+      console.log('   密码: ' + pwd + '   ← 仅本次打印（可用 INIT_ADMIN_PASSWORD 指定），登录后请立即修改')
       
     } catch (error) {
       console.error('❌ 创建默认管理员失败:', error)
