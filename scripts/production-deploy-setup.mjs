@@ -23,33 +23,23 @@ import DataSeeder from '../src/server/seeds/index.js'
 import sequelize from '../src/server/config/database.js'
 import { prepareSchema } from '../src/server/utils/schemaEnsures.js'
 import { runMigrations } from '../src/server/migrations/index.js'
-import { pinSequelizeToConnection } from '../src/server/utils/pinnedSequelize.js'
-import { bindSchemaExecutor, resetSchemaExecutor } from '../src/server/utils/schemaExecutor.js'
-import { ADVISORY_LOCK_ID } from '../src/server/utils/schemaLock.js'
-
-/**
- * 咨询锁 id **不再写死**（第 86 轮）。
- *
- * 以前这里写着一份字面量 862427113，靠"注释提醒"与 app.js / 迁移 CLI 保持一致 ——
- * 注释维持一致迟早会漂移：改了一处忘了另一处，两把互不相干的锁 = 锁罩不住。
- * 现在统一从 src/server/utils/schemaLock.js 导入**同一个常量**。
- */
-const LOCK_ID = ADVISORY_LOCK_ID
+import { withSchemaLock } from '../src/server/utils/schemaLock.js'
 
 await sequelize.authenticate()
 
-const connection = await sequelize.connectionManager.getConnection()
-const facade = pinSequelizeToConnection(sequelize, connection)
-
-let locked = false
 let workError = null
 try {
-  await connection.query('SELECT pg_advisory_lock(' + LOCK_ID + ')')
-  locked = true
-
-  // prepareSchema 通过执行器绑定到这条连接
-  bindSchemaExecutor(facade)
-  try {
+  /**
+   * ⚠️ 必须走 `withSchemaLock`，**不能**自己手工 `pg_advisory_lock`（第 86 轮修）：
+   *   手工取锁不会设置 schemaLock 模块里的「同进程已持有」标记，于是内层
+   *   `DataSeeder.runProductionUpdate()` → `smartSync()` → `withSchemaLock`
+   *   会在**另一条连接**上再取一次锁 —— advisory lock 是会话级的，
+   *   结果是**自己等自己**，一直到 statement_timeout（生产上卡了 5 分钟）。
+   *
+   *   withSchemaLock 还会顺带把这条专属连接的 statement_timeout 放宽到 300s
+   *   （DDL 等 AccessExclusiveLock 时不能被业务连接的 15s 杀掉）。
+   */
+  await withSchemaLock(sequelize, async (facade) => {
     await facade.sync({ alter: false, transaction: facade.pinnedTransaction })
     await prepareSchema()
 
@@ -62,32 +52,11 @@ try {
     }
 
     await DataSeeder.runProductionUpdate()
-  } finally {
-    resetSchemaExecutor()
-  }
+  })
 } catch (err) {
   workError = err
 }
 
-// 解锁必须在**同一条连接**上；没解锁成功必须报错（不能吞）
-let unlockError = null
-if (locked) {
-  try {
-    const unlockResult = await connection.query('SELECT pg_advisory_unlock(' + LOCK_ID + ') AS unlocked')
-    const unlocked = unlockResult?.rows?.[0]?.unlocked ?? unlockResult?.[0]?.unlocked
-    if (unlocked !== true) {
-      throw new Error('释放数据库咨询锁失败（pg_advisory_unlock 未生效）—— 锁仍被占用，后续部署会卡住')
-    }
-  } catch (err) {
-    unlockError = err
-  }
-}
-sequelize.connectionManager.releaseConnection(connection)
 await sequelize.close().catch(() => {})
 
-// 主错误优先：解锁失败只提示，不顶掉真正的根因
-if (workError) {
-  if (unlockError) console.error('释放数据库咨询锁失败（原始错误优先）：' + unlockError.message)
-  throw workError
-}
-if (unlockError) throw unlockError
+if (workError) throw workError

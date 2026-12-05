@@ -14,6 +14,9 @@
  * ⚠️ 前提：同一个进程里不会有**并发**的 withSchemaLock（所有调用点都是顺序的）。
  */
 import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { withSchemaLock, ADVISORY_LOCK_ID } from '../../src/server/utils/schemaLock.js'
 import sequelize from '../../src/server/config/database.js'
 
@@ -48,4 +51,16 @@ describe('withSchemaLock 可重入', () => {
     const b = await withSchemaLock(sequelize, async () => 'b')
     expect([a, b]).toEqual(['a', 'b'])
   }, 30_000)
+
+  it('SL-4 部署数据库脚本必须走 withSchemaLock，不能自己手工 pg_advisory_lock', async () => {
+    // 手工取锁不会设置「同进程已持有」标记 → 内层 smartSync() 的 withSchemaLock
+    // 会在另一条连接上再取一次锁 → 自己等自己直到超时（生产上卡死 5 分钟）。
+    const src = fs.readFileSync(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts/production-deploy-setup.mjs'),
+      'utf8'
+    )
+    const code = src.split('\n').filter(l => !l.trim().startsWith('*') && !l.trim().startsWith('//')).join('\n')
+    expect(code, '部署脚本必须用 withSchemaLock').toMatch(/withSchemaLock\(/)
+    expect(code, '不能再手工取 advisory lock（否则可重入标记不会设置）').not.toMatch(/pg_advisory_lock\(/)
+  })
 })
