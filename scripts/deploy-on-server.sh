@@ -841,10 +841,22 @@ echo "🌱 PostgreSQL 模型同步 + SQL 补丁（幂等；不重置管理员密
 # 但 **current 还没切过去** → 服务仍是老版本在跑（可用）。
 # 这里的处理：记失败 → 后面回滚（current 不切）→ 以非零码退出让 CI/人工感知。
 SETUP_OK=1
-if ! NODE_ENV=production node scripts/production-deploy-setup.mjs; then
+# DDL 阶段用更宽的语句超时（第 86 轮）：业务连接默认 15s，而 ALTER TABLE 要等
+# AccessExclusiveLock（线上有流量时等几秒很常见），15s 一到就被 cancel（57014）。
+# 可用 DEPLOY_DB_STATEMENT_TIMEOUT 覆盖。
+if ! NODE_ENV=production PG_STATEMENT_TIMEOUT="${DEPLOY_DB_STATEMENT_TIMEOUT:-300000}" node scripts/production-deploy-setup.mjs; then
   SETUP_OK=0
   echo "❌ 数据库准备/种子步骤失败（详见上方错误）" >&2
-  echo "   仍会尝试拉起服务以保持可用性；请修复后重新执行部署" >&2
+fi
+
+# ⚠️ 数据库没准备好就**不切 current、不动 PM2**（第 86 轮修）：
+#   注释早就写着「current 不切」，但实现里并没有拦住 —— 继续切 current + 重启 PM2，
+#   等于让新代码跑在没准备好的库上，再靠回滚救回来（这次部署就是这么白折腾一轮）。
+#   现在直接失败退出：线上仍是老版本在跑（可用），修好再重新部署。
+if [[ "$SETUP_OK" != "1" ]]; then
+  echo "   → 不切 current、不动 PM2（线上仍是老版本在跑）" >&2
+  write_deploy_outcome 1 "数据库准备步骤失败（未切 current，线上仍是老版本）"
+  exit 1
 fi
 
 # --------------------------------------------------------------------------
