@@ -1,0 +1,51 @@
+/**
+ * withSchemaLock 同进程可重入门禁（第 86 轮修的死锁）
+ * =======================================================
+ *
+ * advisory lock 是**会话级**的。外层已经持有这把锁时，内层再从池子里取**另一条连接**
+ * 去 `pg_advisory_lock` 就会**自己等自己**，一直到 statement_timeout。
+ *
+ * 这次在生产上就是这么把部署卡死的：
+ *   `scripts/production-deploy-setup.mjs` 先取锁 → 调 `DataSeeder.runProductionUpdate()`
+ *   → `smartSync()` → `withSchemaLock` 又取一次 → 5 分钟后 57014 超时。
+ *
+ * 修法：同进程已持有 → 直接复用外层的连接门面，不再取锁。
+ *
+ * ⚠️ 前提：同一个进程里不会有**并发**的 withSchemaLock（所有调用点都是顺序的）。
+ */
+import { describe, it, expect } from 'vitest'
+import { withSchemaLock, ADVISORY_LOCK_ID } from '../../src/server/utils/schemaLock.js'
+import sequelize from '../../src/server/config/database.js'
+
+describe('withSchemaLock 可重入', () => {
+  it('SL-1 外层持锁时内层不再取锁（不会自己等自己）', async () => {
+    const started = Date.now()
+    const result = await withSchemaLock(sequelize, async (outer) => {
+      return await withSchemaLock(sequelize, async (inner) => {
+        // 内层拿到的必须是**外层那条连接**的门面（DDL 仍然落在同一条连接上）
+        return inner === outer ? 'same-facade' : 'different-facade'
+      })
+    })
+    expect(result).toBe('same-facade')
+    // 死锁的话会一直等到 statement_timeout（默认 15s）才报错
+    expect(Date.now() - started, '内层不该等锁').toBeLessThan(10_000)
+  }, 30_000)
+
+  it('SL-2 结束后锁已释放（另一条连接能取到）', async () => {
+    const conn = await sequelize.connectionManager.getConnection()
+    try {
+      const r = await conn.query(`SELECT pg_try_advisory_lock(${ADVISORY_LOCK_ID}) AS got`)
+      const got = r?.rows?.[0]?.got ?? r?.[0]?.got
+      expect(got, '锁没释放 —— 之后所有部署都会卡住').toBe(true)
+      await conn.query(`SELECT pg_advisory_unlock(${ADVISORY_LOCK_ID})`)
+    } finally {
+      sequelize.connectionManager.releaseConnection(conn)
+    }
+  }, 30_000)
+
+  it('SL-3 顺序两次调用互不干扰（第二次正常取锁）', async () => {
+    const a = await withSchemaLock(sequelize, async () => 'a')
+    const b = await withSchemaLock(sequelize, async () => 'b')
+    expect([a, b]).toEqual(['a', 'b'])
+  }, 30_000)
+})

@@ -49,7 +49,27 @@ export const ADVISORY_LOCK_ID = 862427113
  * @param {(facade: import('sequelize').Sequelize) => Promise<unknown>} fn
  * @returns {Promise<unknown>} 回调的返回值
  */
+/**
+ * 同进程内**已经持有**这把锁时的现场（用于可重入，见下）。
+ */
+let held = null
+
 export async function withSchemaLock (sequelize, fn) {
+  /**
+   * ⚠️ 可重入（第 86 轮在生产上踩过）：
+   *   advisory lock 是**会话级**的。如果外层已经持有这把锁（例如
+   *   `scripts/production-deploy-setup.mjs` 先取锁，再调 `DataSeeder.runProductionUpdate()`
+   *   → `smartSync()` → 又走 `withSchemaLock`），内层再从池子里取**另一条连接**去
+   *   `pg_advisory_lock` 就会**自己等自己**，一直到 statement_timeout（部署的数据库步骤
+   *   就是这么卡死 5 分钟的）。
+   *
+   *   所以：同进程已持有 → 直接复用外层的连接门面（DDL 仍然落在同一条连接上），不再取锁，
+   *   也不重新绑定/复位执行器（外层还等着用）。
+   */
+  if (held) {
+    return await fn(held.facade)
+  }
+
   const connection = await sequelize.connectionManager.getConnection()
   const facade = pinSequelizeToConnection(sequelize, connection)
 
@@ -59,6 +79,7 @@ export async function withSchemaLock (sequelize, fn) {
   try {
     await connection.query(`SELECT pg_advisory_lock(${ADVISORY_LOCK_ID})`)
     locked = true
+    held = { connection, facade }
     /**
      * DDL 阶段**不能**沿用业务连接的 15s statement_timeout（第 86 轮在生产上踩过）：
      * `ALTER TABLE` 要拿 AccessExclusiveLock，线上有流量时等几秒很常见；
@@ -89,6 +110,8 @@ export async function withSchemaLock (sequelize, fn) {
    * （no-unsafe-finally），反而把根因藏起来 —— 所以这里顺序执行、显式分派。
    */
   let unlockError = null
+  // 先清掉可重入标记：解锁之后本进程再进来就应该正常取锁
+  held = null
   if (locked) {
     try {
       const unlockResult = await connection.query(
