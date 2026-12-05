@@ -18,5 +18,40 @@ services:
       timeout: 3s
       retries: 10
 
+  # 测试用 Redis（第 73 轮加）
+  #
+  # 为什么单独加一个 profile：
+  #   共享状态层有两个后端（进程内 Map / Redis），类型契约必须一致 ——
+  #   历史上不一致过一次，直接导致生产 500（Redis 版 get 时 JSON.parse
+  #   把 JSON 字符串变成对象 → res.end(对象) 抛错）。
+  #   守这条契约的用例在 tests/api/sharedState.test.js。
+  #
+  #   以前没有 Redis 时，那半个后端的用例被**静默跳过**（it.skip）——
+  #   报告里长得跟全绿一样，等于这条防线一直没生效。
+  #   现在：探测不到 Redis → 测试直接失败（SR-0），"少测了"必须看得见。
+  #
+  # 用法：
+  #   docker compose --profile test up -d redis
+  #   TEST_REDIS_URL=redis://127.0.0.1:6379/0 npm run test:api
+  #
+  # 端口被占用时（compose 侧与测试侧要一致）：
+  #   TEST_REDIS_PORT=6380 docker compose --profile test up -d redis
+  #   TEST_REDIS_URL=redis://127.0.0.1:6380/0 npm run test:api
+  redis:
+    image: redis:7-alpine
+    container_name: universal-shop-redis-test
+    profiles:
+      - test
+    # 测试用的 Redis 不需要持久化，也不需要开机自启
+    restart: "no"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "${TEST_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   pg_data:

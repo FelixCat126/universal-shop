@@ -37,20 +37,22 @@ beforeEach(async () => {
 })
 
 describe('第 46 轮 · 闭环补齐', () => {
-  it('FC-1 游客手机号检查按 (国家区号, 手机号) 判定（不同区号不互相误拦）', async () => {
+  it('FC-1 游客手机号检查端点不再判定"是否已注册"（防枚举，且不再误拦）', async () => {
     // 已有账号：+66 / 812345678
     await models().User.create(await TestDataFactory.createUser({
       nickname: '泰国客户', phone: '812345678', country_code: '+66'
     }))
 
-    // 同号不同区号 → 不该被判成"已注册"
+    // 同号不同区号 → 响应与"有没有这个账号"无关
     const other = await request(app).get('/api/users/check-phone/812345678?country_code=%2B86')
     expect(other.status).toBe(200)
-    expect(other.body.data.exists, '同号不同区号不是同一个人，不能拦').toBe(false)
+    expect(other.body.data.exists, '公开端点不判定存在性').toBe(false)
 
-    // 同区号 → 已注册
+    // 同区号 → 同样不判定（两个响应完全一致才是对的）
     const same = await request(app).get('/api/users/check-phone/812345678?country_code=%2B66')
-    expect(same.body.data.exists).toBe(true)
+    expect(same.status).toBe(200)
+    expect(same.body.data.exists).toBe(false)
+    expect(Object.keys(same.body.data).sort()).toEqual(Object.keys(other.body.data).sort())
   })
 
   it('FC-2 领券中心只列"此刻能领的"（既有契约），前端不再有不可达按钮态', async () => {

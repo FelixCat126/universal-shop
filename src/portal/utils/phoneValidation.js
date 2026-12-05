@@ -123,7 +123,16 @@ export function validatePhoneI18n(phone, countryCode, t) {
 }
 
 /**
- * 验证手机号格式
+ * 验证手机号格式（**非 i18n 版本 —— 仅供内部/测试使用**）
+ *
+ * ⚠️ 返回的 message 是**硬编码中文**。任何**面向用户**的界面都**不许**用它，
+ * 必须用 `validatePhoneI18n(phone, countryCode, t)` —— 否则切到泰文/英文界面时，
+ * 错误提示会原样甩一句中文给用户（登录页就踩过这个坑）。
+ *
+ * 保留它的原因：`tests/vue/utils.phoneValidation.test.js` 直接断言了它的
+ * 各条规则（长度/前缀/空值），删掉会让这些规则失去唯一测试覆盖；
+ * 它也方便在脚本/非界面场景里做一次不带语言的纯结构校验。
+ *
  * @param {string} phone - 手机号（不包含区号）
  * @param {string} countryCode - 国家区号
  * @returns {Object} 验证结果 { isValid: boolean, message: string }

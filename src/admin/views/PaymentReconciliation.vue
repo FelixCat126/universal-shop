@@ -66,6 +66,7 @@
       <el-table
         :data="rows"
         v-loading="loading"
+        :aria-busy="loading"
         row-key="id"
         border
         stripe
@@ -316,7 +317,12 @@ const formatTime = (v) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let reconciliationLoadSeq = 0
+
 async function load () {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++reconciliationLoadSeq
   loading.value = true
   try {
     const params = {}
@@ -326,13 +332,14 @@ async function load () {
     params.page = pagination.page
     params.pageSize = pagination.pageSize
     const res = await reconciliationAPI.list(params)
+    if (seq !== reconciliationLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     const data = res.data?.data || {}
     rows.value = Array.isArray(data.records) ? data.records : []
     pagination.total = Number(data.total) || 0
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || t('reconciliation.loadFailed'))
   } finally {
-    loading.value = false
+    if (seq === reconciliationLoadSeq) loading.value = false
   }
 }
 

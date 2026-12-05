@@ -45,6 +45,7 @@
           <el-table
             :data="list"
             v-loading="loading"
+            :aria-busy="loading"
             border
             stripe
             style="width: 100%; min-width: 640px"
@@ -136,7 +137,12 @@ const rules = {
   name: [{ required: true, message: t('categories.nameRequired'), trigger: 'blur' }]
 }
 
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let categoryLoadSeq = 0
+
 const loadData = async () => {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++categoryLoadSeq
   loading.value = true
   try {
     const res = await categoryAdminAPI.list({
@@ -144,6 +150,7 @@ const loadData = async () => {
       page: page.value,
       pageSize: pageSize.value
     })
+    if (seq !== categoryLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     if (res.data.success) {
       const d = res.data.data
       list.value = d.list || []
@@ -153,7 +160,7 @@ const loadData = async () => {
   } catch (e) {
     ElMessage.error(e.response?.data?.message || e.message)
   } finally {
-    loading.value = false
+    if (seq === categoryLoadSeq) loading.value = false
   }
 }
 

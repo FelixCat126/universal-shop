@@ -84,4 +84,68 @@ describe('内容完整度汇总', () => {
     const res = await request(app).get('/api/products/content-summary')
     expect(res.status).toBe(401)
   })
+
+  /**
+   * 第 82 轮：汇总口径补上多语言描述（第 79 轮加的 description_th / description_en）。
+   *
+   * 以前汇总只认 name_th / description → 运营在汇总条上看不到"还差泰文描述 /
+   * 英文描述的商品"，补这两种内容在后台没有入口。
+   */
+  it('CS-5 多语言描述的汇总数（缺泰文描述 / 缺英文描述）', async () => {
+    const { Product } = models()
+    // 数量**故意不对称**（泰文缺 3 / 英文缺 1）—— 对称的话分不清是哪个字段算出来的
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CS-5 两者都有', description_th: 'คำอธิบาย', description_en: 'English description'
+    }))
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CS-5 缺泰文描述', description_th: null, description_en: 'English description'
+    }))
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CS-5 泰文描述是空串', description_th: '', description_en: 'English description'
+    }))
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CS-5 两者都缺', description_th: null, description_en: null
+    }))
+
+    const res = await summary(token)
+    expect(res.status).toBe(200)
+    const d = res.body.data
+
+    expect(d.total).toBe(4)
+    expect(d.missingDescriptionTh, '缺泰文描述 = 没有值 2 + 空串 1 = 3').toBe(3)
+    expect(d.missingDescriptionEn, '缺英文描述 = 1').toBe(1)
+    // 只**新增**字段：运营在用的老数字口径不能变
+    expect(d.missingNameTh, '工厂默认填了 name_th → 不缺').toBe(0)
+    expect(d.missingDescription, '工厂默认填了 description → 不缺').toBe(0)
+  })
+
+  /**
+   * 汇总数字与"点数字筛出来的条数"必须一致。
+   *
+   * 第 82 轮把汇总与筛选都改成读同一张条件表（CONTENT_CLAUSES），
+   * 这条断言就是防止以后有人只改一边 —— 那样运营会看到
+   * 「缺泰文描述 5」，点进去却只有 3 条。
+   */
+  it('CS-6 汇总数字 = 按该条件筛出来的条数（口径同一张表）', async () => {
+    const { Product } = models()
+    await Product.create(TestDataFactory.createProduct({ name: 'CS-6 缺泰文描述', description_th: null }))
+    await Product.create(TestDataFactory.createProduct({ name: 'CS-6 泰文描述空串', description_th: '' }))
+    await Product.create(TestDataFactory.createProduct({ name: 'CS-6 有泰文描述', description_th: 'คำอธิบาย' }))
+
+    const sum = await summary(token)
+    expect(sum.status).toBe(200)
+
+    for (const [field, content] of [
+      ['missingDescriptionTh', 'missing_description_th'],
+      ['missingDescriptionEn', 'missing_description_en'],
+      ['missingNameTh', 'missing_name_th'],
+      ['missingDescription', 'missing_description']
+    ]) {
+      const res = await request(app)
+        .get(`/api/products?content=${content}&page=1&pageSize=50`)
+        .set('Authorization', `Bearer ${token}`)
+      expect(res.status).toBe(200)
+      expect(res.body.data.total, `${field} 的汇总数字必须等于筛出来的条数`).toBe(sum.body.data[field])
+    }
+  })
 })

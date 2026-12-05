@@ -1,9 +1,16 @@
 <template>
   <div v-if="modelValue" class="fixed inset-0 z-[110] flex items-center justify-center p-4">
     <div class="fixed inset-0 bg-black bg-opacity-50" @click="onBackdrop" />
-    <div class="bg-white p-6 rounded-lg shadow-xl z-10 w-full max-w-md">
+    <div
+      :ref="panelRef"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="partner-pay-title"
+      tabindex="-1"
+      class="bg-white p-6 rounded-lg shadow-xl z-10 w-full max-w-md"
+    >
       <div class="text-center">
-        <h3 class="text-lg font-medium mb-4">{{ t('payment.scanToPay') }}</h3>
+        <h3 id="partner-pay-title" class="text-lg font-medium mb-4">{{ t('payment.scanToPay') }}</h3>
 
         <div class="mb-4 p-4 bg-gray-50 rounded-lg">
           <div class="mb-3">
@@ -69,11 +76,12 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, toRef } from 'vue'
 import { DevicePhoneMobileIcon } from '@heroicons/vue/24/outline'
 import { formatAmount } from '../../shared/money.js'
 import { useI18n } from 'vue-i18n'
 import config from '../../config/index.js'
+import { useModalDialog } from '../../portal/composables/useModalDialog.js'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -105,6 +113,16 @@ const usdtAmount = computed(() => {
   const base = parseFloat(String(props.totalThb))
   const thb = Number.isFinite(base) ? base : 0
   return formatAmount(thb * (Number(props.exchangeRateUsd) || 0))
+})
+
+/**
+ * 弹窗的无障碍行为（第 8 轮）
+ *
+ * 打开时聚焦第一个可聚焦元素、Esc 关闭（=取消）、关闭后归还焦点。
+ * 复用门户端的实现（纯 Vue，不依赖门户专属模块）。
+ */
+const { panelRef } = useModalDialog(toRef(props, 'modelValue'), () => {
+  onBackdrop()
 })
 
 function onBackdrop () {

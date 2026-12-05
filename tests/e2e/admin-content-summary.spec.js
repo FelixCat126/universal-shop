@@ -113,4 +113,90 @@ test.describe('内容完整度汇总条', () => {
       await cleanupProducts(request, createdIds, adminToken)
     }
   })
+
+  /**
+   * CS-E（第 82 轮）：四个明细链接必须**带数字**。
+   *
+   * 第 67 轮加的四个 computed（无值 / 空串）从来没从 setup() 返回，
+   * 模板里 t('products.contentDetail.*', { count }) 拿到 undefined
+   * → 链接只渲染出「无泰文名」这类文字、没有数字，页面不报错。
+   * 静态门禁 tests/vue/setupReturnCoverage.test.js 守成因，这条守结果。
+   */
+  test('CS-E 四个明细链接必须带数字', async ({ page }) => {
+    await loginAdmin(page)
+    await page.goto('/admin/products')
+
+    const bar = page.locator('.content-summary-bar')
+    await expect(bar, '表格上方应有内容完整度汇总条').toBeVisible({ timeout: 20_000 })
+
+    const links = bar.locator('.content-detail-link')
+    await expect(links, '明细链接仍是 4 个').toHaveCount(4)
+
+    const texts = await links.allInnerTexts()
+    for (const text of texts) {
+      expect(text, `明细链接必须带数字（只有文字 = setup() 没 return 计数）："${text}"`).toMatch(/\d/)
+    }
+  })
+
+  /**
+   * CS-D（第 82 轮）：汇总条上新增「缺泰文描述 / 缺英文描述」两个可点数字。
+   *
+   * 第 79 轮加了 description_th / description_en 两列，但汇总口径没跟着扩 →
+   * 运营在后台看不到"还差泰文描述的商品"，补内容没有入口。
+   */
+  test('CS-D 多语言描述汇总：两个新数字可点，能筛出待补商品', async ({ page, request }) => {
+    await loginAdmin(page)
+    const createdIds = []
+
+    const cats = await page.request.get('/api/product-categories')
+    const cat = ((await cats.json())?.data || [])[0]
+    expect(cat, '基线里应有分类').toBeTruthy()
+
+    const adminLogin = await page.request.post('/api/admin/login', { data: ADMIN_USER })
+    const adminToken = (await adminLogin.json()).data.token
+
+    const created = await page.request.post('/api/products', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      data: {
+        name: 'CS-缺泰文描述的商品',
+        category_id: cat.id,
+        price: 88,
+        stock: 5,
+        // 下架：不进首页第一屏，不会把基线商品挤出去
+        status: 'inactive'
+      }
+    })
+    expect(created.status(), `造商品失败：${created.status()}`).toBe(201)
+    const createdBody = await created.json()
+    createdIds.push(createdBody.data.id)
+    const productName = createdBody.data.name
+
+    try {
+      await page.goto('/admin/products')
+      const bar = page.locator('.content-summary-bar')
+      await expect(bar, '表格上方应有内容完整度汇总条').toBeVisible({ timeout: 20_000 })
+
+      const chipTh = bar.locator('.content-chip').filter({ hasText: '缺泰文描述' })
+      const chipEn = bar.locator('.content-chip').filter({ hasText: '缺英文描述' })
+      await expect(chipTh, '汇总条上应有「缺泰文描述」').toBeVisible({ timeout: 10_000 })
+      await expect(chipEn, '汇总条上应有「缺英文描述」').toBeVisible({ timeout: 10_000 })
+
+      const countText = (await chipTh.locator('.content-chip__count').innerText()).trim()
+      expect(Number(countText), '汇总数字应是数字').toBeGreaterThanOrEqual(1)
+
+      // 点一下 → 列表只剩缺泰文描述的（含我们刚造的那条）
+      await chipTh.click()
+      await page.waitForTimeout(1500)
+      const rows = page.locator('.el-table__body-wrapper .el-table__row')
+      await expect(rows.first(), '筛选后应至少有一行').toBeVisible({ timeout: 15_000 })
+      expect((await rows.allInnerTexts()).join(' ')).toContain(productName)
+      await expect(chipTh, '被选中的筛选项要有选中态').toHaveClass(/is-active/)
+
+      await chipTh.click()
+      await page.waitForTimeout(1500)
+      await expect(chipTh).not.toHaveClass(/is-active/)
+    } finally {
+      await cleanupProducts(request, createdIds, adminToken)
+    }
+  })
 })

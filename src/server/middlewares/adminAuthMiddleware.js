@@ -3,6 +3,7 @@ import { LRUCache } from 'lru-cache'
 import Administrator from '../models/Administrator.js'
 import { JWT_ADMIN_SECRET } from '../config/jwtSecret.js'
 import { logger } from '../utils/logger.js'
+import { prepareAuditData, stripCredentials } from '../utils/auditData.js'
 
 /**
  * 管理员状态/权限短缓存（key: adminId，TTL 5s，仿 authMiddleware 用户态缓存）：
@@ -250,6 +251,11 @@ const SNAPSHOT_MODELS = {
   coupon_instance: 'UserCoupon',
   partner: 'Partner',
   partner_order: 'PartnerOrder',
+  /**
+   * 商品：第 60 轮给商品写操作挂了 logOperation，但漏了这一条 ——
+   * 于是 product 的 old_data 恒为 null（改价/上下架都记不到「改之前的值」）。
+   */
+  product: 'Product',
   product_category: 'ProductCategory',
   promotion: 'Promotion',
   order: 'Order',
@@ -308,7 +314,23 @@ async function snapshotRowBeforeWrite (resource, req) {
 //   - JSON 响应（CRUD/状态变更）通过 data.success 判断
 //   - Buffer 响应（xlsx 等导出）通过 res.statusCode<400 判断
 // 用 logged 标志位防止两种路径同时触发（res.json 内部也会调 res.send）
-export const logOperation = (action, resource) => {
+export const logOperation = (action, resource, options = {}) => {
+  /**
+   * 路由可以指定"这条操作日志记什么"（options.summarize）。
+   *
+   * 为什么需要：有些接口的响应体里带**一次性凭证**
+   * （批量导入的 initialPassword、重置密码的 temporaryPassword、
+   * 一次性改密链接的 url），这些既不该进审计表，也不该被逐条复制。
+   * 这类路由给出自己的摘要（如 {createdCount, updatedCount, failedCount}），
+   * 审计里留下的仍是"做了什么"，但不含任何可用的凭证。
+   *
+   * @param {unknown} detail 响应体的 data 字段
+   * @param {object} req
+   * @param {object} res 完整响应体
+   * @returns {unknown} 要写进 new_data 的内容（null = 不记明细）
+   */
+  const summarize = typeof options.summarize === 'function' ? options.summarize : null
+
   return async (req, res, next) => {
     let logged = false
 
@@ -326,7 +348,9 @@ export const logOperation = (action, resource) => {
           resource,
           resourceId,
           description,
-          oldData,
+          // old_data 也脱敏：SNAPSHOT_EXCLUDE 只按**列名**挡，
+          // 将来新增一个敏感列就会漏出去 —— 统一再过一道键名规则更稳。
+          oldData: stripCredentials(oldData),
           newData,
           ipAddress: req.ip,
           userAgent: req.get('User-Agent')
@@ -340,20 +364,28 @@ export const logOperation = (action, resource) => {
     res.json = function (data) {
       if (data && data.success) {
         const id = data.data?.id ?? null
-        /**
-         * 只记录「小体量」的响应体明细。
-         * 列表/导出类响应可能包含上万条记录（含手机号、地址等 PII），
-         * 整体落进 operation_logs.new_data 会造成表膨胀 + 形成 PII 副本。
-         * 超过阈值时只记摘要，不记明细。
-         */
         const detail = data.data ?? null
-        const isBulk = Array.isArray(detail) || (detail && typeof detail === 'object' && Array.isArray(detail.items))
+        /**
+         * 落库前两道闸（口径见 utils/auditData.js）：
+         *
+         *   1. **截断**：只记「小体量」的响应体明细。
+         *      列表/导出类响应可能包含上万条记录（含手机号、地址等 PII），
+         *      整体落进 operation_logs.new_data 会造成表膨胀 + 形成 PII 副本。
+         *      判定不再靠"有没有 detail.items" —— 真实列表响应的键名是
+         *      users / orders / partners / jobs / created 这类，
+         *      旧判定等于没生效。现在：**含数组字段**或**序列化后超过 8KB**
+         *      一律只记摘要。
+         *
+         *   2. **脱敏**：凭证类键（password / token / secret / url / code 等）
+         *      递归剔除，数组逐项处理。
+         *      原来只有 old_data 做了这件事，new_data 是响应体原样 ——
+         *      于是批量导入的初始密码、重置密码的临时密码、
+         *      一次性改密链接（含令牌）全都明文躺在审计表里（保留期 730 天）。
+         */
+        const raw = summarize ? summarize(detail, req, data) : detail
+        const newData = prepareAuditData(raw)
         setImmediate(() => {
-          writeLog(
-            id,
-            isBulk ? { truncated: true, count: Array.isArray(detail) ? detail.length : (detail.items?.length ?? null) } : detail,
-            oldData
-          )
+          writeLog(id, newData, oldData)
         })
       }
       return originalJson.call(this, data)

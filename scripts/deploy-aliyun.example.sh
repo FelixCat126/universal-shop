@@ -32,8 +32,26 @@ set +a
 : "${DEPLOY_PATH:?请在 deploy.env 中设置 DEPLOY_PATH}"
 
 SKIP_NPM="${DEPLOY_UPGRADE_SKIP_NPM:-true}"
+# 部署前 PG 快照：**默认开**（第 73 轮）。要关就在 deploy.env 里写 DEPLOY_PG_BACKUP=0。
+DEPLOY_PG_BACKUP="${DEPLOY_PG_BACKUP:-1}"
+# 保留几个历史版本（>=2 才有回滚价值）
+DEPLOY_KEEP_RELEASES="${DEPLOY_KEEP_RELEASES:-5}"
+# 健康检查失败时是否自动回切上一个版本
+DEPLOY_ROLLBACK_ON_FAILURE="${DEPLOY_ROLLBACK_ON_FAILURE:-1}"
 VERSION="$(node -p "require('./package.json').version" 2>/dev/null || echo "1.2.0")"
-TGZ="universal-shop-v${VERSION}.tar.gz"
+# 产物名（第 73 轮起带 commit sha）：universal-shop-v<版本>-<sha>.tar.gz
+# 以前产物名恒为 universal-shop-v<版本>.tar.gz —— 同一个版本反复打包，
+# 服务器上根本分不清"这次部署的到底是哪份代码"。
+GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo "nogit")"
+TGZ="universal-shop-v${VERSION}-${GIT_SHA}.tar.gz"
+if [[ ! -f "${ROOT}/${TGZ}" ]]; then
+  # 兜底：sha 对不上（打包发生在别的提交上）时，取最新的一个产物
+  TGZ="$(basename "$(ls -1t "${ROOT}"/universal-shop-v*.tar.gz 2>/dev/null | head -1)" 2>/dev/null || echo "")"
+fi
+if [[ -z "${TGZ}" || ! -f "${ROOT}/${TGZ}" ]]; then
+  echo "❌ 没有找到打包产物（期望 ${ROOT}/universal-shop-v${VERSION}-${GIT_SHA}.tar.gz）"
+  exit 1
+fi
 
 SSH_OPTS=()
 SCP_OPTS=()
@@ -98,11 +116,14 @@ echo "📤 上传 ${TGZ} → ${REMOTE}:/tmp/${TGZ_BASENAME}"
 scp "${SCP_OPTS[@]}" "${ROOT}/${TGZ}" "${REMOTE}:/tmp/${TGZ_BASENAME}"
 
 echo "🚀 远端解压并调用 deploy-on-server.sh（DEPLOY_PATH=${DEPLOY_PATH}） ..."
-ssh "${SSH_OPTS[@]}" "${REMOTE}" bash -s "${TGZ_BASENAME}" "${DEPLOY_PATH}" "${SKIP_NPM}" <<'ENDREMOTE'
+ssh "${SSH_OPTS[@]}" "${REMOTE}" bash -s "${TGZ_BASENAME}" "${DEPLOY_PATH}" "${SKIP_NPM}" "${DEPLOY_PG_BACKUP}" "${DEPLOY_KEEP_RELEASES}" "${DEPLOY_ROLLBACK_ON_FAILURE}" <<'ENDREMOTE'
 set -euo pipefail
 TGZ_REMOTE="/tmp/$1"
 DEPLOY_REMOTE="$2"
 SKIP_NPM_RAW="$3"
+PG_BACKUP_RAW="${4:-1}"
+KEEP_RELEASES_RAW="${5:-5}"
+ROLLBACK_RAW="${6:-1}"
 STAGE="$(mktemp -d "/tmp/uni-unpack.XXXXXX")"
 cleanup() { rm -rf "${STAGE}"; }
 trap cleanup EXIT
@@ -115,6 +136,9 @@ fi
 chmod +x "${SRC}/scripts/deploy-on-server.sh" 2>/dev/null || true
 export DEPLOY_UPGRADE_SKIP_NPM="${SKIP_NPM_RAW}"
 export DEPLOY_PATH="${DEPLOY_REMOTE}"
+export DEPLOY_PG_BACKUP="${PG_BACKUP_RAW}"
+export DEPLOY_KEEP_RELEASES="${KEEP_RELEASES_RAW}"
+export DEPLOY_ROLLBACK_ON_FAILURE="${ROLLBACK_RAW}"
 bash "${SRC}/scripts/deploy-on-server.sh" --deploy-path "${DEPLOY_REMOTE}" --source "${SRC}"
 echo "✅ 远端部署脚本已执行。"
 ENDREMOTE

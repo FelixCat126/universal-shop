@@ -24,7 +24,13 @@ import { describe, it, expect } from 'vitest'
 import path from 'path'
 import { scanHardcodedChinese, APPS } from '../../scripts/i18n/hardcoded-chinese-scan.mjs'
 
-/** 允许的硬编码中文（逐条写明为什么） */
+/**
+ * 允许的硬编码中文（逐条写明为什么）
+ *
+ * 第 8 轮：扫描范围从「模板文本 + 静态属性 + 提示首参字面量」扩到了
+ * **脚本段**与 **stores/api/router/utils/composables 下的 .js**，
+ * 所以白名单也要跟着说清楚每一项为什么可以留。
+ */
 const ALLOW = [
   {
     file: 'src/admin/views/Login.vue',
@@ -35,6 +41,26 @@ const ALLOW = [
     file: 'src/admin/components/Layout.vue',
     text: '中文',
     why: '语言下拉里的语言名本身（中文这门语言就叫「中文」）'
+  },
+  {
+    file: 'src/portal/utils/phoneValidation.js',
+    text: '手机号和国家区号不能为空',
+    why: '非 i18n 版 validatePhone 的返回文案 —— 该函数**仅供测试/内部**用（面向用户的界面一律走 validatePhoneI18n）'
+  },
+  {
+    file: 'src/portal/utils/phoneValidation.js',
+    text: '不支持的国家区号',
+    why: '同上：非 i18n 版 validatePhone，仅供测试/内部'
+  },
+  {
+    file: 'src/portal/utils/phoneValidation.js',
+    text: '手机号只能包含数字',
+    why: '同上：非 i18n 版 validatePhone，仅供测试/内部'
+  },
+  {
+    file: 'src/portal/utils/phoneValidation.js',
+    text: '${country.name}手机号必须为${getPhoneLengthText(countryCode)}位数字',
+    why: '同上：非 i18n 版 validatePhone，仅供测试/内部'
   }
 ]
 

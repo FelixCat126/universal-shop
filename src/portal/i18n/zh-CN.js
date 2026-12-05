@@ -10,6 +10,25 @@ export default {
     orders: '我的订单 - 您身边的购物优选专家'
   },
 
+  // 路由标题（第 8 轮：原来写在 router meta.title 里，是硬编码中文）
+  route: {
+    home: '商城首页',
+    products: '全部商品',
+    productDetail: '商品详情',
+    cart: '购物车',
+    checkout: '订单确认',
+    orderDetail: '订单详情',
+    register: '用户注册',
+    login: '用户登录',
+    resetPassword: '设置新密码',
+    forgotPassword: '找回密码',
+    profile: '个人中心',
+    notifications: '我的通知',
+    privacy: '隐私政策',
+    terms: '用户协议',
+    returns: '退换货政策'
+  },
+
   // 通用
   common: {
     incompleteAddress: '地址信息不完整',
@@ -134,6 +153,7 @@ export default {
     productNotFoundDesc: '抱歉，您访问的商品可能已被下架或不存在。',
     backToHome: '返回首页',
     close: '关闭',
+    imagePreview: '商品图片预览',
     currencyThbSymbol: '฿',
     fxUSD: '$',
     fxCNY: '¥',
@@ -192,7 +212,13 @@ export default {
     clearSuccess: '购物车已清空',
     clearFailed: '清空购物车失败',
     // 简化库存不足提示
-    stockInsufficientSimple: '库存不足'
+    stockInsufficientSimple: '库存不足',
+    // 库存检查 / 游客购物车合并（第 8 轮）
+    stockCheckFailed: '库存检查失败，请重试',
+    guestCartInvalid: '游客购物车数据异常，本地缓存已清理',
+    mergeFailed: '购物车合并失败，请重试',
+    mergeSuccess: '购物车已合并',
+    mergePartial: '购物车已部分合并，{count} 个商品合并失败'
   },
 
   // 用户相关
@@ -412,7 +438,10 @@ export default {
     selectSubDistrict: '请选择子区',
     selectProvinceFirst: '请先选择省份',
     selectDistrictFirst: '请先选择市区',
-    postalCodeAuto: '选择子区后自动填入'
+    postalCodeAuto: '选择子区后自动填入',
+    // 地址三级联动加载失败（第 8 轮）
+    loadFailed: '行政区划数据加载失败，请重试',
+    retry: '重试'
   },
 
   // 支付方式

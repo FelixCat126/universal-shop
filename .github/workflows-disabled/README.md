@@ -1,51 +1,19 @@
-# 持续集成（已停用）
+# 持续集成（已于第 83 轮恢复）
 
-## 为什么停用
+本目录是**历史存档**：2026-11-23 CI 被停用（把 \`ci.yml\` 从 \`.github/workflows/\` 移到这里），
+2026-12-04（第 83 轮）已恢复 —— 现行 workflow 在 \`.github/workflows/ci.yml\`。
 
-2026-11-23 起，本仓库的 GitHub Actions 被停用 —— 每次 push 都会收到 CI 失败邮件，
-但 CI 已经在**本地**完整跑过（比 CI 更严格、覆盖更全），CI 只是重复劳动并制造噪声。
+## 当初为什么停用
 
-停用方式：把 `ci.yml` 从 `.github/workflows/` 移到本目录。
-GitHub 只识别 `.github/workflows/` 下的 YAML → 不再有任何 workflow 运行 → **不再有邮件**。
+停用前 CI 每次 push 都失败，两个原因**都不是本项目代码的问题**：
 
-## 原来的 CI 是什么
+| # | 原因 | 现在的处理 |
+|---|---|---|
+| 1 | CI 的 PostgreSQL 镜像不含 \`pg_trgm\` → \`tests/api/orderUserSearchIndex.test.js\` 的 SI-2~SI-4 失败（迁移检测到扩展不可用就主动跳过建索引，而用例断言"索引存在"） | workflow 里在服务起来后**显式** \`CREATE EXTENSION IF NOT EXISTS pg_trgm\`，不再赌镜像自带 |
+| 2 | \`npm audit\` 报 \`sharp <=0.35.5-rc.1\` 有 high | 用官方源实测**已不再报 sharp**；审计改走 \`.github/scripts/audit-gate.mjs\`：固定官方源（国内镜像不实现 audit 接口）、high/critical 必须登记在 \`audit-allowlist.json\` 且带复查期限 |
 
-`.github/workflows/ci.yml`，三个 job：
+## 教训
 
-| job | 内容 |
-|---|---|
-| `test` | 全量测试（API + 集成，带 flaky 识别）、OpenAPI 契约检查、接口性能 SLO、覆盖率门禁 |
-| `security-scan` | 生产依赖漏洞门禁（High/Critical 失败）+ dev 工具链漏洞快照 |
-| `browser-e2e` | 真实浏览器 E2E（Playwright） |
-
-## 为什么它在 CI 上一直红（不是代码坏了）
-
-停用前 CI **每次 push 都失败**，两个独立原因，都不是本项目代码的问题：
-
-### 1. `test` job：CI 的 PostgreSQL 镜像不含 `pg_trgm` 扩展
-
-失败用例：`tests/api/orderUserSearchIndex.test.js` 的 SI-2 / SI-3 / SI-4
-（断言 6 个 trigram 索引建出来了、查询用得上索引）。
-
-CI 用的是官方 `postgres:16-alpine` 镜像，**不带 pg_trgm 扩展**；
-迁移检测到扩展不可用 → 主动跳过建索引（这是设计好的降级）→
-测试断言"索引存在" → 失败。
-
-本地测试库有 pg_trgm → 索引建得出来 → **本地 1415 个用例全绿**。
-
-> 修法（若将来要恢复 CI）：CI 的 postgres service 换成带扩展的镜像，
-> 或在 `options` 里加 `--health-cmd` 预装扩展。
-
-### 2. `security-scan` job：`sharp` 的 libvips 传递依赖有 high 级漏洞
-
-`npm audit --omit=dev --audit-level=high` 报 `sharp <=0.35.5-rc.1` 有 1 个 high
-（libvips / libheif / librsvg 的 CVE，GHSA-f88m-g3jw-g9cj 等）。
-修复需要 `npm audit fix --force` → 装 `sharp@0.35.5` → **破坏性大版本变更**，未做。
-
-## 恢复方式
-
-```bash
-git mv .github/workflows-disabled/ci.yml .github/workflows/ci.yml
-```
-
-并按上面两点先修好 CI 环境与依赖，再推送。
+"CI 一直红"当时被当成"CI 是噪声"而停用，代价是**此后所有门禁都只靠人记得手动跑**
+（覆盖门禁、OpenAPI 契约、漏洞扫描、E2E 全部如此）。
+正确做法是修 CI 的环境，而不是把 CI 关掉。

@@ -9,6 +9,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import config from '../../config/index.js'
 import i18n from '../i18n/index.js'
+import { demoteServerMessage } from '../../utils/serverMessageLocale.js'
 
 /**
  * 合作方端的文案要走 i18n —— 之前这些提示全是**硬编码中文**
@@ -18,6 +19,91 @@ const t = (key, params) => i18n.global.t(key, params || {})
 
 const TOKEN_KEY = 'partner_token'
 const PROFILE_KEY = 'partner_profile'
+
+/** 当前界面语言（i18n 实例是全局的；读不到就按中文处理） */
+function currentLocale () {
+  try {
+    return i18n.global.locale.value || 'zh-CN'
+  } catch {
+    return 'zh-CN'
+  }
+}
+
+/**
+ * 服务端消息的语言降级（第 83 轮：合作方端也接上）。
+ *
+ * 第 81 轮只在门户/管理端接了（它们用 axios），合作方端用 `fetch` 所以没接。
+ * 口径与共享工具一致：**只降级错误响应**（成功提示常带数据），
+ * 界面是中文时一律不动（服务端那句更具体）。
+ *
+ * 纯函数（不碰 fetch / store），便于门禁直接测。
+ *
+ * @param {number} status HTTP 状态码
+ * @param {object|null} json 已解析的响应体
+ * @param {string} locale 当前界面语言
+ */
+export function applyServerMessageLocale (status, json, locale) {
+  if (!json || typeof json !== 'object') return json
+  if (status >= 400 || json.success === false) demoteServerMessage(json, locale)
+  return json
+}
+
+/**
+ * 登出时给用户看的原因（按界面语言）。
+ *
+ * 服务端对合作方 401/403 有**好几种**含义，不能只看状态码：
+ *   401 缺少认证令牌 / 登录状态已失效
+ *   403 无效的认证令牌 / 非合作方令牌 / **合作方账号不可用** / 强制改密
+ * 所以按服务端那几句**固定文案**映射到本地化 key；认不出的走
+ * "登录状态已失效"这种**不会误导**的兜底（宁可少说，别把"令牌无效"说成"账号被停用"）。
+ *
+ * 中文界面照旧用服务端原文（第 48 轮特意保留的"把原因带过去"）。
+ *
+ * @param {number} status
+ * @param {string} serverMessage 服务端原文
+ * @param {string} locale
+ * @param {(key: string) => string} translate
+ */
+const NOTICE_KEYS = {
+  // 键必须加引号：里面那几句含全角逗号，不是合法标识符
+  '合作方账号不可用': 'login.accountDisabled',
+  '无效的认证令牌': 'login.sessionExpired',
+  '非合作方令牌': 'login.sessionExpired',
+  '登录状态已失效，请重新登录': 'login.sessionExpired',
+  '缺少认证令牌': 'login.sessionExpired'
+}
+
+export function logoutNotice (status, serverMessage, locale, translate) {
+  if (locale === 'zh-CN') return serverMessage || ''
+  const key = NOTICE_KEYS[String(serverMessage || '').trim()]
+  return translate(key || 'login.sessionExpired')
+}
+
+/**
+ * 把响应体里的服务端中文消息降级后，重新造一个等价的 Response。
+ *
+ * 调用点都是 `res.json()` → 换个同状态的 Response 即可，调用点一个字不用改。
+ * 只处理 JSON；只读一次 body（用 clone），失败就原样返回。
+ */
+async function demotedResponse (res) {
+  try {
+    const locale = currentLocale()
+    if (locale === 'zh-CN') return res
+    const contentType = res.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) return res
+    const json = await res.clone().json()
+    if (res.status < 400 && json?.success !== false) return res
+    demoteServerMessage(json, locale)
+    return new Response(JSON.stringify(json), {
+      status: res.status,
+      statusText: res.statusText,
+      // 不沿用原 headers：content-length 已经不准了
+      headers: { 'Content-Type': 'application/json; charset=utf-8' }
+    })
+  } catch {
+    return res
+  }
+}
 
 function clearRetailAuth () {
   localStorage.removeItem('token')
@@ -85,18 +171,22 @@ export const usePartnerStore = defineStore('partner', () => {
        * 之前直接丢掉 → 用户只看到登录页，不知道是账号被停用了还是自己操作错了。
        * 现在把原因存到 sessionStorage，登录页读出来显示 ✓
        */
+      let serverMessage = ''
       try {
         const body = await res.clone().json()
-        if (body?.message) {
-          sessionStorage.setItem('partner_login_notice', body.message)
-        }
+        if (body?.message) serverMessage = body.message
       } catch { /* 响应体不是 JSON 就跳过，不影响登出流程 */ }
+      sessionStorage.setItem(
+        'partner_login_notice',
+        logoutNotice(res.status, serverMessage, currentLocale(), t)
+      )
+      if (serverMessage) sessionStorage.setItem('partner_login_notice_raw', serverMessage)
       logout()
       if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
         window.location.href = `${import.meta.env.BASE_URL || '/'}login`
       }
     }
-    return res
+    return demotedResponse(res)
   }
 
   async function refreshProfile () {
@@ -127,13 +217,15 @@ export const usePartnerStore = defineStore('partner', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       })
-      const json = await res.json().catch(() => null)
+      const raw = await res.json().catch(() => null)
+      const json = applyServerMessageLocale(res.status, raw, currentLocale())
       // 失败次数过多触发滑块验证：把 code 透传给视图层
       if (res.status === 428) {
         return { success: false, code: json?.code || 'CAPTCHA_REQUIRED', message: json?.message || '' }
       }
       if (!json || !json.success) {
-        return { success: false, message: (json && json.message) || '登录失败' }
+        // 不再兜一句硬编码中文：视图层是 r.message || t('login.loginFail')
+        return { success: false, code: json?.code, message: json?.message || '' }
       }
       setToken(json.data.token)
       persistProfile(json.data.partner)

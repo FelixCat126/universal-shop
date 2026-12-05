@@ -104,6 +104,7 @@
       <el-table 
         :data="logs" 
         v-loading="loading"
+        :aria-busy="loading"
         stripe
         border
         table-layout="fixed"
@@ -289,7 +290,7 @@ const exportCsv = async () => {
   exporting.value = true
   try {
     const params = new URLSearchParams(
-      Object.fromEntries(Object.entries(filters).filter(([_, v]) => v))
+      Object.fromEntries(Object.entries(filters).filter(([, v]) => v))
     )
     const response = await adminStore.apiRequest(`/api/admin/operation-logs/export.csv?${params}`)
     if (!response.ok) {
@@ -314,18 +315,24 @@ const exportCsv = async () => {
   }
 }
 
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let operationLogLoadSeq = 0
+
 const loadLogs = async () => {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++operationLogLoadSeq
   try {
     loading.value = true
     
     const params = new URLSearchParams({
       page: pagination.page,
       limit: pagination.limit,
-      ...Object.fromEntries(Object.entries(filters).filter(([_, v]) => v))
+      ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v))
     })
     
     const response = await adminStore.apiRequest(`/api/admin/operation-logs?${params}`)
     const data = await response.json()
+    if (seq !== operationLogLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     
     if (data.success) {
       logs.value = data.data.logs
@@ -338,7 +345,7 @@ const loadLogs = async () => {
     console.error('获取操作日志失败:', error)
     ElMessage.error(t('operationLogs.messages.loadFailed') + ': ' + error.message)
   } finally {
-    loading.value = false
+    if (seq === operationLogLoadSeq) loading.value = false
   }
 }
 

@@ -102,6 +102,7 @@
           <el-table
             :data="balanceList"
             v-loading="isLoading"
+            :aria-busy="isLoading"
             stripe
             border
             style="width: 100%"
@@ -179,6 +180,7 @@
         <el-table
           :data="transactionList"
           v-loading="loadingTransactions"
+          :aria-busy="loadingTransactions"
           stripe
           border
           style="width: 100%"

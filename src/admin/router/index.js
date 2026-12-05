@@ -20,14 +20,14 @@ const router = createRouter({
       path: '/login',
       name: 'Login',
       component: () => import('../views/Login.vue'),
-      meta: { hideLayout: true, title: '管理员登录' }
+      meta: { hideLayout: true, titleKey: 'route.login' }
     },
     {
       // 修改本人密码：强制改密期间**不带布局**（此时其他页面都用不了）
       path: '/password',
       name: 'Password',
       component: () => import('../views/Password.vue'),
-      meta: { hideLayout: true, title: '修改密码', requiresAuth: true }
+      meta: { hideLayout: true, titleKey: 'route.password', requiresAuth: true }
     },
     {
       path: '/',
@@ -39,43 +39,43 @@ const router = createRouter({
           path: '/dashboard',
           name: 'Dashboard',
           component: () => import('../views/Dashboard.vue'),
-          meta: { title: '统计总览', requiresAuth: true }
+          meta: { titleKey: 'route.dashboard', requiresAuth: true }
         },
         {
           path: '/products',
           name: 'Products',
           component: () => import('../views/Products.vue'),
-          meta: { title: '产品管理', requiresAuth: true, permission: 'products', keepScroll: true }
+          meta: { titleKey: 'route.products', requiresAuth: true, permission: 'products', keepScroll: true }
         },
         {
           path: '/product-categories',
           name: 'ProductCategories',
           component: () => import('../views/ProductCategories.vue'),
-          meta: { title: '类别管理', requiresAuth: true, permission: 'products', keepScroll: true }
+          meta: { titleKey: 'route.productCategories', requiresAuth: true, permission: 'products', keepScroll: true }
         },
         {
           path: '/promotions',
           name: 'Promotions',
           component: () => import('../views/Promotions.vue'),
-          meta: { title: '促销管理', requiresAuth: true, permission: 'products', keepScroll: true }
+          meta: { titleKey: 'route.promotions', requiresAuth: true, permission: 'products', keepScroll: true }
         },
         {
           path: '/bundles',
           name: 'Bundles',
           component: () => import('../views/Bundles.vue'),
-          meta: { title: '组合套餐', requiresAuth: true, permission: 'products', keepScroll: true }
+          meta: { titleKey: 'route.bundles', requiresAuth: true, permission: 'products', keepScroll: true }
         },
         {
           path: '/coupon-templates',
           name: 'CouponTemplates',
           component: () => import('../views/CouponTemplates.vue'),
-          meta: { title: '抵扣券管理', requiresAuth: true, permission: 'products', keepScroll: true }
+          meta: { titleKey: 'route.couponTemplates', requiresAuth: true, permission: 'products', keepScroll: true }
         },
         {
           path: '/orders',
           name: 'Orders',
           component: () => import('../views/Orders.vue'),
-          meta: { title: '订单管理', requiresAuth: true, permission: 'orders', keepScroll: true }
+          meta: { titleKey: 'route.orders', requiresAuth: true, permission: 'orders', keepScroll: true }
         },
         {
           // 售后单（第 45 轮补上管理端入口）：
@@ -83,7 +83,7 @@ const router = createRouter({
           path: '/after-sales',
           name: 'AfterSales',
           component: () => import('../views/AfterSales.vue'),
-          meta: { title: '售后管理', requiresAuth: true, permission: 'orders', keepScroll: true }
+          meta: { titleKey: 'route.afterSales', requiresAuth: true, permission: 'orders', keepScroll: true }
         },
         {
           // 支付对账台账（第 51 轮）：
@@ -94,38 +94,38 @@ const router = createRouter({
           path: '/payment-reconciliation',
           name: 'PaymentReconciliation',
           component: () => import('../views/PaymentReconciliation.vue'),
-          meta: { title: '支付对账', requiresAuth: true, permission: 'reconciliation', keepScroll: true }
+          meta: { titleKey: 'route.paymentReconciliation', requiresAuth: true, permission: 'reconciliation', keepScroll: true }
         },
         {
           path: '/users',
           name: 'Users',
           component: () => import('../views/Users.vue'),
-          meta: { title: '用户管理', requiresAuth: true, permission: 'users', keepScroll: true }
+          meta: { titleKey: 'route.users', requiresAuth: true, permission: 'users', keepScroll: true }
         },
         {
           // 积分管理：手工发放/扣减积分（补偿、纠错），与用户管理共用 users 权限
           path: '/points',
           name: 'Points',
           component: () => import('../views/Points.vue'),
-          meta: { title: '积分管理', requiresAuth: true, permission: 'users', keepScroll: true }
+          meta: { titleKey: 'route.points', requiresAuth: true, permission: 'users', keepScroll: true }
         },
         {
           path: '/partners',
           name: 'Partners',
           component: () => import('../views/Partners.vue'),
-          meta: { title: '合作方账号', requiresAuth: true, permission: 'partners', keepScroll: true }
+          meta: { titleKey: 'route.partners', requiresAuth: true, permission: 'partners', keepScroll: true }
         },
         {
           path: '/partner-orders',
           name: 'PartnerOrders',
           component: () => import('../views/PartnerOrders.vue'),
-          meta: { title: '合作方订单', requiresAuth: true, permission: 'partners', keepScroll: true }
+          meta: { titleKey: 'route.partnerOrders', requiresAuth: true, permission: 'partners', keepScroll: true }
         },
         {
           path: '/operators',
           name: 'Operators',
           component: () => import('../views/Operators.vue'),
-          meta: { title: '操作员管理', requiresAuth: true, permission: 'administrators', keepScroll: true }
+          meta: { titleKey: 'route.operators', requiresAuth: true, permission: 'administrators', keepScroll: true }
         },
                 {
           // 行为审计日志（第 46 轮）：用户与合作方的行为（登录/下单/改密…）
@@ -133,19 +133,19 @@ const router = createRouter({
           path: '/audit-logs',
           name: 'AuditLogs',
           component: () => import('../views/AuditLogs.vue'),
-          meta: { title: '行为审计', requiresAuth: true, keepScroll: true, requiresSuperAdmin: true }
+          meta: { titleKey: 'route.auditLogs', requiresAuth: true, keepScroll: true, requiresSuperAdmin: true }
         },
 {
           path: '/operation-logs',
           name: 'OperationLogs',
           component: () => import('../views/OperationLogs.vue'),
-          meta: { title: '操作日志', requiresAuth: true, requiresSuperAdmin: true, keepScroll: true }
+          meta: { titleKey: 'route.operationLogs', requiresAuth: true, requiresSuperAdmin: true, keepScroll: true }
         },
         {
           path: '/system-config',
           name: 'SystemConfig',
           component: () => import('../views/SystemConfig.vue'),
-          meta: { title: '系统配置', requiresAuth: true, requiresSuperAdmin: true }
+          meta: { titleKey: 'route.systemConfig', requiresAuth: true, requiresSuperAdmin: true }
         }
       ]
     },

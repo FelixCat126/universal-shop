@@ -52,9 +52,15 @@
           <el-input
             v-model="loginForm.username"
             :placeholder="t('login.usernamePlaceholder')"
-            :prefix-icon="User"
             clearable
-          />
+          >
+            <!--
+              第 83 轮：原来写的是 :prefix-icon="User"，而 User / Lock **从来没导入**
+              → 图标压根没渲染（页面不报错，只是少两个图标）。
+              改用第 74 轮统一后的 AppIcon（语义名 → Heroicons）。
+            -->
+            <template #prefix><AppIcon name="user" /></template>
+          </el-input>
         </el-form-item>
 
         <el-form-item prop="password">
@@ -62,11 +68,12 @@
             v-model="loginForm.password"
             type="password"
             :placeholder="t('login.passwordPlaceholder')"
-            :prefix-icon="Lock"
             show-password
             clearable
             @keyup.enter="handleLogin"
-          />
+          >
+            <template #prefix><AppIcon name="lock" /></template>
+          </el-input>
         </el-form-item>
 
         <el-form-item>

@@ -49,6 +49,7 @@
             :data="bundles"
             style="width: 100%; min-width: 1200px"
             v-loading="loading"
+            :aria-busy="loading"
             row-key="id"
             border
             stripe
@@ -210,6 +211,9 @@
               <div v-for="(row, index) in bundleForm.items" :key="index" class="item-row">
                 <el-select
                   v-model="row.product_id"
+                  remote
+                  :remote-method="searchProductOptions"
+                  :loading="productOptionsLoading"
                   filterable
                   :placeholder="t('bundles.placeholders.selectProduct')"
                   class="item-product-select"
@@ -282,7 +286,6 @@ import 'element-plus/es/components/message-box/style/css'
 
 import { useI18n } from 'vue-i18n'
 import { bundleAPI } from '../api/bundles.js'
-import { productAPI } from '../api/products.js'
 import { usePersistentFilters } from '../composables/usePersistentFilters.js'
 import { useAutoSearch } from '../composables/useAutoSearch.js'
 import { useProductOptions } from '../composables/useProductOptions.js'
@@ -598,7 +601,7 @@ const handleStatusToggle = async (row, val) => {
   }
 }
 
-const handleImageSuccess = (response, file) => {
+const handleImageSuccess = (response) => {
   if (response.success) {
     // 使用服务器返回的图片URL
     bundleForm.image = response.data.url
@@ -609,9 +612,9 @@ const handleImageSuccess = (response, file) => {
   }
 }
 
-const handleImageError = (error, file) => {
+const handleImageError = (error) => {
   console.error('图片上传失败:', error)
-  ElMessage.error(t('products.image.uploadFailed') + '，请重试')
+  ElMessage.error(t('products.image.uploadFailed') + '，' + t('common.pleaseRetry'))
 }
 
 const clearImage = () => {
@@ -660,7 +663,12 @@ const handleCurrentChange = (val) => {
   loadBundles()
 }
 
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let bundleLoadSeq = 0
+
 const loadBundles = async () => {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++bundleLoadSeq
   try {
     loading.value = true
     const params = {
@@ -669,6 +677,7 @@ const loadBundles = async () => {
       status: searchForm.status || undefined
     }
     const response = await bundleAPI.list(params)
+    if (seq !== bundleLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     if (response.data.success) {
       const data = response.data.data || {}
       bundles.value = Array.isArray(data)
@@ -689,7 +698,7 @@ const loadBundles = async () => {
     console.error('加载组合套餐失败:', error)
     ElMessage.error(t('bundles.messages.loadFailed') + ': ' + (error.response?.data?.message || error.message))
   } finally {
-    loading.value = false
+    if (seq === bundleLoadSeq) loading.value = false
   }
 }
 

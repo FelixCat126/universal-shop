@@ -507,7 +507,6 @@ const vMotion = MotionDirective()
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCartStore } from '../stores/cart.js'
-import { useUserStore } from '../stores/user.js'
 import { productAPI } from '../api/products.js'
 // 多语言取值统一到这一份（第 54 轮：此前 Home/ProductDetail 各有一份实现，行为已漂移）
 import getCurrentLanguageValue from '../utils/language.js'
@@ -542,7 +541,6 @@ const { t, locale } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const cartStore = useCartStore()
-const userStore = useUserStore()
 const { showError } = useToast()
 
 // 响应式数据
@@ -667,23 +665,36 @@ const showMessageToast = (msg, type = 'success', params = {}, action = null) => 
 }
 
 // 获取国际化消息
+/**
+ * 获取国际化消息
+ *
+ * params 是**插值参数**（store 返回的 messageParams，如 { count }）。
+ * 以前签名里有 params，但函数体**没用它** → 传进来的插值参数被静默丢掉
+ * （第 8 轮修：这是「漏接线」，不是死参数）。
+ */
 const getTranslatedMessage = (key, params = {}) => {
   const messageMap = {
-    'addSuccess': () => t('cart.addSuccess'),
-    'addFailed': () => t('cart.addFailed'),
-    'updateSuccess': () => t('cart.updateSuccess'),
-    'updateFailed': () => t('cart.updateFailed'),
-    'removeSuccess': () => t('cart.removeSuccess'),
-    'removeFailed': () => t('cart.removeFailed'),
-    'clearSuccess': () => t('cart.clearSuccess'),
-    'clearFailed': () => t('cart.clearFailed'),
-    'outOfStock': () => t('product.outOfStock'),
+    'addSuccess': (p) => t('cart.addSuccess', p),
+    'addFailed': (p) => t('cart.addFailed', p),
+    'updateSuccess': (p) => t('cart.updateSuccess', p),
+    'updateFailed': (p) => t('cart.updateFailed', p),
+    'removeSuccess': (p) => t('cart.removeSuccess', p),
+    'removeFailed': (p) => t('cart.removeFailed', p),
+    'clearSuccess': (p) => t('cart.clearSuccess', p),
+    'clearFailed': (p) => t('cart.clearFailed', p),
+    'outOfStock': (p) => t('product.outOfStock', p),
     // 简化库存不足提示
-    'stockInsufficientSimple': () => t('cart.stockInsufficientSimple')
+    'stockInsufficientSimple': (p) => t('cart.stockInsufficientSimple', p),
+    // 库存检查 / 游客购物车合并（第 8 轮）
+    'stockCheckFailed': (p) => t('cart.stockCheckFailed', p),
+    'guestCartInvalid': (p) => t('cart.guestCartInvalid', p),
+    'mergeFailed': (p) => t('cart.mergeFailed', p),
+    'mergeSuccess': (p) => t('cart.mergeSuccess', p),
+    'mergePartial': (p) => t('cart.mergePartial', p)
   }
   
   if (messageMap[key]) {
-    return messageMap[key]()
+    return messageMap[key](params)
   }
   
   return key
@@ -1121,12 +1132,12 @@ const handleImageError = (event) => {
   }
 }
 
-const handleImageLoad = (event) => {
+const handleImageLoad = () => {
   // 静默处理，不输出日志
 }
 
 // 处理长图加载错误
-const handleBannerError = (event) => {
+const handleBannerError = () => {
   console.warn('首页长图加载失败，隐藏长图显示')
   homeBanner.value = null
 }

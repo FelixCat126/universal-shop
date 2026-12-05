@@ -10,6 +10,25 @@ export default {
     orders: 'คำสั่งซื้อของฉัน - ผู้เชี่ยวชาญช้อปปิ้งคุณภาพใกล้ตัวคุณ'
   },
 
+  // ชื่อหน้า (Route titles)
+  route: {
+    home: 'หน้าแรก',
+    products: 'สินค้าทั้งหมด',
+    productDetail: 'รายละเอียดสินค้า',
+    cart: 'ตะกร้าสินค้า',
+    checkout: 'ยืนยันคำสั่งซื้อ',
+    orderDetail: 'รายละเอียดคำสั่งซื้อ',
+    register: 'สมัครสมาชิก',
+    login: 'เข้าสู่ระบบ',
+    resetPassword: 'ตั้งรหัสผ่านใหม่',
+    forgotPassword: 'ลืมรหัสผ่าน',
+    profile: 'บัญชีของฉัน',
+    notifications: 'การแจ้งเตือนของฉัน',
+    privacy: 'นโยบายความเป็นส่วนตัว',
+    terms: 'ข้อกำหนดและเงื่อนไข',
+    returns: 'นโยบายคืน/เปลี่ยนสินค้า'
+  },
+
   // 通用
   common: {
     incompleteAddress: 'ข้อมูลที่อยู่ไม่ครบถ้วน',
@@ -134,6 +153,7 @@ export default {
     productNotFoundDesc: 'ขออภัย สินค้าที่คุณเข้าชมอาจถูกยกเลิกหรือไม่มีอยู่',
     backToHome: 'กลับหน้าแรก',
     close: 'ปิด',
+    imagePreview: 'ตัวอย่างรูปภาพสินค้า',
     currencyThbSymbol: '฿',
     fxUSD: '$',
     fxCNY: '¥',
@@ -192,7 +212,13 @@ export default {
     clearSuccess: 'ล้างตะกร้าแล้ว',
     clearFailed: 'ล้างตะกร้าล้มเหลว',
     // 简化库存不足提示
-    stockInsufficientSimple: 'สต็อกหมด'
+    stockInsufficientSimple: 'สต็อกหมด',
+    // ตรวจสอบสต็อก / รวมตะกร้าสินค้าของผู้เยี่ยมชม
+    stockCheckFailed: 'ตรวจสอบสต็อกไม่สำเร็จ กรุณาลองอีกครั้ง',
+    guestCartInvalid: 'ข้อมูลตะกร้าสินค้าของผู้เยี่ยมชมผิดปกติ ล้างแคชในเครื่องแล้ว',
+    mergeFailed: 'รวมตะกร้าสินค้าไม่สำเร็จ กรุณาลองอีกครั้ง',
+    mergeSuccess: 'รวมตะกร้าสินค้าแล้ว',
+    mergePartial: 'รวมตะกร้าสินค้าบางส่วน มี {count} รายการที่รวมไม่สำเร็จ'
   },
 
   // 用户相关
@@ -412,7 +438,10 @@ export default {
     selectSubDistrict: 'เลือกตำบล',
     selectProvinceFirst: 'กรุณาเลือกจังหวัดก่อน',
     selectDistrictFirst: 'กรุณาเลือกอำเภอก่อน',
-    postalCodeAuto: 'จะใส่อัตโนมัติหลังเลือกตำบล'
+    postalCodeAuto: 'จะใส่อัตโนมัติหลังเลือกตำบล',
+    // โหลดข้อมูลเขตการปกครองไม่สำเร็จ
+    loadFailed: 'โหลดข้อมูลเขตการปกครองไม่สำเร็จ กรุณาลองอีกครั้ง',
+    retry: 'ลองอีกครั้ง'
   },
 
   // 支付方式

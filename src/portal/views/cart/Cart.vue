@@ -28,7 +28,11 @@
     </div>
 
     <!-- 加载状态：骨架屏 -->
-    <div v-if="cartStore.isLoading" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-4">
+    <div
+      v-if="cartStore.isLoading"
+      class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-4"
+      aria-busy="true"
+    >
       <div class="sk-list-item" v-for="i in 3" :key="i">
         <div class="sk-avatar" />
         <div class="sk-body">
@@ -41,6 +45,30 @@
 
     <!-- 购物车内容 -->
     <div v-else class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
+      <!--
+        库存检查失败横幅（第 8 轮）
+
+        以前 checkStock() 的失败被完全丢掉（返回值没人接），页面继续显示
+        **过期的库存数字** —— 用户看到的"还有 3 件"可能是几小时前的。
+        这里把失败显式画出来，并给一个「重试」入口；
+        检查没过之前**不允许结算**（免得带着过期库存下单）。
+      -->
+      <div
+        v-if="stockCheckError"
+        class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 flex flex-wrap items-center gap-3 justify-between"
+        role="alert"
+      >
+        <span class="text-sm text-red-800">{{ t('cart.stockCheckFailed') }}</span>
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-md bg-red-600 text-white text-xs font-medium hover:bg-red-700 disabled:opacity-60"
+          :disabled="stockChecking"
+          @click="runStockCheck"
+        >
+          {{ stockChecking ? t('common.loading') : t('common.retry') }}
+        </button>
+      </div>
+
       <!-- 空购物车状态 -->
       <div v-if="cartStore.isEmpty" class="ui-slide-up text-center py-8 sm:py-12">
         <div class="mx-auto h-24 w-24 text-gray-400 mb-4">
@@ -463,10 +491,10 @@
           <div class="mt-6">
             <button
               @click="goToCheckout"
-              :disabled="cartStore.isEmpty || hasStockIssues || hasUnavailableItems"
+              :disabled="cartStore.isEmpty || hasStockIssues || hasUnavailableItems || stockCheckError"
               class="w-full bg-blue-600 border border-transparent rounded-md shadow-sm py-3 px-4 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {{ hasUnavailableItems ? t('cart.productUnavailable') : hasStockIssues ? t('cart.stockIssue') : t('cart.checkout') }}
+              {{ hasUnavailableItems ? t('cart.productUnavailable') : hasStockIssues ? t('cart.stockIssue') : stockCheckError ? t('cart.stockCheckFailed') : t('cart.checkout') }}
             </button>
           </div>
 
@@ -493,13 +521,20 @@
       <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
         <div class="fixed inset-0 bg-black bg-opacity-50 transition-opacity"></div>
         
-        <div class="inline-block align-bottom bg-white rounded-lg px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
+        <div
+          :ref="panelRef"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-cart-title"
+          tabindex="-1"
+          class="inline-block align-bottom bg-white rounded-lg px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6"
+        >
           <div class="sm:flex sm:items-start">
             <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-red-100 sm:mx-0 sm:h-10 sm:w-10">
               <ExclamationTriangleIcon class="h-6 w-6 text-red-600" />
             </div>
             <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left">
-              <h3 class="text-lg leading-6 font-medium text-gray-900">
+              <h3 id="clear-cart-title" class="text-lg leading-6 font-medium text-gray-900">
                 {{ t('cart.clear') }}
               </h3>
               <div class="mt-2">
@@ -534,6 +569,8 @@
         v-if="showMessage" 
         :class="messageClass"
         class="fixed top-20 left-1/2 transform -translate-x-1/2 px-6 py-3 rounded-lg shadow-lg z-40 flex items-center gap-4"
+        role="status"
+        aria-live="polite"
       >
         <span>{{ message }}</span>
         <!-- 撤销：误删了不用重新找一遍商品 -->
@@ -552,10 +589,19 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue'
-import { formatAmount } from '../../../shared/money.js'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCartStore } from '../../stores/cart.js'
+import { useModalDialog } from '../../composables/useModalDialog.js'
+/**
+ * 多语言字段取值走**共用实现**（第 82 轮）。
+ *
+ * 这个文件以前自己又写了一份 getCurrentLanguageValue：只认泰语、
+ * 不认英语、也不认 `_zh` 兜底 —— 与门户其它页面（首页 / 详情 / 结算 /
+ * 订单）不是同一套口径。现在只有 utils/language.js 一份实现，
+ * 门禁 tests/vue/portalLanguageValue.test.js 守着这件事。
+ */
+import getCurrentLanguageValue from '../../utils/language.js'
 import { usePortalCurrencyStore } from '../../stores/portalCurrency.js'
 import { 
   ArrowLeftIcon, 
@@ -566,8 +612,8 @@ import {
   ExclamationTriangleIcon
 } from '@heroicons/vue/24/outline'
 
-// 国际化
-const { t, locale } = useI18n()
+// 国际化（locale 不再需要：多语言字段取值统一走共用的 getCurrentLanguageValue）
+const { t } = useI18n()
 
 // 路由和状态
 const router = useRouter()
@@ -583,6 +629,16 @@ const message = ref('')
 const messageType = ref('success')
 /** 撤销动作（删除商品后 5 秒内可撤销） */
 const undoAction = ref(null)
+/**
+ * 库存检查失败（第 8 轮）
+ *
+ * 以前 checkStock() 的返回值没人接 → 失败被静默吞掉，
+ * 页面继续显示**过期的库存数字**。这里显式记下来：
+ * 有失败就画横幅、给「重试」，并且**不允许结算**。
+ */
+const stockCheckError = ref(false)
+/** 正在重新检查库存 */
+const stockChecking = ref(false)
 
 // 默认图片
 const defaultImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAwIiBoZWlnaHQ9IjMwMCIgdmlld0JveD0iMCAwIDMwMCAzMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIiBmaWxsPSIjRjNGNEY2Ii8+CjxwYXRoIGQ9Ik0xNTAgMTAwVjIwME0xMDAgMTUwSDIwMCIgc3Ryb2tlPSIjRDREMEQ4IiBzdHJva2Utd2lkdGg9IjQiLz4KPHN2Zz4K'
@@ -633,15 +689,6 @@ const bundleItemsSummary = (bundle) => {
 const bundleStock = (item) => {
   const stock = Number(item?.bundle?.available_stock)
   return Number.isFinite(stock) ? stock : null
-}
-
-// 获取当前语言的值
-const getCurrentLanguageValue = (item, field) => {
-  const currentLang = locale.value
-  if (currentLang === 'th-TH' && item[`${field}_th`]) {
-    return item[`${field}_th`]
-  }
-  return item[field] || ''
 }
 
 // 增加数量
@@ -750,9 +797,9 @@ const goBack = () => {
 }
 
 // 显示消息提示
-const showMessageToast = (msg, type = 'success', undo = null) => {
+const showMessageToast = (msg, type = 'success', undo = null, params = {}) => {
   // 如果消息是键名，则进行国际化转换
-  const translatedMsg = getTranslatedMessage(msg)
+  const translatedMsg = getTranslatedMessage(msg, params)
   message.value = translatedMsg
   messageType.value = type
   undoAction.value = undo
@@ -763,28 +810,82 @@ const showMessageToast = (msg, type = 'success', undo = null) => {
   }, 3000)
 }
 
-// 获取国际化消息
-const getTranslatedMessage = (key) => {
+/**
+ * 获取国际化消息
+ *
+ * key 是 **i18n key**（store 返回的裸 key，如 'addSuccess' / 'mergePartial'），
+ * 不是中文原文 —— 中文原文在非中文界面里会原样甩给用户。
+ *
+ * 以前这里是**手写映射表**，漏一个键就**原样回显 key**（用户看到 'mergePartial'）。
+ * 现在：映射表命中就用它；没命中回落到 `t('cart.<key>')`；
+ * 仍没命中才原样返回 key（并且会在这里暴露出来，不会静默）。
+ *
+ * @param {string} key 裸 key
+ * @param {object} params 插值参数（如 { count }）
+ */
+const getTranslatedMessage = (key, params = {}) => {
+  if (!key) return ''
+
   const messageMap = {
-    'addSuccess': t('cart.addSuccess'),
-    'addFailed': t('cart.addFailed'),
-    'updateSuccess': t('cart.updateSuccess'),
-    'updateFailed': t('cart.updateFailed'),
-    'removeSuccess': t('cart.removeSuccess'),
-    'removeFailed': t('cart.removeFailed'),
-    'clearSuccess': t('cart.clearSuccess'),
-    'clearFailed': t('cart.clearFailed'),
-    'itemNotFound': t('cart.itemNotFound')
+    'addSuccess': () => t('cart.addSuccess'),
+    'addFailed': () => t('cart.addFailed'),
+    'updateSuccess': () => t('cart.updateSuccess'),
+    'updateFailed': () => t('cart.updateFailed'),
+    'removeSuccess': () => t('cart.removeSuccess'),
+    'removeFailed': () => t('cart.removeFailed'),
+    'clearSuccess': () => t('cart.clearSuccess'),
+    'clearFailed': () => t('cart.clearFailed'),
+    'itemNotFound': () => t('cart.itemNotFound'),
+    'stockInsufficientSimple': () => t('cart.stockInsufficientSimple'),
+    'stockCheckFailed': () => t('cart.stockCheckFailed'),
+    'guestCartInvalid': () => t('cart.guestCartInvalid'),
+    'mergeFailed': () => t('cart.mergeFailed'),
+    'mergeSuccess': () => t('cart.mergeSuccess'),
+    'mergePartial': () => t('cart.mergePartial', params)
   }
-  
-  return messageMap[key] || key
+
+  const fn = messageMap[key]
+  if (fn) return fn()
+
+  // 回落：t('cart.<key>')；未命中时 vue-i18n 会原样返回 'cart.<key>'
+  const fallback = t(`cart.${key}`, params)
+  return fallback === `cart.${key}` ? key : fallback
+}
+
+/**
+ * 清空购物车弹窗的无障碍行为（第 8 轮）
+ *
+ * 打开时聚焦第一个可聚焦元素、Esc 关闭、关闭后归还焦点。
+ */
+const { panelRef } = useModalDialog(showClearModal, () => {
+  showClearModal.value = false
+})
+
+/**
+ * 检查库存（第 8 轮）
+ *
+ * 失败**必须显式处理**：以前返回值没人接 → 失败被静默吞掉，
+ * 页面继续显示过期库存，用户到下单才知道。
+ */
+const runStockCheck = async () => {
+  if (stockChecking.value) return
+  stockChecking.value = true
+  try {
+    const result = await cartStore.checkStock()
+    stockCheckError.value = !(result && result.success)
+  } catch (error) {
+    console.error('库存检查失败:', error)
+    stockCheckError.value = true
+  } finally {
+    stockChecking.value = false
+  }
 }
 
 // 组件挂载时加载购物车数据
 onMounted(async () => {
   await cartStore.loadCart()
-  // 检查库存状态
-  await cartStore.checkStock()
+  // 检查库存状态（失败要提示 + 可重试）
+  await runStockCheck()
 })
 </script>
 

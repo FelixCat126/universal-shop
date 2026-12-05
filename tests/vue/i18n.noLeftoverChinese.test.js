@@ -84,8 +84,11 @@ const allowed = (key) =>
 
 describe('语言包不许留半成品', () => {
   for (const { app, dir } of APPS) {
-    const zh = loadLocale(path.join(ROOT, dir, 'zh-CN.js'))
-
+    /**
+     * 第 83 轮：`zh` 不要在 describe 体里解析 ——
+     * describe 的回调在**收集阶段**执行，语言包一旦解析失败会让整份门禁崩成
+     * "no tests"（看不出是哪个文件坏了）。挪进用例里，失败信息就直白了。
+     */
     for (const locale of LOCALES) {
       it(`${app} / ${locale}：没有"忘了翻"的条目`, () => {
         const target = loadLocale(path.join(ROOT, dir, `${locale}.js`))
@@ -106,6 +109,7 @@ describe('语言包不许留半成品', () => {
       })
 
       it(`${app} / ${locale}：没有"与中文逐字相同"的条目（白名单除外）`, () => {
+        const zh = loadLocale(path.join(ROOT, dir, 'zh-CN.js'))
         const target = loadLocale(path.join(ROOT, dir, `${locale}.js`))
 
         const identical = []

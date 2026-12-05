@@ -1,0 +1,47 @@
+# Universal Shop 日志轮转（第 73 轮补）
+#
+# 为什么必须有：
+#   PM2 的 out.log / err.log 原来**从不轮转**（ecosystem.config.cjs 里
+#   out_file: './logs/out.log' / error_file: './logs/err.log'），
+#   winston 只管自己的 combined.log / error.log —— 于是 out/err 两个文件
+#   **只增不减**，跑几个月能把磁盘吃满。
+#   而磁盘满了的后果是连锁的：备份写不进去、日志写不进去 → 巡检一起红。
+#
+# 为什么用 logrotate 而不是 pm2-logrotate：
+#   pm2-logrotate 要额外装一个 npm 全局包（服务器上多一个要维护的东西），
+#   而 logrotate 是系统自带的（Alibaba Cloud Linux 自带）。
+#
+# 安装（服务器上，root）：
+#   cp deploy/logrotate/universal-shop /etc/logrotate.d/universal-shop
+#   logrotate -d /etc/logrotate.d/universal-shop   # -d = 干跑，看配置对不对
+#   logrotate -f /etc/logrotate.d/universal-shop   # -f = 立刻轮转一次验证
+#   systemctl reload crond 2>/dev/null || true      # logrotate 由 cron 驱动
+#
+# ⚠️ 路径要跟 deploy.env 里的 DEPLOY_PATH 对上（下面按默认的 /home/app/universal-shop-v1.2.0 写）。
+#    部署到别的路径时记得改这里。
+#
+# copytruncate：应用进程**一直持有**这个文件的 fd，
+#   单纯 rename 的话，新日志会继续写进已被改名的老文件里（看着"轮转了"其实没轮转）。
+#   copytruncate = 先复制再清空 → 进程无感，代价是多一次拷贝（可接受）。
+/home/app/universal-shop-v1.2.0/logs/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su root root
+}
+
+# PM2 自己的日志目录（~/.pm2/logs/）也会无限增长，一并轮转
+/root/.pm2/logs/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su root root
+}

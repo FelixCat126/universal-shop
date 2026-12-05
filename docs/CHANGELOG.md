@@ -1,6 +1,73 @@
 # 📋 Universal Shop 更新日志
 
+## 版本号口径（先看这段，别被 package.json 绕晕）
+
+- **发布版本以本文件（CHANGELOG）为准**：最新条目是 **v1.5**。
+- `package.json` 里的 `"version": "1.2.0"` 是**历史遗留**（从 v1.3 起就没再跟过），
+  **不代表当前发布版本**。它只是 `package.json` 里一个没人维护的字段，
+  而 npm 的发布版本号应该由发布流程从 CHANGELOG 取。
+  （本轮没有改 `package.json` —— 改它会影响 `package-lock.json` 与已发布的包名，
+  属于另一件事，见下方 v1.5 的「已知遗留」。）
+- **产物名**已经跟 CHANGELOG 对齐了：打包产物是
+  `universal-shop-v<package.json 版本>-<commit sha>.tar.gz`，
+  例如 `universal-shop-v1.2.0-b847470.tar.gz`。
+  目录里的版本号仍然来自 `package.json`（1.2.0），**sha 才是区分"哪一次部署"的依据**。
+
 ## 2026 年更新记录
+
+### v1.5 — 运维安全与文档校准（2026-12）
+
+> 这一版没有业务功能改动，改的是**发布过程本身**：以前"部署成功"和"服务可用"
+> 是两回事，现在它们必须同时成立。
+
+#### 部署（行为变更，运维必读）
+
+- **健康检查失败 = 部署失败**：`scripts/deploy-on-server.sh` 第 9 步以前是
+  "best-effort"，5 次 curl 失败只打印一个 ⚠️，脚本照样退出 0 ——
+  CI 和人工都以为部署成功了，服务其实是 502。现在探不通就**非零退出**，
+  并**自动回切到上一个版本**。
+- **版本目录 + 自动回滚**：代码不再 `rsync --delete` 覆盖部署目录，
+  改为 `releases/<时间戳>-<commit>/` + `current` 软链，保留最近 5 个版本。
+  共享数据（`.env` / `database/` / `public/uploads/` / `logs/` / `ssl/`）
+  **仍留在部署根目录**并在每个版本里软链过去 —— 老的扁平目录结构可以平滑迁过来。
+  回滚步骤见 `deploy/RUNTIME.md`。
+- **部署前快照默认开启**（`DEPLOY_PG_BACKUP` 默认 1；以前默认 0，
+  生产上"看起来有备份流程"，其实一次快照都没落过）。
+- **`npm install` → `npm ci`**：打包侧和服务器侧都改成 `npm ci`，
+  严格按 `package-lock.json` 装、不改写 lock；lock 与 package.json 不一致时直接失败。
+- **打包前检查工作树是否干净**：不干净就**中止打包**并打印改动摘要
+  （救急可用 `DEPLOY_ALLOW_DIRTY=1`，产物里会记下这是脏包）。
+  产物名带上 commit sha。
+
+#### 巡检（`scripts/production-health-check.mjs`）
+
+- 新增：巡检结果**自身过期**判定（> 36h 报红）、**磁盘使用率**（> 80% 黄灯 / > 90% 红灯）、
+  **异地备份标记**（备份脚本上传成功后写标记文件，没有标记即红）、**数据不变量**
+  （调 `scripts/check-data-invariants.mjs`）、**遗留临时文件**、**备份目录空壳文件**、
+  **部署前快照非空**、**备份定时器是否 active**、**日志目录大小**。
+- **脚本自己出错时也要落一份"失败"结果** —— 以前只 `process.exitCode = 2` 不写文件，
+  旧的"全绿"结果留在原地，管理端首页一直显示正常。
+
+#### 运维基建
+
+- 补上 `deploy/systemd/universal-shop-backup.{service,timer}`（每日 02:40 备份的入口，
+  以前只在服务器上、仓库里没有）；凭据走 `EnvironmentFile=`。
+- 新增 `deploy/logrotate/universal-shop`：PM2 的 `out.log` / `err.log`
+  以前**从不轮转**，跑几个月能把磁盘吃满。
+- 新增 `docker-compose.yml` 的 **test profile Redis**，以及 `scripts/docs/gen-test-counts.mjs`
+  （测试用例数自动生成，避免文档数字再次漂移）。
+
+#### 测试
+
+- 共享状态层的 Redis 契约用例**不再静默跳过**：探测不到 Redis 直接判失败
+  （守的是"内存版与 Redis 版契约不一致 → 生产 500"这个已发生过的缺陷）。
+- 覆盖率门禁改为校验**真正生效**的 `vitest.coverage.config.js`
+  （以前校验的是没人用的那份 `vitest.config.js`，等于没校验）。
+
+#### 已知遗留
+
+- `package.json` 的 `version` 仍是 `1.2.0`（见上方「版本号口径」）；
+  改名会牵动 `package-lock.json` 与已发布包名，需要单独一次发布流程决策。
 
 ### v1.4 — 测试覆盖里程碑（2026-05）
 

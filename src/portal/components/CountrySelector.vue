@@ -11,6 +11,8 @@
           hasError ? 'border-red-500' : 'border-gray-300'
         ]"
         :disabled="disabled"
+        :aria-invalid="hasError"
+        :aria-describedby="hasError ? errorId : undefined"
       >
         <option value="" disabled>{{ placeholderText }}</option>
         <option 
@@ -27,14 +29,14 @@
         <ChevronDownIcon class="w-4 h-4 text-gray-400" aria-hidden="true" />
       </div>
     </div>
-    <div v-if="hasError && errorMessage" class="mt-1 text-sm text-red-500">
+    <div v-if="hasError && errorMessage" :id="errorId" role="alert" class="mt-1 text-sm text-red-500">
       {{ errorMessage }}
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { ChevronDownIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import { getPhoneLengthRange } from '../utils/phoneValidation.js'
@@ -102,6 +104,8 @@ const countries = computed(() => [
 // 计算属性
 const hasError = computed(() => !!props.error)
 const errorMessage = computed(() => props.error)
+/** 错误提示节点的 id（第 8 轮：给 select 的 aria-describedby 用） */
+const errorId = `country-selector-error-${useId()}`
 const placeholderText = computed(() => props.placeholder || t('common.selectCountry'))
 
 // 获取选中国家信息

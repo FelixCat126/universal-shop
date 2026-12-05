@@ -64,11 +64,18 @@ const LEAK_PATTERNS = [
 
 describe('写接口的坏入参', () => {
   let adminToken
+  let partnerToken
 
   beforeEach(async () => {
     await TestDatabase.clearAllData()
     const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })
     adminToken = TestHelpers.generateAdminToken(admin)
+    /**
+     * 合作方 token：**必须有**，否则 /api/partner/* 的写接口全是 403 ——
+     * "不许返 5xx"的断言在那些接口上是**空过**的（压根没进控制器）。
+     */
+    const created = await TestHelpers.createPartnerWithAddress()
+    partnerToken = created.token
   })
 
   it('FZZ-1 坏入参不得返 5xx，也不得泄漏内部细节', async () => {
@@ -80,24 +87,33 @@ describe('写接口的坏入参', () => {
     for (const route of routes) {
       const path = route.fullPath.replace(/:[a-zA-Z]+/g, '1')
       for (const hostile of HOSTILE_BODIES) {
-        let res
-        try {
-          res = await request(app)[route.method.toLowerCase()](path)
-            .set('Authorization', `Bearer ${adminToken}`)
-            .send(hostile.body)
-        } catch (e) {
-          badStatus.push(`${route.method} ${path} [${hostile.label}] → 请求本身抛错: ${String(e.message).slice(0, 60)}`)
-          continue
-        }
-        if (res.status >= 500) {
-          badStatus.push(`${route.method} ${path} [${hostile.label}] → ${res.status} ${String(res.body?.message || '').slice(0, 60)}`)
-        }
-        const text = typeof res.body === 'object' ? JSON.stringify(res.body) : String(res.text || '')
-        for (const re of LEAK_PATTERNS) {
-          if (re.test(text)) {
-            leaks.push(`${route.method} ${path} [${hostile.label}] → 响应泄漏内部细节: ${text.slice(0, 80)}`)
-            break
+        /**
+         * 两种身份都试：管理端 token 打通不了的写接口（合作方门户那批）
+         * 再用合作方 token 打一遍 —— 否则那些接口永远停在鉴权层，
+         * 断言"不许返 5xx"等于空过（控制器里的裸 500 根本测不到）。
+         */
+        for (const token of [adminToken, partnerToken]) {
+          let res
+          try {
+            res = await request(app)[route.method.toLowerCase()](path)
+              .set('Authorization', `Bearer ${token}`)
+              .send(hostile.body)
+          } catch (e) {
+            badStatus.push(`${route.method} ${path} [${hostile.label}] → 请求本身抛错: ${String(e.message).slice(0, 60)}`)
+            continue
           }
+          if (res.status >= 500) {
+            badStatus.push(`${route.method} ${path} [${hostile.label}] → ${res.status} ${String(res.body?.message || '').slice(0, 60)}`)
+          }
+          const text = typeof res.body === 'object' ? JSON.stringify(res.body) : String(res.text || '')
+          for (const re of LEAK_PATTERNS) {
+            if (re.test(text)) {
+              leaks.push(`${route.method} ${path} [${hostile.label}] → 响应泄漏内部细节: ${text.slice(0, 80)}`)
+              break
+            }
+          }
+          // 这个身份能进控制器（不是 401/403）→ 不用再换另一个身份试
+          if (res.status !== 401 && res.status !== 403) break
         }
       }
     }

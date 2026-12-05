@@ -53,6 +53,7 @@
             :data="templates"
             style="width: 100%; min-width: 1400px"
             v-loading="loading"
+            :aria-busy="loading"
             row-key="id"
             border
             stripe
@@ -429,7 +430,7 @@
       top="5vh"
       class="coupon-dialog"
     >
-      <el-table :data="instances" v-loading="loadingInstances" border stripe style="width: 100%">
+      <el-table :data="instances" v-loading="loadingInstances" :aria-busy="loadingInstances" border stripe style="width: 100%">
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column :label="t('coupons.instanceUser')" min-width="140" show-overflow-tooltip>
           <template #default="scope">
@@ -870,7 +871,12 @@ const handleCurrentChange = (val) => {
   loadTemplates()
 }
 
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let couponTemplateLoadSeq = 0
+
 const loadTemplates = async () => {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++couponTemplateLoadSeq
   try {
     loading.value = true
     const params = {
@@ -879,6 +885,7 @@ const loadTemplates = async () => {
       status: searchForm.status || undefined
     }
     const response = await couponAPI.list(params)
+    if (seq !== couponTemplateLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     if (response.data.success) {
       const data = response.data.data || {}
       templates.value = Array.isArray(data.list)
@@ -899,7 +906,7 @@ const loadTemplates = async () => {
     console.error('加载券模板列表失败:', error)
     ElMessage.error(t('coupons.messages.loadFailed') + ': ' + (error.response?.data?.message || error.message))
   } finally {
-    loading.value = false
+    if (seq === couponTemplateLoadSeq) loading.value = false
   }
 }
 

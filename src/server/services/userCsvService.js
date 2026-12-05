@@ -23,7 +23,11 @@
 import crypto from 'node:crypto'
 import User from '../models/User.js'
 import sequelize from '../config/database.js'
-import { parseCsvTable } from '../utils/csvTable.js'
+import { parseCsvTable, normalizeImportMode } from '../utils/csvTable.js'
+
+// 兼容旧引用：导入模式的归一已收敛到 utils/csvTable.js（三个服务原本各有一份逐字相同的拷贝），
+// 这里继续转发，外部 import 路径不用改。
+export { IMPORT_MODES, normalizeImportMode } from '../utils/csvTable.js'
 import { generateTemporaryPassword } from '../utils/temporaryPassword.js'
 import { csvCell } from '../utils/csvExporter.js'
 
@@ -498,14 +502,3 @@ export async function exportUsersCsv () {
   return '﻿' + lines.join('\r\n')
 }
 
-/**
- * 导入模式：
- *   strict（默认）—— 有一行有问题就整批不落库
- *   skip —— 跳过有问题的行，导入其余的，问题行逐条回报
- */
-export const IMPORT_MODES = ['strict', 'skip']
-
-export function normalizeImportMode (mode) {
-  const m = String(mode || 'strict').toLowerCase()
-  return IMPORT_MODES.includes(m) ? m : 'strict'
-}

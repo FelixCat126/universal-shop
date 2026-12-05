@@ -1,0 +1,199 @@
+name: 持续集成 (CI)
+
+# 第 83 轮恢复（2026-11-23 停用 → 2026-12-04 恢复）。
+# 停用时的两个阻塞点都处理了：
+#   1. CI 的 PG 镜像缺 pg_trgm → 现在服务起来后**显式建扩展**（不依赖镜像里带不带）
+#   2. sharp 的 high 漏洞 → 现在官方源审计已不再报 sharp；剩下的 tar（安装期依赖）
+#      走 .github/scripts/audit-gate.mjs 的**可审计白名单**（带复查期限，过期即失败）
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+concurrency:
+  group: ci-{{ github.workflow }}-{{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: shop
+          POSTGRES_PASSWORD: shop
+          POSTGRES_DB: shop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shop -d shop_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      # Redis：sharedState 有内存/Redis 双后端，类型契约必须两后端一致
+      # （曾因不一致导致生产 500：内存版原样存取字符串，Redis 版 get 时 JSON.parse
+      #   成对象 → res.end(对象) 抛 ERR_INVALID_ARG_TYPE）
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL_TEST: postgres://shop:shop@127.0.0.1:5432/shop_test
+      TEST_REDIS_URL: redis://127.0.0.1:6379/9
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars-long
+      JWT_ADMIN_SECRET: ci-test-admin-secret-key-at-least-32-chars
+      JWT_PARTNER_SECRET: ci-test-partner-secret-key-at-least-32-chars
+      CAPTCHA_SECRET: ci-test-captcha-secret-key-at-least-32-chars
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Node.js 22（与生产一致）
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: 安装依赖（npm ci —— 与 lock 严格一致）
+        run: npm ci
+
+      # 关键：trigram 索引那几条用例要求 pg_trgm 存在。
+      # 显式建扩展，而不是赌镜像自带（停用 CI 就是因为这个）。
+      - name: 建 pg_trgm 扩展
+        run: psql "postgres://shop:shop@127.0.0.1:5432/shop_test" -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+
+      - name: 静态检查（eslint，error 阻断）
+        run: npm run lint
+
+      - name: 构建三端
+        run: npm run build:all
+
+      - name: 构建产物新鲜度
+        run: node scripts/check-build-fresh.mjs
+
+      - name: 集成测试
+        run: npm run test:integration
+
+      - name: 接口测试
+        run: npm run test:api
+
+      - name: 前端单测（Vue 门禁）
+        run: npm run test:vue
+
+      - name: OpenAPI 与路由表一致
+        run: npm run gen:openapi -- --check
+
+      - name: 类型定义与 OpenAPI 一致
+        run: npm run gen:types -- --check
+
+      - name: 覆盖率门禁
+        run: npm run test:coverage
+
+      - name: 保存覆盖率
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 14
+
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: 安装依赖
+        run: npm ci
+
+      # high/critical 必须登记在 .github/scripts/audit-allowlist.json（带复查期限）
+      - name: 生产依赖漏洞门禁
+        run: node .github/scripts/audit-gate.mjs
+
+      - name: dev 工具链漏洞快照（仅告警，不阻塞）
+        run: npm audit --registry=https://registry.npmjs.org --audit-level=high || true
+
+  browser-e2e:
+    runs-on: ubuntu-latest
+    needs: test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: shop
+          POSTGRES_PASSWORD: shop
+          POSTGRES_DB: shop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shop -d shop_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL_TEST: postgres://shop:shop@127.0.0.1:5432/shop_test
+      TEST_REDIS_URL: redis://127.0.0.1:6379/9
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars-long
+      JWT_ADMIN_SECRET: ci-test-admin-secret-key-at-least-32-chars
+      JWT_PARTNER_SECRET: ci-test-partner-secret-key-at-least-32-chars
+      CAPTCHA_SECRET: ci-test-captcha-secret-key-at-least-32-chars
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 建 pg_trgm 扩展
+        run: psql "postgres://shop:shop@127.0.0.1:5432/shop_test" -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+
+      - name: 安装 Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: 构建三端
+        run: npm run build:all
+
+      - name: 真实浏览器 E2E
+        run: npm run test:e2e
+
+      - name: 保存 E2E 报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14

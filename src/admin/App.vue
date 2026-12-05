@@ -84,7 +84,14 @@ const updatePageTitle = () => {
     default:
       titleKey = 'title.main'
   }
-  
+
+  // 路由 meta 里的 titleKey（第 8 轮：路由标题不再写死中文）
+  // switch 里已覆盖的路由**优先**（保持既有 SEO 标题不变），
+  // 其余路由（类别/促销/券/售后/积分/审计…）用 route.* 的本地化标题。
+  if (titleKey === 'title.main' && route.meta?.titleKey) {
+    titleKey = route.meta.titleKey
+  }
+
   document.title = t(titleKey)
 }
 

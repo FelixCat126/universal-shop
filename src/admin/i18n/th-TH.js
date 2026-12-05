@@ -19,6 +19,29 @@ export default {
     partnerOrders: 'คำสั่งซื้อคู่ค้า - ระบบจัดการห้างสรรพสินค้า'
   },
 
+  // ชื่อหน้า (Route titles)
+  route: {
+    login: 'เข้าสู่ระบบผู้ดูแลระบบ',
+    password: 'เปลี่ยนรหัสผ่าน',
+    dashboard: 'สถิติภาพรวม',
+    products: 'จัดการสินค้า',
+    productCategories: 'หมวดหมู่สินค้า',
+    promotions: 'โปรโมชั่น',
+    bundles: 'แพ็กเกจรวม',
+    couponTemplates: 'คูปอง',
+    orders: 'จัดการคำสั่งซื้อ',
+    afterSales: 'การบริการหลังการขาย',
+    paymentReconciliation: 'กระทบยอดการชำระเงิน',
+    users: 'จัดการผู้ใช้',
+    points: 'คะแนน',
+    partners: 'บัญชีคู่ค้า',
+    partnerOrders: 'คำสั่งซื้อคู่ค้า',
+    operators: 'จัดการผู้ดำเนินการ',
+    auditLogs: 'บันทึกการตรวจสอบพฤติกรรม',
+    operationLogs: 'บันทึกการดำเนินการ',
+    systemConfig: 'ตั้งค่าระบบ'
+  },
+
   // 修改本人密码（强制改密 / 常规改密共用）
   password: {
     changeTitle: "เปลี่ยนรหัสผ่าน",
@@ -74,7 +97,11 @@ export default {
     success: 'ดำเนินการสำเร็จ',
     error: 'ดำเนินการล้มเหลว',
     pleaseSelect: 'กรุณาเลือก',
-    pleaseInput: 'กรุณาใส่'
+    pleaseInput: 'กรุณาใส่',
+    // ข้อความสำรองทั่วไป
+    pleaseRetry: 'กรุณาลองอีกครั้ง',
+    unknownError: 'ข้อผิดพลาดที่ไม่ทราบสาเหตุ',
+    networkError: 'เกิดข้อผิดพลาดเครือข่าย กรุณาลองอีกครั้งในภายหลัง'
   },
 
   // 登录相关
@@ -337,6 +364,8 @@ export default {
     healthHasIssue: 'มี {count} รายการผิดปกติ',
     healthNotRun: 'ยังไม่ได้ตรวจ',
     healthCheckedAt: 'ตรวจเมื่อ: {time}',
+    healthStale: 'ผลตรวจสอบล้าสมัย: ข้อมูลด้านล่างไม่ใช่ข้อมูลล่าสุด กรุณาตรวจสอบว่า timer ตรวจสอบบนเซิร์ฟเวอร์ยังทำงานอยู่หรือไม่',
+    healthStaleAge: '(ผ่านมาแล้ว {hours} ชั่วโมง)',
     refreshData: 'รีเฟรชข้อมูล',
     orderCount: 'จำนวนคำสั่งซื้อ',
     orderAmount: 'มูลค่าคำสั่งซื้อ',
@@ -358,6 +387,17 @@ export default {
 
   // 系统配置页面
   systemConfig: {
+    // คำอธิบายที่บันทึกไว้กับแต่ละรายการตั้งค่าระบบ (เดิมเป็นภาษาจีนแบบตายตัว)
+    configDescriptions: {
+      exchangeRates: 'อัตราแลกเปลี่ยนหลายสกุลเงิน USD|CNY|MYR',
+      currencyUnit: 'รหัสสกุลเงินของเว็บไซต์ THB|USD|CNY',
+      pointsEarnRate: 'อัตราการได้รับคะแนน (คะแนนต่อการจ่ายเงินจริง 1 บาท)',
+      partnerMoqUnit: 'จำนวนขั้นต่ำต่อคำสั่งซื้อของคู่ค้า (จำนวนชิ้นต่อคำสั่งซื้อ)',
+      partnerMoqMultiplier: 'ขั้นตอนจำนวนของคำสั่งซื้อคู่ค้า (ที่เพิ่มต่อครั้ง)',
+      smsBusinessEnabled: 'สวิตช์หลักของ SMS ธุรกิจ (แจ้งการจัดส่ง / ส่งถึง / ผลการประเมินหลังการขาย)',
+      smsBusinessEvents: 'รายการเหตุการณ์ที่ส่ง SMS ธุรกิจ (คั่นด้วยเครื่องหมายจุลภาค): order_shipped,order_delivered,order_cancelled,after_sale_reviewed',
+      businessTimezone: 'เขตเวลาทางธุรกิจ: กำหนดขอบเขตของ "วันนี้/วันปฏิทินท้องถิ่น" (รายได้วันนี้ ช่วงข้อมูลแนวโน้ม ตัวกรองวันที่)'
+    },
     homeLongImageAlt: 'แบนเนอร์หน้าหลัก (แนวนอน)',
     paymentQrAlt: 'คิวอาร์โค้ดชำระเงิน',
     smsNotify: 'การแจ้งเตือนทาง SMS',
@@ -942,13 +982,16 @@ export default {
     tip: 'แนะนำให้กด「ส่งออก CSV」เพื่อดูข้อมูลปัจจุบันเป็นแม่แบบ แก้ไขใน Excel แล้วนำเข้ากลับมา',
   },
   products: {
-    bulkFillNameTh: 'กรอกชื่อภาษาไทยเป็นชุด',
-    bulkFillNameThHint: 'กรอกชื่อภาษาไทยของสินค้าที่เลือกทีละรายการ แล้วบันทึกครั้งเดียว แถวที่เว้นว่างจะไม่เขียนทับค่าเดิม',
-    bulkFillNameThPlaceholder: 'ชื่อภาษาไทย',
-    bulkFillNameThSave: 'บันทึกชื่อภาษาไทย',
-    bulkFillNameThEmpty: 'ยังไม่ได้กรอกชื่อภาษาไทย',
-    bulkFillNameThPartial: 'กรอกแล้ว {updated} รายการ ล้มเหลว {failed} รายการ',
-    bulkFillNameThDone: 'กรอกชื่อภาษาไทยให้ {count} รายการแล้ว',
+    bulkFillContent: 'กรอกเนื้อหาเป็นชุด',
+    bulkFillContentHint: 'กรอกเนื้อหาของสินค้าที่เลือกทีละรายการ แล้วบันทึกครั้งเดียว ช่องที่เว้นว่างจะไม่เขียนทับค่าเดิม',
+    bulkFillContentNameTh: 'ชื่อภาษาไทย',
+    bulkFillContentDescription: 'คำอธิบาย (ภาษาจีน)',
+    bulkFillContentDescriptionTh: 'คำอธิบายภาษาไทย',
+    bulkFillContentDescriptionEn: 'คำอธิบายภาษาอังกฤษ',
+    bulkFillContentSave: 'บันทึกเนื้อหา',
+    bulkFillContentEmpty: 'ยังไม่ได้กรอกเนื้อหา',
+    bulkFillContentPartial: 'กรอกแล้ว {updated} รายการ ล้มเหลว {failed} รายการ',
+    bulkFillContentDone: 'กรอกเนื้อหาให้ {count} รายการแล้ว',
     contentDetail: {
       noNameTh: 'ไม่มีชื่อไทย {count}',
       blankNameTh: 'ชื่อไทยว่างเปล่า {count}',
@@ -960,7 +1003,9 @@ export default {
     contentFilterPlaceholder: 'ทั้งหมด',
     contentOptions: {
       missingNameTh: 'ไม่มีชื่อภาษาไทย',
-      missingDescription: 'ไม่มีคำอธิบาย'
+      missingDescription: 'ไม่มีคำอธิบาย',
+      missingDescriptionTh: 'ไม่มีคำอธิบายภาษาไทย',
+      missingDescriptionEn: 'ไม่มีคำอธิบายภาษาอังกฤษ'
     },
     nameTh: 'ชื่อภาษาไทย',
     nameThHint: 'ชื่อที่ลูกค้าไทยเห็นในหน้าจอภาษาไทย หากเว้นว่างจะแสดงชื่อด้านบนแทน',

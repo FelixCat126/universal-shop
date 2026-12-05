@@ -24,6 +24,41 @@ const PRODUCT_STATUS_VALUES = ['active', 'inactive']
 const MAX_PRODUCT_POINTS = 400000
 
 /**
+ * 内容完整度条件（第 82 轮：从 if-else 链改成表）。
+ *
+ * ## 为什么是**工厂函数**而不是现成的对象
+ *
+ * 这些片段会被拼进**每个请求**的 where 里；复用同一个对象实例有被
+ * Sequelize 改写的风险，所以每次调用都返回新对象。
+ *
+ * ## 口径
+ *
+ *   · missing_* = 没有值（NULL）**或** 有这一列但值是空串（''）
+ *   · blank_*   = 有这一列但值是空串（第 67 轮）
+ *   · no_*      = 连这一列都没有（NULL）
+ *
+ * ## 为什么 description_th / description_en 只做 missing_*
+ *
+ * 四个写入路径（创建 / 更新 / CSV 导入 / 批量补内容）**都把空串归一成 NULL**：
+ *   createProduct  → descriptionTh || null
+ *   updateProduct  → descriptionTh !== undefined ? (descriptionTh || null) : …
+ *   CSV 导入       → values.description_th || null
+ *   批量补内容     → 留空 = 不动它（压根不写空串）
+ * 所以这两列的 blank_* 永远是 0 —— 做出来就是**永远不会亮的数字**，
+ * 汇总条上摆两个恒为 0 的入口只会让运营以为"还有一种缺法没处理"。
+ */
+const CONTENT_CLAUSES = {
+  missing_name_th: () => ({ [Op.or]: [{ name_th: null }, { name_th: '' }] }),
+  missing_description: () => ({ [Op.or]: [{ description: null }, { description: '' }] }),
+  missing_description_th: () => ({ [Op.or]: [{ description_th: null }, { description_th: '' }] }),
+  missing_description_en: () => ({ [Op.or]: [{ description_en: null }, { description_en: '' }] }),
+  blank_name_th: () => ({ name_th: '' }),
+  blank_description: () => ({ description: '' }),
+  no_name_th: () => ({ name_th: null }),
+  no_description: () => ({ description: null })
+}
+
+/**
  * 商品列表的**筛选条件**（第 63 轮抽成共用函数）。
  *
  * ## 为什么抽出来
@@ -63,6 +98,12 @@ export function buildProductListWhere (query = {}, { isAdmin = false } = {}) {
   }
 
   /**
+   * 多组"或"条件（关键词搜索 / 内容完整度）先收集起来，最后统一合并 ——
+   * 见函数末尾"为什么不能各写各的"。
+   */
+  const orGroups = []
+
+  /**
    * 名称搜索：中文名 / 泰文名 / **别名**。
    *
    * 别名之前不参与搜索 —— 但运营是可以给商品填别名的（管理端有"产品别名"字段），
@@ -71,11 +112,11 @@ export function buildProductListWhere (query = {}, { isAdmin = false } = {}) {
    */
   if (name) {
     const like = { [Op.like]: likeContains(name) }
-    where[Op.or] = [
+    orGroups.push([
       { name: like },
       { name_th: like },
       { alias: like }
-    ]
+    ])
   }
 
   // 库存状态筛选
@@ -109,33 +150,25 @@ export function buildProductListWhere (query = {}, { isAdmin = false } = {}) {
 
   /**
    * 内容完整度筛选（第 60 轮，**仅管理端**）：
-   * missing_name_th / missing_description（逗号分隔 → 命中任一即算）。
+   * missing_name_th / missing_description / missing_description_th /
+   * missing_description_en（逗号分隔 → 命中任一即算）。
    *
    * 为什么放在**服务端**而不是前端过滤：
    * 前端过滤只能筛**当前这一页**（20 条）——
    * 运营要补的是全部那些缺内容的商品，一页一页看是补不完的。
+   *
+   * 条件本身在 CONTENT_CLAUSES 里（**汇总接口复用同一张表**，
+   * 所以"点数字筛出来的"和"汇总条上的数字"不可能漂移）。
+   * 不认识的取值直接忽略 —— 免得手敲的乱码拼出一个查不到东西的条件。
    */
   if (isAdmin && content) {
     const contentClauses = []
     String(content).split(',').map(c => c.trim()).filter(Boolean).forEach(c => {
-      if (c === 'missing_name_th') {
-        contentClauses.push({ [Op.or]: [{ name_th: null }, { name_th: '' }] })
-      } else if (c === 'missing_description') {
-        contentClauses.push({ [Op.or]: [{ description: null }, { description: '' }] })
-      } else if (c === 'blank_name_th') {
-        // 精确到"有这一列但值是空串"（第 67 轮）
-        contentClauses.push({ name_th: '' })
-      } else if (c === 'blank_description') {
-        contentClauses.push({ description: '' })
-      } else if (c === 'no_name_th') {
-        // 精确到"连这一列都没有"（NULL）
-        contentClauses.push({ name_th: null })
-      } else if (c === 'no_description') {
-        contentClauses.push({ description: null })
-      }
+      const build = CONTENT_CLAUSES[c]
+      if (build) contentClauses.push(build())
     })
     if (contentClauses.length) {
-      where[Op.or] = contentClauses
+      orGroups.push(contentClauses)
     }
   }
 
@@ -144,6 +177,25 @@ export function buildProductListWhere (query = {}, { isAdmin = false } = {}) {
     where.deleted_at = { [Op.is]: null }
   } else if (isAdmin && listingStatus === 'delisted') {
     where.deleted_at = { [Op.ne]: null }
+  }
+
+  /**
+   * 合并多组"或"条件。
+   *
+   * ## 为什么不能各写各的（第 82 轮修的 bug）
+   *
+   * 关键词搜索和内容完整度筛选**都**直接写 `where[Op.or] = …`，
+   * 后写的把先写的**整个替换掉** —— 运营搜了关键词再点「缺泰文名」，
+   * 关键词被**静默吞掉**：列表变成"所有缺泰文名的商品"，不报错、也不提示。
+   * CSV 导出共用这个函数，所以**导出也一起错**（导出的待补清单里混进了别的关键词）。
+   *
+   * 两组条件语义上是"且"（搜这个词 **且** 缺这项内容），所以用 Op.and 包起来。
+   * 只有一组时保持原来的 `where[Op.or]` 形状，不改变任何已有行为。
+   */
+  if (orGroups.length === 1) {
+    where[Op.or] = orGroups[0]
+  } else if (orGroups.length > 1) {
+    where[Op.and] = orGroups.map(group => ({ [Op.or]: group }))
   }
 
   return where
@@ -343,12 +395,33 @@ class ProductController {
        *   · 空串（''）：列在、值是空 → 要么补写、要么**清掉**（免得看着像填过）
        * 之前合成一个"缺泰文名 17"，运营不知道该改哪一种。
        */
-      const [total, missingNameTh, missingDescription, blankNameTh, blankDescription] = await Promise.all([
+      /**
+       * 第 82 轮：补上多语言描述（description_th / description_en）。
+       *
+       * 第 79 轮加了这两列，但汇总口径**没跟着扩** → 运营在汇总条上看不到
+       * "还差泰文描述 / 英文描述的商品"，补内容这件事在后台**没有入口**。
+       *
+       * 条件全部取自 CONTENT_CLAUSES —— 与列表筛选**同一张表**，
+       * 所以"汇总条上的数字"和"点数字筛出来的条数"永远一致。
+       *
+       * 只**新增**字段，不改已有字段的口径：运营正在用的那几个数字不变。
+       */
+      const [
+        total,
+        missingNameTh,
+        missingDescription,
+        missingDescriptionTh,
+        missingDescriptionEn,
+        blankNameTh,
+        blankDescription
+      ] = await Promise.all([
         Product.count(),
-        Product.count({ where: { [Op.or]: [{ name_th: null }, { name_th: '' }] } }),
-        Product.count({ where: { [Op.or]: [{ description: null }, { description: '' }] } }),
-        Product.count({ where: { name_th: '' } }),
-        Product.count({ where: { description: '' } })
+        Product.count({ where: CONTENT_CLAUSES.missing_name_th() }),
+        Product.count({ where: CONTENT_CLAUSES.missing_description() }),
+        Product.count({ where: CONTENT_CLAUSES.missing_description_th() }),
+        Product.count({ where: CONTENT_CLAUSES.missing_description_en() }),
+        Product.count({ where: CONTENT_CLAUSES.blank_name_th() }),
+        Product.count({ where: CONTENT_CLAUSES.blank_description() })
       ])
 
       res.json({
@@ -357,6 +430,8 @@ class ProductController {
           total,
           missingNameTh,
           missingDescription,
+          missingDescriptionTh,
+          missingDescriptionEn,
           blankNameTh,
           blankDescription
         }

@@ -63,10 +63,35 @@ fi
   echo "table_count=$(pg_scalar "$DB_URL" "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")"
 } > "$BACKUP_DIR/manifest.txt"
 
+#
+# 异地备份标记（第 73 轮）
+# ---------------------------------------------------------------------------
+# 为什么要有：
+#   以前"异地备份有没有在跑"只能看**日志里的一行字** —— 日志没人看，
+#   于是"OSS 凭据过期 / 上传脚本改坏了 / 定时器停了"这些情况，
+#   在监控里**一直是绿的**（本地备份成功 = 巡检通过）。
+#   现在上传成功后写一个标记文件，巡检直接读它：
+#   没有标记 = 异地备份从没成功过 → 报红。
+write_offsite_marker () {
+  local target="$1" bytes="$2" kind="$3"
+  mkdir -p "$ROOT/logs" 2>/dev/null || true
+  {
+    echo "{"
+    echo "  \"at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
+    echo "  \"timestamp\": \"$TS\","
+    echo "  \"target\": \"$target\","
+    echo "  \"kind\": \"$kind\","
+    echo "  \"bytes\": $bytes"
+    echo "}"
+  } > "$ROOT/logs/offsite-backup.json"
+  echo "   🏁 已写异地备份标记: $ROOT/logs/offsite-backup.json"
+}
+
 if [[ -n "${BACKUP_OFFSITE_DIR:-}" ]]; then
   echo "☁️ 复制到异地目录: $BACKUP_OFFSITE_DIR"
   mkdir -p "$BACKUP_OFFSITE_DIR"
   cp -a "$BACKUP_DIR" "$BACKUP_OFFSITE_DIR/"
+  write_offsite_marker "$BACKUP_OFFSITE_DIR" "$(du -sk "$BACKUP_DIR" | awk '{print $1 * 1024}')" "dir"
 fi
 
 # 异地对象存储（阿里云 OSS，第 72 轮）：
@@ -75,8 +100,12 @@ fi
 if [[ -n "${OSS_ACCESS_KEY_ID:-}" && -n "${OSS_ACCESS_KEY_SECRET:-}" && -n "${OSS_BUCKET:-}" ]]; then
   echo "☁️ 上传到 OSS: ${OSS_BUCKET}/${OSS_PREFIX:-universal-shop}/$TS"
   # 失败只报错、不影响本次备份（本地备份已经成功了）
-  node "$ROOT/scripts/db/backup-offsite-upload.mjs" "$BACKUP_DIR" \
-    || echo "⚠️ 异地上传失败（本地备份仍然有效）"
+  # 但**不写标记** —— 巡检要靠这个标记判断"异地副本到底还在不在"。
+  if node "$ROOT/scripts/db/backup-offsite-upload.mjs" "$BACKUP_DIR"; then
+    write_offsite_marker "oss://${OSS_BUCKET}/${OSS_PREFIX:-universal-shop}/$TS" "$(du -sk "$BACKUP_DIR" | awk '{print $1 * 1024}')" "oss"
+  else
+    echo "⚠️ 异地上传失败（本地备份仍然有效）"
+  fi
 else
   echo "ℹ️ 未配置 OSS 凭据，跳过异地对象存储上传（备份仍在本地）"
 fi

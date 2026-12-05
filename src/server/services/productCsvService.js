@@ -25,7 +25,11 @@ import Product from '../models/Product.js'
 import ProductCategory from '../models/ProductCategory.js'
 import { sanitizeCell } from '../utils/sanitizeCell.js'
 import { Op } from 'sequelize'
-import { parseCsvTable, normalizeCsvHeaders } from '../utils/csvTable.js'
+import { parseCsvTable, normalizeImportMode, normalizeCsvHeaders } from '../utils/csvTable.js'
+
+// 兼容旧引用：导入模式的归一已收敛到 utils/csvTable.js（三个服务原本各有一份逐字相同的拷贝），
+// 这里继续转发，外部 import 路径不用改。
+export { IMPORT_MODES, normalizeImportMode } from '../utils/csvTable.js'
 import { resolveSafeUrl } from '../utils/remoteImageFetcher.js'
 import { downloadAndStoreImage } from './remoteImageService.js'
 
@@ -529,17 +533,4 @@ export function csvEscape (value) {
   return s
 }
 
-/**
- * 导入模式：
- *   strict（默认）—— 有任何一行有问题就**整批不落库**。
- *     半截导入比不导入更糟：运营会以为全导进去了。
- *   skip —— 跳过有问题的行，导入其余的，问题行逐条回报。
- *     适合"500 行的表里只有 3 行写错了"：不用为了 3 行去改 500 行。
- */
-export const IMPORT_MODES = ['strict', 'skip']
 
-/** 归一导入模式（非法值回落 strict —— 严格是更安全的默认） */
-export function normalizeImportMode (mode) {
-  const m = String(mode || 'strict').toLowerCase()
-  return IMPORT_MODES.includes(m) ? m : 'strict'
-}

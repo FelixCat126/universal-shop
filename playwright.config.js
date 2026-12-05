@@ -25,7 +25,15 @@ export default defineConfig({
     }
   ],
   webServer: {
-    command: 'node tests/e2e/start-test-server.mjs',
+    /**
+     * 跑 e2e 之前**先确认构建产物是最新的**（第 83 轮）。
+     *
+     * 为什么：e2e 的服务从 `dist/**` 提供页面（`app.js` 里写得很清楚）。
+     * 改了前端源码却忘了 build → e2e 验的是**上一次**的前端，
+     * 表现为"新加的元素找不到"这种莫名其妙的红（第 83 轮踩过一次）。
+     * `check:build` 源码比产物新就退出码 1 → 这里直接起不来，错误信息也更直白。
+     */
+    command: 'node scripts/check-build-fresh.mjs && node tests/e2e/start-test-server.mjs',
     url: 'http://127.0.0.1:3000/api/health',
     /**
      * **不复用**已存在的服务。

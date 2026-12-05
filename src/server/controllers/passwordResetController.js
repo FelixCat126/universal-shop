@@ -85,17 +85,17 @@ class PasswordResetController {
       }
       const policy = assertPasswordPolicy(String(newPassword))
       if (!policy.ok) {
-        return res.status(400).json({ success: false, message: policy.message })
+        return res.status(400).json({ success: false, code: 'PASSWORD_POLICY_FAILED', message: policy.message })
       }
 
       const row = await consumePasswordResetOtp(countryCode, phone, String(otp))
       if (!row) {
-        return res.status(400).json({ success: false, message: '验证码错误或已过期，请重新获取' })
+        return res.status(400).json({ success: false, code: 'OTP_INVALID', message: '验证码错误或已过期，请重新获取' })
       }
 
       const user = await User.findByPk(row.userId)
       if (!user || !user.is_active) {
-        return res.status(400).json({ success: false, message: '账号不可用' })
+        return res.status(400).json({ success: false, code: 'ACCOUNT_UNAVAILABLE', message: '账号不可用' })
       }
       user.password = String(newPassword)
       user.must_reset_password = false
@@ -215,20 +215,21 @@ class PasswordResetController {
       const { token, password } = req.body || {}
       const policy = assertPasswordPolicy(String(password ?? ''))
       if (!policy.ok) {
-        return res.status(400).json({ success: false, message: policy.message })
+        return res.status(400).json({ success: false, code: 'PASSWORD_POLICY_FAILED', message: policy.message })
       }
 
       const row = await consumePasswordResetLink(token)
       if (!row) {
         return res.status(400).json({
           success: false,
+          code: 'RESET_LINK_INVALID',
           message: '改密链接无效、已过期或已使用过，请联系客服重新生成'
         })
       }
 
       const user = await User.findByPk(row.userId)
       if (!user || !user.is_active) {
-        return res.status(400).json({ success: false, message: '账号不可用' })
+        return res.status(400).json({ success: false, code: 'ACCOUNT_UNAVAILABLE', message: '账号不可用' })
       }
 
       /**

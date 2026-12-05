@@ -10,6 +10,25 @@ export default {
     orders: 'My Orders - Your Shopping Expert Next Door'
   },
 
+  // Route titles
+  route: {
+    home: 'Home',
+    products: 'All Products',
+    productDetail: 'Product Details',
+    cart: 'Shopping Cart',
+    checkout: 'Order Confirmation',
+    orderDetail: 'Order Details',
+    register: 'Sign Up',
+    login: 'Sign In',
+    resetPassword: 'Set New Password',
+    forgotPassword: 'Forgot Password',
+    profile: 'My Profile',
+    notifications: 'My Notifications',
+    privacy: 'Privacy Policy',
+    terms: 'Terms of Service',
+    returns: 'Return & Exchange Policy'
+  },
+
   // 通用
   common: {
     incompleteAddress: 'Incomplete address information',
@@ -229,6 +248,7 @@ export default {
     productNotFoundDesc: 'Sorry, the product you are looking for may have been removed or does not exist.',
     backToHome: 'Back to Home',
     close: 'Close',
+    imagePreview: 'Product image preview',
     currencyThbSymbol: '฿',
     fxUSD: '$',
     fxCNY: '¥',
@@ -287,7 +307,13 @@ export default {
     clearing: 'Clearing...',
     itemNotFound: 'Item not found',
     // Simple stock insufficient message
-    stockInsufficientSimple: 'Out of stock'
+    stockInsufficientSimple: 'Out of stock',
+    // Stock check / guest cart merge
+    stockCheckFailed: 'Stock check failed, please retry',
+    guestCartInvalid: 'Guest cart data is invalid, local cache cleared',
+    mergeFailed: 'Failed to merge the cart, please retry',
+    mergeSuccess: 'Cart merged',
+    mergePartial: 'Cart partially merged, {count} item(s) failed to merge'
   },
 
   // 订单
@@ -414,7 +440,10 @@ export default {
     selectSubDistrict: 'Select Sub-district',
     selectProvinceFirst: 'Please select province first',
     selectDistrictFirst: 'Please select district first',
-    postalCodeAuto: 'Auto-filled after selecting sub-district'
+    postalCodeAuto: 'Auto-filled after selecting sub-district',
+    // Administrative region loading failed
+    loadFailed: 'Failed to load administrative regions, please retry',
+    retry: 'Retry'
   },
 
   // 支付方式

@@ -9,6 +9,23 @@
 import ExcelJS from 'exceljs'
 import { Readable } from 'node:stream'
 
+/**
+ * 导入模式：
+ *   strict（默认）—— 有一行有问题就整批不落库
+ *   skip —— 跳过有问题的行，导入其余的，问题行逐条回报
+ *
+ * 为什么收敛到这一层：商品 / 用户 / 合作方三个导入服务里，
+ * 这段逻辑之前是**逐字复制**的三份 —— 改一处忘另两处，行为就会漂移。
+ * csvTable.js 已经是三个服务共用的解析层，模式归一放这儿最合适。
+ */
+export const IMPORT_MODES = ['strict', 'skip']
+
+/** 归一导入模式（非法值回落 strict —— 严格是更安全的默认） */
+export function normalizeImportMode (mode) {
+  const m = String(mode || 'strict').toLowerCase()
+  return IMPORT_MODES.includes(m) ? m : 'strict'
+}
+
 /** 一次最多多少行 —— 防止误传的大文件把服务拖垮 */
 export const DEFAULT_MAX_ROWS = 500
 

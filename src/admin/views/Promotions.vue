@@ -61,6 +61,7 @@
             :data="promotions"
             style="width: 100%; min-width: 1200px"
             v-loading="loading"
+            :aria-busy="loading"
             row-key="id"
             border
             stripe
@@ -792,7 +793,12 @@ const handleCurrentChange = (val) => {
   loadPromotions()
 }
 
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let promotionLoadSeq = 0
+
 const loadPromotions = async () => {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++promotionLoadSeq
   try {
     loading.value = true
     const params = {
@@ -802,6 +808,7 @@ const loadPromotions = async () => {
       type: searchForm.type || undefined
     }
     const response = await promotionAPI.list(params)
+    if (seq !== promotionLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     if (response.data.success) {
       const data = response.data.data || {}
       promotions.value = Array.isArray(data.list)
@@ -822,7 +829,7 @@ const loadPromotions = async () => {
     console.error('加载促销列表失败:', error)
     ElMessage.error(t('promotions.messages.loadFailed') + ': ' + (error.response?.data?.message || error.message))
   } finally {
-    loading.value = false
+    if (seq === promotionLoadSeq) loading.value = false
   }
 }
 

@@ -2,7 +2,7 @@
 
 > Vue 3 + Node.js + PostgreSQL 16 全栈电商系统：用户门户 / 合作方门户（批发 + MOQ）/ 管理后台 三端独立 SPA，支持 zh-CN / en-US / th-TH 三语 + 多币种结算。
 
-[![Tests](https://img.shields.io/badge/tests-259%2B-brightgreen)]() [![PostgreSQL](https://img.shields.io/badge/postgres-16-blue)]() [![Vue](https://img.shields.io/badge/vue-3.5-42b883)]() [![Node](https://img.shields.io/badge/node-%E2%89%A518-339933)]()
+[![Tests](https://img.shields.io/badge/tests-1953%2B-brightgreen)]() [![PostgreSQL](https://img.shields.io/badge/postgres-16-blue)]() [![Vue](https://img.shields.io/badge/vue-3.5-42b883)]() [![Node](https://img.shields.io/badge/node-%E2%89%A520.9-339933)]()
 
 ## 1. 项目结构
 
@@ -17,7 +17,8 @@ universal-shop/
 ├── tests/
 │   ├── api/                # 接口/单元（Vitest + 真实 PG）
 │   ├── integration/        # 跨端 + 并发（Vitest + 真实 PG）
-│   └── vue/                # Vue 组件 + Pinia store（happy-dom）
+│   ├── vue/                # Vue 组件 + Pinia store（happy-dom）
+│   └── e2e/                # 真实浏览器端到端（Playwright）
 ├── scripts/                # 部署 / 数据库 / 钩子脚本
 ├── compose.prod.pg.yml     # 生产 PostgreSQL Docker Compose
 └── docs/                   # 架构 / 业务 / 安全 / PG 迁移 / CHANGELOG
@@ -67,32 +68,32 @@ npm run dev
 ## 4. 运行测试
 
 ```bash
-npm run test:api          # 后端接口/单元（约 207 用例，PG 实库）
-npm run test:integration  # 并发 / 跨端集成（约 13 用例）
-npm run test:vue          # 前端组件 + Pinia（39 用例，happy-dom）
+npm run test:api          # 后端接口/单元（1446 例，PG 实库）
+npm run test:integration  # 并发 / 跨端集成（105 例，PG 实库）
+npm run test:vue          # 前端组件 + Pinia（273 例，happy-dom）
+npm run test:e2e          # 真实浏览器 E2E（129 例，48 个 spec）
 npm run test:all          # 全量
-npm run test:coverage     # 带覆盖率
+npm run test:coverage     # 带覆盖率（后端口径，vitest.coverage.config.js）
 ```
 
-测试矩阵全景（2026-10）：
+测试矩阵全景（数字由 `scripts/docs/gen-test-counts.mjs` 生成，别手抄）：
 
-| 类别 | 用例数 | 备注 |
-|---|---|---|
-| P0 基建 | — | factories / helpers / seedTestBaseline |
-| P1 用户面 | 67 | 注册/登录/资料/Catalog/Cart/Address/Order/Points |
-| P2 合作方 | 31 | 批发 MOQ + 折扣边界 |
-| P3 Admin | 71 | 商品/分类/订单/用户/合作方/管理员/系统配置/统计/导出 |
-| P4 跨端 | 18 | 3 角色 × 4 端点权限矩阵 + 10 跨端集成 |
-| P5 安全 | 15 | 限流真触发 / CSP・HSTS / AuditLog 三类落库 |
-| P6 接口补遗 | 17 | 行政区划/匿名 cart/库存调整/上传鉴权 |
-| 边界加固 | 22 | 验证码/共享状态/游客风控/积分上限/累计消费口径 |
-| 定价边界 | 9 | 券 scope/分摊/直降精度/金额上限/组合包 |
-| 权限矩阵 | 12 | 三角色 × 六资源的黑盒 HTTP 验证 |
-| 订单状态机 | 10 | 合法跳转/跳步/回退/终态/无副作用 |
-| 零售并发 | 8 | 超卖/幂等键/券核销/库存守恒/积分一致 |
-| 游客下单 E2E | 4 | 真实浏览器（移动端 + 桌面端） |
-| Vue 单元 | 145 | utils / store / 组件 / i18n 键集一致性 |
-| **合计** | **452 + 98 + 145** | API / 集成 / Vue 三套连跑稳定 |
+<!-- test-counts:start -->
+| 类别 | 路径 | 用例数 | 文件数 | 备注 |
+|---|---|---|---|---|
+| 接口 / 单元 | `tests/api/**` | 1446（上次实测） | 208 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
+| 集成（并发 / 跨端） | `tests/integration/**` | 105（上次实测） | 13 | Vitest + 真实 PG |
+| 前端单元 | `tests/vue/**` | 273（上次实测） | 45 | Vitest + happy-dom（vitest.vue.config.js） |
+| E2E | `tests/e2e/**` | 129（上次实测） | 48 | Playwright（playwright.config.js） |
+| **合计** | | **1953** | **314** | |
+<!-- test-counts:end -->
+
+> 刷新数字：`node scripts/docs/gen-test-counts.mjs --report=api=… --write`
+> （用法见 `docs/test-counts.md`）。CI 里用 `--check` 防止再次漂移。
+>
+> ⚠️ 共享状态层的用例需要 Redis，**没有 Redis 会直接判失败**（不再静默跳过）：
+> `docker compose --profile test up -d redis`，
+> 端口不同就同时设 `TEST_REDIS_PORT`（compose 侧）和 `TEST_REDIS_URL`（测试侧）。
 
 > 测试环境与生产结构一致：`tests/setup/test-setup.js` 在建表后会调用
 > `prepareSchema()` 补建自定义索引（如 `uniq_orders_user_client_key`），
@@ -123,10 +124,16 @@ npm run deploy:on-server
 ```
 
 `deploy-on-server.sh` 会：
-1. `docker compose -f compose.prod.pg.yml up -d` 启动 PostgreSQL（如未起）
-2. `pg_dump` 老库备份（如有）
-3. 业务表 sync + 必要 ALTER + 自动建超管（`INIT_SECRET` + `INIT_ADMIN_PASSWORD`）
-4. PM2 reload，零停机
+1. `pg_dump` 部署前快照（**默认开启**，`DEPLOY_PG_BACKUP=0` 才关）
+2. 代码铺进 `releases/<时间戳>-<commit>/`，`current` 软链切到新版本
+   （共享数据 `.env` / `database/` / `public/uploads/` / `logs/` 仍留在部署根目录）
+3. `npm ci --omit=dev` 严格按 lock 装依赖（依赖没变则复用上一版，不重装）
+4. 业务表 sync + 必要 ALTER + 自动建超管（`INIT_SECRET` + `INIT_ADMIN_PASSWORD`）
+5. PM2 reload，零停机
+6. **健康检查**：`/api/health` 探不通就判部署失败 → 自动回切上一个版本 → 非零退出
+   （以前这里是"best-effort"，探不通也照样退出 0）
+
+回滚步骤见 `deploy/RUNTIME.md`。
 
 ### 5.3 环境变量（关键项）
 

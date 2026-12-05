@@ -45,9 +45,11 @@
                   :maxlength="currentCountry?.phoneLengthMax || 11"
                   class="ui-input-focus block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 placeholder-gray-400 focus:outline-none"
                   :class="{ 'border-red-500': errors.phone }"
+                  :aria-invalid="!!errors.phone"
+                  :aria-describedby="errors.phone ? 'login-phone-error' : undefined"
                   :placeholder="t('user.phoneInputPlaceholder', { length: currentCountry?.phoneLengthText || '11' })"
                 />
-                <p v-if="errors.phone" class="mt-1 text-xs text-red-600">{{ errors.phone }}</p>
+                <p v-if="errors.phone" id="login-phone-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.phone }}</p>
               </div>
             </div>
           </div>
@@ -66,6 +68,8 @@
                 required
                 class="ui-input-focus appearance-none block w-full px-3 py-2 pr-10 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none sm:text-sm"
                 :class="{ 'border-red-500': errors.password }"
+                :aria-invalid="!!errors.password"
+                :aria-describedby="errors.password ? 'login-password-error' : undefined"
                 :placeholder="t('user.passwordPlaceholder')"
               />
               <button
@@ -78,7 +82,7 @@
                 <EyeSlashIcon v-else class="h-5 w-5 text-gray-400" />
               </button>
             </div>
-            <p v-if="errors.password" class="mt-2 text-sm text-red-600">
+            <p v-if="errors.password" id="login-password-error" role="alert" class="mt-2 text-sm text-red-600">
               {{ errors.password }}
             </p>
             <p class="mt-2 text-xs text-gray-500">
@@ -195,7 +199,7 @@ import { useI18n } from 'vue-i18n'
 import { useUserStore } from '../stores/user.js'
 import CountrySelector from '../components/CountrySelector.vue'
 import SliderCaptcha from '../components/SliderCaptcha.vue'
-import { validatePhone, getCountryInfo, getPhoneLengthRange, getPhoneLengthText } from '../utils/phoneValidation.js'
+import { validatePhoneI18n, getCountryInfo, getPhoneLengthRange, getPhoneLengthText } from '../utils/phoneValidation.js'
 import { loadPublicConfig } from '../../utils/publicConfig.js'
 import { safeRedirectPath } from '../../utils/safeRedirect.js'
 import { 
@@ -295,7 +299,7 @@ const validateForm = () => {
   if (!formData.value.phone) {
     errors.value.phone = t('validation.phoneRequired')
   } else {
-    const phoneValidation = validatePhone(formData.value.phone, formData.value.countryCode)
+    const phoneValidation = validatePhoneI18n(formData.value.phone, formData.value.countryCode, t)
     if (!phoneValidation.isValid) {
       errors.value.phone = phoneValidation.message
     }

@@ -42,9 +42,11 @@
                   :maxlength="currentCountry?.phoneLengthMax || 11"
                   class="ui-input-focus block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 placeholder-gray-400 focus:outline-none"
                   :class="{ 'border-red-500': errors.phone }"
+                  :aria-invalid="!!errors.phone"
+                  :aria-describedby="errors.phone ? 'forgot-phone-error' : undefined"
                   :placeholder="t('user.phoneInputPlaceholder', { length: currentCountry?.phoneLengthText || '11' })"
                 />
-                <p v-if="errors.phone" class="mt-1 text-xs text-red-600">{{ errors.phone }}</p>
+                <p v-if="errors.phone" id="forgot-phone-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.phone }}</p>
               </div>
             </div>
           </div>
@@ -70,6 +72,8 @@
                   maxlength="8"
                   class="ui-input-focus block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 placeholder-gray-400 focus:outline-none"
                   :class="{ 'border-red-500': errors.otp }"
+                  :aria-invalid="!!errors.otp"
+                  :aria-describedby="errors.otp ? 'forgot-otp-error' : undefined"
                   :placeholder="t('user.otpPlaceholder')"
                 />
                 <button
@@ -81,7 +85,7 @@
                   {{ resendCooldown > 0 ? `${resendCooldown}s` : t('user.resendOtp') }}
                 </button>
               </div>
-              <p v-if="errors.otp" class="mt-1 text-xs text-red-600">{{ errors.otp }}</p>
+              <p v-if="errors.otp" id="forgot-otp-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.otp }}</p>
             </div>
 
             <div>
@@ -97,6 +101,8 @@
                   required
                   class="ui-input-focus appearance-none block w-full px-3 py-2 pr-10 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none text-sm"
                   :class="{ 'border-red-500': errors.newPassword }"
+                  :aria-invalid="!!errors.newPassword"
+                  :aria-describedby="errors.newPassword ? 'forgot-password-error' : undefined"
                   :placeholder="t('user.newPasswordPlaceholder')"
                 />
                 <button
@@ -109,7 +115,7 @@
                   <EyeSlashIcon v-else class="w-5 h-5" />
                 </button>
               </div>
-              <p v-if="errors.newPassword" class="mt-1 text-xs text-red-600">{{ errors.newPassword }}</p>
+              <p v-if="errors.newPassword" id="forgot-password-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.newPassword }}</p>
               <p class="mt-1 text-xs text-gray-500">{{ t('validation.passwordPolicyHint') }}</p>
             </div>
           </template>
@@ -168,7 +174,7 @@ import { loadPublicConfig } from '../../utils/publicConfig.js'
 
 const { t } = useI18n()
 const router = useRouter()
-const { error: showToastError, success: showToastSuccess } = useToast()
+const { success: showToastSuccess } = useToast()
 
 const form = reactive({
   countryCode: '+66',
@@ -331,17 +337,95 @@ const handleSubmit = async () => {
       showToastSuccess(data.message || t('user.passwordResetOk'))
       router.push('/login')
     } else {
-      errors.otp = data?.message || t('user.otpInvalid')
+      routeResetError(data, t('user.otpInvalid'))
     }
   } catch (err) {
     const data = err.response?.data
-    const msg = data?.message || t('common.error')
-    // 验证码类错误落在 otp 字段上，密码策略类落在 newPassword 上
-    if (/验证码|otp/i.test(msg)) errors.otp = msg
-    else errors.newPassword = msg
+    routeResetError(data, t('common.error'))
   } finally {
     submitting.value = false
   }
+}
+
+/**
+ * 把「重置密码」的服务端错误分到**具体字段**上（第 8 轮）
+ *
+ * ## 为什么不能用文案分流
+ *
+ * 原来是 `if (/验证码|otp/i.test(msg))` —— 靠**中文文案**判断。
+ * 但服务端消息只有中文，非中文界面会被 `serverMessageLocale` **降级**
+ * （`message` 被删掉、原文挪进 `messageRaw`）→
+ * 泰文/英文界面下 `msg` 变成通用提示 → **验证码错误落到了密码框上**。
+ *
+ * ## 现在的分流依据（**不依赖文案**）
+ *
+ *   1. 服务端给了机器可读的 `code` / `field` / `errors[].field` → 直接用
+ *   2. 兜底：用**本地同一套**密码策略再判一次
+ *      （`describePasswordPolicyFailure` 与服务端逐条对齐，
+ *        有 `tests/vue/passwordPolicyParity.test.js` 守着）
+ *      → 策略不通过 = 密码问题（落 newPassword）；否则 = 验证码问题（落 otp）
+ *
+ * @param {object|undefined} data 服务端响应体
+ * @param {string} fallback 没有可用文案时的兜底
+ */
+const RESET_ERROR_CODE_FIELD = {
+  OTP_INVALID: 'otp',
+  OTP_EXPIRED: 'otp',
+  INVALID_OTP: 'otp',
+  VERIFICATION_CODE_INVALID: 'otp',
+  PASSWORD_POLICY_FAILED: 'newPassword',
+  WEAK_PASSWORD: 'newPassword'
+}
+
+/** 服务端给出的字段名 → 本地 errors 的键 */
+const FIELD_TO_ERROR_KEY = {
+  otp: 'otp',
+  code: 'otp',
+  verification_code: 'otp',
+  newPassword: 'newPassword',
+  new_password: 'newPassword',
+  password: 'newPassword'
+}
+
+/** 从服务端响应里取出「机器可读」的字段名（没有就返回 null） */
+const readErrorField = (data) => {
+  if (!data || typeof data !== 'object') return null
+  if (typeof data.field === 'string') return data.field
+  if (typeof data.code === 'string' && RESET_ERROR_CODE_FIELD[data.code]) {
+    return RESET_ERROR_CODE_FIELD[data.code]
+  }
+  if (Array.isArray(data.errors) && data.errors.length) {
+    const f = data.errors[0]?.field
+    if (typeof f === 'string') return f
+  }
+  return null
+}
+
+/** 把服务端错误落到对应字段上 */
+const routeResetError = (data, fallback) => {
+  const field = readErrorField(data)
+  const key = field ? FIELD_TO_ERROR_KEY[field] : null
+
+  // 服务端给了机器可读字段 → 直接用
+  if (key) {
+    errors[key] = data?.message || fallback
+    return
+  }
+
+  // 兜底：本地再判一次密码策略（与服务端逐条对齐）
+  const policy = describePasswordPolicyFailure(form.newPassword)
+  if (policy) {
+    const keyMap = {
+      short: 'validation.passwordMinLength',
+      digit: 'validation.passwordNeedsDigit',
+      letter: 'validation.passwordNeedsLetter'
+    }
+    errors.newPassword = t(keyMap[policy] || 'validation.password')
+    return
+  }
+
+  // 其余情况按验证码处理（这个端点上服务端能拒的只有验证码/策略两类）
+  errors.otp = data?.message || t('user.otpInvalid')
 }
 
 onMounted(async () => {

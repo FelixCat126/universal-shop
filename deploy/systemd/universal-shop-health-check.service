@@ -10,7 +10,10 @@ Description=Universal Shop production health check
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/app/universal-shop-v1.2.0
+# 第 73 轮起代码在 releases/<版本>/ 里，current 软链指向当前版本
+# —— 单元必须从 current 跑，否则跑的是"上一次部署"的脚本。
+# ⚠️ 还没迁移到新结构的服务器：把这一行改回 /home/app/universal-shop-v1.2.0
+WorkingDirectory=/home/app/universal-shop-v1.2.0/current
 # 先把 PM2 重启次数落到文件里（巡检要读，PM2 的 jlist 只有拿到才知道）
 ExecStart=/usr/bin/node scripts/production-health-check.mjs
 # 第 72 轮：弱口令扫描接进巡检（不变量只查"默认口令"，查不到用户自设的弱口令）

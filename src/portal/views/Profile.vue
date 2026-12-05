@@ -699,9 +699,11 @@
                   type="text" 
                   maxlength="50" 
                   class="mt-1 w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" 
+                  :aria-invalid="!!profileErrors.nickname"
+                  :aria-describedby="profileErrors.nickname ? 'profile-nickname-error' : undefined"
                   :placeholder="t('user.nicknamePlaceholder')" 
                 />
-                <p v-if="profileErrors.nickname" class="text-xs text-red-600 mt-1">{{ profileErrors.nickname }}</p>
+                <p v-if="profileErrors.nickname" id="profile-nickname-error" role="alert" class="text-xs text-red-600 mt-1">{{ profileErrors.nickname }}</p>
               </div>
               <div>
                 <label class="block text-sm font-medium text-gray-700">{{ t('user.email') }}（{{ t('common.optional') }}）</label>
@@ -709,9 +711,11 @@
                   v-model="profileForm.email" 
                   type="email" 
                   class="mt-1 w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" 
+                  :aria-invalid="!!profileErrors.email"
+                  :aria-describedby="profileErrors.email ? 'profile-email-error' : undefined"
                   :placeholder="t('user.emailPlaceholder')" 
                 />
-                <p v-if="profileErrors.email" class="text-xs text-red-600 mt-1">{{ profileErrors.email }}</p>
+                <p v-if="profileErrors.email" id="profile-email-error" role="alert" class="text-xs text-red-600 mt-1">{{ profileErrors.email }}</p>
               </div>
               <div class="pt-2 flex flex-col sm:flex-row gap-3 sm:items-center">
                 <button
@@ -761,9 +765,11 @@
               type="password"
               autocomplete="current-password"
               class="block w-full text-base border border-gray-300 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              :aria-invalid="!!passwordErrors.old"
+              :aria-describedby="passwordErrors.old ? 'profile-old-password-error' : undefined"
               :placeholder="t('profile.oldPassword')"
             >
-            <p v-if="passwordErrors.old" class="text-xs text-red-600 mt-1">{{ passwordErrors.old }}</p>
+            <p v-if="passwordErrors.old" id="profile-old-password-error" role="alert" class="text-xs text-red-600 mt-1">{{ passwordErrors.old }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.newPassword') }}</label>
@@ -773,9 +779,11 @@
               type="password"
               autocomplete="new-password"
               class="block w-full text-base border border-gray-300 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              :aria-invalid="!!passwordErrors.new"
+              :aria-describedby="passwordErrors.new ? 'profile-new-password-error' : undefined"
               :placeholder="t('user.passwordPlaceholder')"
             >
-            <p v-if="passwordErrors.new" class="text-xs text-red-600 mt-1">{{ passwordErrors.new }}</p>
+            <p v-if="passwordErrors.new" id="profile-new-password-error" role="alert" class="text-xs text-red-600 mt-1">{{ passwordErrors.new }}</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('profile.confirmNewPassword') }}</label>
@@ -784,9 +792,11 @@
               type="password"
               autocomplete="new-password"
               class="block w-full text-base border border-gray-300 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              :aria-invalid="!!passwordErrors.confirm"
+              :aria-describedby="passwordErrors.confirm ? 'profile-confirm-password-error' : undefined"
               :placeholder="t('validation.confirmPasswordRequired')"
             >
-            <p v-if="passwordErrors.confirm" class="text-xs text-red-600 mt-1">{{ passwordErrors.confirm }}</p>
+            <p v-if="passwordErrors.confirm" id="profile-confirm-password-error" role="alert" class="text-xs text-red-600 mt-1">{{ passwordErrors.confirm }}</p>
           </div>
           <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-2">
             <button
@@ -810,8 +820,15 @@
 
     <div v-if="showAddressModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div class="fixed inset-0 bg-black bg-opacity-50" @click="showAddressModal = false"></div>
-      <div class="bg-white p-6 rounded-lg shadow-xl z-10 w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <h3 class="text-lg font-medium mb-4">{{ editingAddress ? t('profile.editAddress') : t('address.add') }}</h3>
+      <div
+        :ref="addressPanelRef"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-address-title"
+        tabindex="-1"
+        class="bg-white p-6 rounded-lg shadow-xl z-10 w-full max-w-md max-h-[90vh] overflow-y-auto"
+      >
+        <h3 id="profile-address-title" class="text-lg font-medium mb-4">{{ editingAddress ? t('profile.editAddress') : t('address.add') }}</h3>
         
         <form @submit.prevent="saveAddress" class="space-y-4">
           <div>
@@ -937,9 +954,16 @@
     <!-- 在线支付订单待支付：再次扫码 -->
     <div v-if="onlinePayModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div class="fixed inset-0 bg-black bg-opacity-50" @click="closeOnlinePayModal"></div>
-      <div class="bg-white p-6 rounded-lg shadow-xl z-10 w-full max-w-md">
+      <div
+        :ref="onlinePayPanelRef"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-pay-title"
+        tabindex="-1"
+        class="bg-white p-6 rounded-lg shadow-xl z-10 w-full max-w-md"
+      >
         <div class="text-center">
-          <h3 class="text-lg font-medium mb-4">{{ t('payment.scanToPay') }}</h3>
+          <h3 id="profile-pay-title" class="text-lg font-medium mb-4">{{ t('payment.scanToPay') }}</h3>
           <div class="mb-4 p-4 bg-gray-50 rounded-lg">
             <div class="mb-3">
               <div class="text-sm text-gray-600">{{ t('order.amount') }}</div>
@@ -996,7 +1020,6 @@
 
 <script setup>
 import { ref, computed, onMounted, watch, onUnmounted, nextTick } from 'vue'
-import { formatAmount } from '../../shared/money.js'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { formatRecordedOrderAmount } from '../utils/orderBillingDisplay.js'
@@ -1013,6 +1036,7 @@ import CountrySelector from '../components/CountrySelector.vue'
 import ThailandAddressSelector from '../components/ThailandAddressSelector.vue'
 import { validatePhoneI18n, formatPhoneDisplay } from '../utils/phoneValidation.js'
 import { useToast } from '../composables/useToast.js'
+import { useModalDialog } from '../composables/useModalDialog.js'
 import { describePasswordPolicyFailure } from '../utils/passwordPolicy.js'
 import { extractListFromResponse } from '../utils/responseData.js'
 import {
@@ -1494,6 +1518,18 @@ function openOnlinePayForOrder (order) {
   loadOnlinePayConfig()
   onlinePayModalOpen.value = true
 }
+
+/**
+ * 两个自定义弹窗的无障碍行为（第 8 轮）
+ *
+ * 打开时聚焦第一个可聚焦元素、Esc 关闭、关闭后归还焦点。
+ */
+const { panelRef: addressPanelRef } = useModalDialog(showAddressModal, () => {
+  showAddressModal.value = false
+})
+const { panelRef: onlinePayPanelRef } = useModalDialog(onlinePayModalOpen, () => {
+  onlinePayModalOpen.value = false
+})
 
 function closeOnlinePayModal () {
   if (onlinePayConfirming.value) return
@@ -1988,7 +2024,7 @@ const handleAddAddress = () => {
 }
 
 // 处理地址国家变更
-const handleAddressCountryChange = (country) => {
+const handleAddressCountryChange = () => {
   // 当国家变更时，清空手机号以避免格式错误
   addressForm.value.contact_phone = ''
 }

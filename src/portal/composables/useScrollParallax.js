@@ -1,5 +1,3 @@
-import { ref, onMounted, onUnmounted } from 'vue'
-
 /**
  * 滚动视差引擎（基于 IntersectionObserver + rAF）
  *

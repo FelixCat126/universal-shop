@@ -19,6 +19,29 @@ export default {
     partnerOrders: '合作方订单 - 商城管理系统'
   },
 
+  // 路由标题（第 8 轮：原来写在 router meta.title 里，是硬编码中文）
+  route: {
+    login: '管理员登录',
+    password: '修改密码',
+    dashboard: '统计总览',
+    products: '产品管理',
+    productCategories: '类别管理',
+    promotions: '促销管理',
+    bundles: '组合套餐',
+    couponTemplates: '抵扣券管理',
+    orders: '订单管理',
+    afterSales: '售后管理',
+    paymentReconciliation: '支付对账',
+    users: '用户管理',
+    points: '积分管理',
+    partners: '合作方账号',
+    partnerOrders: '合作方订单',
+    operators: '操作员管理',
+    auditLogs: '行为审计',
+    operationLogs: '操作日志',
+    systemConfig: '系统配置'
+  },
+
   // 修改本人密码（强制改密 / 常规改密共用）
   password: {
     changeTitle: "修改登录密码",
@@ -74,7 +97,11 @@ export default {
     success: '操作成功',
     error: '操作失败',
     pleaseSelect: '请选择',
-    pleaseInput: '请输入'
+    pleaseInput: '请输入',
+    // 通用兜底文案（第 8 轮：原来这些是硬编码中文兜底）
+    pleaseRetry: '请重试',
+    unknownError: '未知错误',
+    networkError: '网络错误，请稍后重试'
   },
 
   // 登录相关
@@ -336,6 +363,8 @@ export default {
     healthHasIssue: '{count} 项异常',
     healthNotRun: '尚未运行巡检',
     healthCheckedAt: '巡检时间：{time}',
+    healthStale: '巡检已过期：下面的结论不是最新的，请检查服务器上的巡检定时器是否还在运行。',
+    healthStaleAge: '（距上次巡检已 {hours} 小时）',
     refreshData: '刷新数据',
     orderCount: '订单数量',
     orderAmount: '订单金额',
@@ -357,6 +386,17 @@ export default {
 
   // 系统配置页面
   systemConfig: {
+    // 系统配置项的说明文案（第 8 轮：原来写死中文，会入库并在配置列表里显示）
+    configDescriptions: {
+      exchangeRates: '多币种汇算 USD|CNY|MYR',
+      currencyUnit: '全站货币代码 THB|USD|CNY',
+      pointsEarnRate: '积分获取比率（每 1 泰铢实付获得积分数）',
+      partnerMoqUnit: '合作方订单起订量（每单至少多少件）',
+      partnerMoqMultiplier: '合作方订单数量步长（每次加购的增量）',
+      smsBusinessEnabled: '业务短信总开关（下单后告知发货/送达/售后结论）',
+      smsBusinessEvents: '业务短信事件白名单（逗号分隔）：order_shipped,order_delivered,order_cancelled,after_sale_reviewed',
+      businessTimezone: '业务时区：决定"今天/本地日历日"的边界（今日营收、趋势分桶、日期筛选）'
+    },
     homeLongImageAlt: '首页长图',
     paymentQrAlt: '支付二维码',
     smsNotify: '短信通知',
@@ -941,13 +981,16 @@ export default {
     tip: '建议先「导出 CSV」拿到当前数据作为模板，在 Excel 里改完再导回来。',
   },
   products: {
-    bulkFillNameTh: '批量补泰文名',
-    bulkFillNameThHint: '把选中的商品逐行填上泰文名，保存后一次性生效。留空的行不会覆盖原有内容。',
-    bulkFillNameThPlaceholder: '泰文名',
-    bulkFillNameThSave: '保存泰文名',
-    bulkFillNameThEmpty: '没有填入任何泰文名',
-    bulkFillNameThPartial: '已补 {updated} 个，{failed} 个没成功',
-    bulkFillNameThDone: '已补 {count} 个商品的泰文名',
+    bulkFillContent: '批量补内容',
+    bulkFillContentHint: '把选中的商品逐行填上内容，保存后一次性生效。留空的字段不会覆盖原有内容。',
+    bulkFillContentNameTh: '泰文名',
+    bulkFillContentDescription: '描述（中文）',
+    bulkFillContentDescriptionTh: '泰文描述',
+    bulkFillContentDescriptionEn: '英文描述',
+    bulkFillContentSave: '保存内容',
+    bulkFillContentEmpty: '没有填入任何内容',
+    bulkFillContentPartial: '已补 {updated} 个，{failed} 个没成功',
+    bulkFillContentDone: '已补 {count} 个商品的内容',
     contentDetail: {
       noNameTh: '无泰文名 {count}',
       blankNameTh: '泰文名为空串 {count}',
@@ -959,7 +1002,9 @@ export default {
     contentFilterPlaceholder: '全部内容',
     contentOptions: {
       missingNameTh: '缺泰文名',
-      missingDescription: '缺描述'
+      missingDescription: '缺描述',
+      missingDescriptionTh: '缺泰文描述',
+      missingDescriptionEn: '缺英文描述'
     },
     nameTh: '泰文名',
     nameThHint: '泰国顾客在泰语界面上看到的名字。留空则显示上面的商品名称。',

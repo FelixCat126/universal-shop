@@ -39,6 +39,9 @@ import PointTransaction from '../models/PointTransaction.js'
 import UserCoupon from '../models/UserCoupon.js'
 import UserPointBalance from '../models/UserPointBalance.js'
 import AdministrativeRegion from '../models/AdministrativeRegion.js'
+import Notification from '../models/Notification.js'
+import AuditLog from '../models/AuditLog.js'
+import PaymentReconciliationRecord from '../models/PaymentReconciliationRecord.js'
 
 import {
   modelToSchema,
@@ -86,8 +89,45 @@ export const COMPONENT_SCHEMAS = {
     ],
     description: '订单详情（含订单行与关联用户）'
   },
+  /**
+   * 下单接口的响应 data —— 控制器 `buildCreateOrderResponseData` 的**真实**形状。
+   *
+   * 以前这里写的是 `env('Order')`（data 直接是订单），与实际返回不符：
+   * 实际是 `{ order, deduplicated?, user?, token?, autoRegistered?, accountReused? }`。
+   */
+  OrderCreateResponse: {
+    type: 'object',
+    description: '下单结果：订单本体；游客下单时可能附带账号信息',
+    properties: {
+      order: ref('Order'),
+      deduplicated: { type: 'boolean', description: '命中幂等键：返回的是已存在的订单' },
+      user: ref('User'),
+      token: {
+        type: 'string',
+        description: '仅**新建**游客账号时签发的 JWT（7 天有效）；复用既有账号时绝不签发'
+      },
+      autoRegistered: { type: 'boolean', description: '本次下单自动注册了新账号' },
+      accountReused: { type: 'boolean', description: '复用了既有账号（只回手机号，不发 token）' }
+    },
+    required: ['order']
+  },
+  // 订单 + 订单行（自助取消订单的响应形状：只带订单行，不带 user）
+  OrderWithItems: {
+    allOf: [
+      ref('Order'),
+      {
+        type: 'object',
+        properties: {
+          items: arrayOf('OrderItem')
+        }
+      }
+    ],
+    description: '订单（含订单行）'
+  },
   User: modelToSchema(User, {
     name: 'User',
+    // 绝不能把密码哈希写进契约文档（接口实际也都不返回它 —— GET /api/users/profile 等）
+    exclude: ['password'],
     extra: { description: '用户' }
   }),
   Address: modelToSchema(Address, {
@@ -112,6 +152,8 @@ export const COMPONENT_SCHEMAS = {
   }),
   Partner: modelToSchema(Partner, {
     name: 'Partner',
+    // 同 User：密码哈希绝不能进契约文档（接口实际也都不返回它）
+    exclude: ['password'],
     extra: { description: '合作方账号' }
   }),
   PartnerOrder: modelToSchema(PartnerOrder, {
@@ -137,9 +179,20 @@ export const COMPONENT_SCHEMAS = {
     name: 'AfterSale',
     extra: { description: '售后申请' }
   }),
+  PaymentReconciliationRecord: modelToSchema(PaymentReconciliationRecord, {
+    name: 'PaymentReconciliationRecord',
+    extra: { description: '支付对账台账（超时未支付被清扫的订单快照）' }
+  }),
   OperationLog: modelToSchema(OperationLog, {
     name: 'OperationLog',
     extra: { description: '管理员操作日志' }
+  }),
+  // 行为审计日志（用户与合作方的行为，与管理员操作日志是两张表）
+  // user_agent 列表接口就裁掉了 → 契约里也不该出现
+  AuditLog: modelToSchema(AuditLog, {
+    name: 'AuditLog',
+    exclude: ['user_agent'],
+    extra: { description: '行为审计日志（用户与合作方）' }
   }),
   PartnerAddress: modelToSchema(PartnerAddress, {
     name: 'PartnerAddress',
@@ -171,6 +224,10 @@ export const COMPONENT_SCHEMAS = {
   UserPointBalance: modelToSchema(UserPointBalance, {
     name: 'UserPointBalance',
     extra: { description: '用户积分余额' }
+  }),
+  Notification: modelToSchema(Notification, {
+    name: 'Notification',
+    extra: { description: '站内通知' }
   }),
 
   // 管理端积分管理（/api/admin/points/*）
@@ -327,12 +384,27 @@ export const COMPONENT_SCHEMAS = {
       referral_code: { type: 'string' }
     }
   }, '推荐码信息'),
+  /**
+   * 公开端点的**恒定形状**（第 83 轮堵枚举 oracle）：
+   * 不再查库、不再泄露"这个号注册过没有" —— 已注册 / 未注册 / 不同区号的响应完全一致。
+   */
   PhoneExistsEnvelope: envelopeSchema({
     type: 'object',
     properties: {
-      exists: { type: 'boolean', description: '该手机号是否已注册' }
+      exists: {
+        type: 'boolean',
+        enum: [false],
+        description: '恒为 false（保留字段名只为兼容旧调用点；不含任何信息量）'
+      },
+      registered: {
+        type: 'boolean',
+        nullable: true,
+        description: '恒为 null —— 公开接口不判定手机号是否存在'
+      },
+      phone: { type: 'string', description: '回显请求里的手机号' },
+      country_code: { type: 'string', nullable: true, description: '回显请求里的区号（没传则为 null）' }
     }
-  }, '手机号是否存在'),
+  }, '手机号是否存在（已改为恒定形状，不泄露存在性）'),
 
   // 统一响应信封（所有接口都返回这个形状）
   SuccessEnvelope: envelopeSchema({ type: 'object' }, '成功（无业务数据）'),
@@ -407,6 +479,136 @@ export const COMPONENT_SCHEMAS = {
       quantity: { type: 'integer', minimum: 1 }
     },
     required: ['product_id', 'quantity']
+  },
+  OrderCreateRequest: {
+    type: 'object',
+    description: '创建订单的请求体（字段口径与 createOrderSchema 一致）',
+    properties: {
+      items: {
+        type: 'array',
+        description: '订单行（1-100 条；product_id 与 bundle_id 二选一）',
+        items: {
+          type: 'object',
+          properties: {
+            product_id: { type: 'integer', description: '商品 id（单品）' },
+            bundle_id: { type: 'integer', description: '组合包 id（与 product_id 二选一）' },
+            quantity: { type: 'integer', minimum: 1, maximum: 5000, description: '数量' }
+          },
+          required: ['quantity']
+        }
+      },
+      contact_name: { type: 'string', maxLength: 100, description: '收货人姓名' },
+      contact_phone: { type: 'string', maxLength: 20, description: '收货人电话' },
+      delivery_address: { type: 'string', maxLength: 500, description: '送货地址（完整文本）' },
+      notes: { type: 'string', maxLength: 500, description: '订单备注' },
+      referral_code: { type: 'string', description: '推荐码（选填）' },
+      address_id: { type: 'integer', description: '收货地址 id（登录用户选已有地址时传）' },
+      province: { type: 'string', maxLength: 50 },
+      city: { type: 'string', maxLength: 50 },
+      district: { type: 'string', maxLength: 50 },
+      detail_address: { type: 'string', maxLength: 300 },
+      postal_code: { type: 'string', maxLength: 10 },
+      payment_method: enumSchema(['cod', 'online', 'points']),
+      checkout_currency: enumSchema(['THB', 'USD', 'CNY', 'MYR']),
+      user_coupon_id: { type: 'integer', description: '抵扣券 id（选填，下单时核销）' },
+      client_order_key: { type: 'string', maxLength: 64, description: '客户端幂等键（选填）' },
+      clear_cart: { type: 'boolean', description: '下单后是否清空购物车' },
+      terms_accepted: { type: 'boolean', description: '已同意条款（必须为 true）' },
+      age_confirmed: { type: 'boolean', description: '已确认年龄（必须为 true）' }
+    },
+    required: [
+      'items',
+      'contact_name',
+      'contact_phone',
+      'delivery_address',
+      'terms_accepted',
+      'age_confirmed'
+    ]
+  },
+  OrderQuoteRequest: {
+    type: 'object',
+    description: '下单试算的请求体（字段口径与 quoteOrderSchema 一致；只算价不落库）',
+    properties: {
+      items: {
+        type: 'array',
+        description: '订单行（1-100 条；product_id 与 bundle_id 二选一）',
+        items: {
+          type: 'object',
+          properties: {
+            product_id: { type: 'integer', description: '商品 id（单品）' },
+            bundle_id: { type: 'integer', description: '组合包 id（与 product_id 二选一）' },
+            quantity: { type: 'integer', minimum: 1, maximum: 5000, description: '数量' }
+          },
+          required: ['quantity']
+        }
+      },
+      payment_method: enumSchema(['cod', 'online', 'points']),
+      checkout_currency: enumSchema(['THB', 'USD', 'CNY', 'MYR']),
+      user_coupon_id: { type: 'integer', description: '抵扣券 id（选填；试算不核销）' }
+    },
+    required: ['items']
+  },
+  AddressUpsertRequest: {
+    type: 'object',
+    description: '新建/编辑收货地址的请求体',
+    properties: {
+      contact_name: { type: 'string', description: '收货人姓名' },
+      contact_country_code: { type: 'string', enum: ['+86', '+66', '+60'], description: '国家区号' },
+      contact_phone: { type: 'string', description: '收货人电话' },
+      province: { type: 'string' },
+      city: { type: 'string' },
+      district: { type: 'string' },
+      detail_address: { type: 'string', description: '详细地址' },
+      postal_code: { type: 'string' },
+      is_default: { type: 'boolean', description: '是否设为默认地址' },
+      address_type: {
+        type: 'string',
+        enum: ['home', 'office', 'other'],
+        description: '地址类型（company 是 office 的历史别名，服务端会归一化）'
+      }
+    },
+    required: ['contact_name', 'contact_phone', 'detail_address']
+  },
+  ProductBulkContentRequest: {
+    type: 'object',
+    description: '批量补商品文案的请求体（一次最多 100 个；留空 = 不覆盖原有内容）',
+    properties: {
+      items: {
+        type: 'array',
+        description: '待补内容的商品列表（1-100 条）',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'integer', description: '商品 id' },
+            name_th: { type: 'string', maxLength: 200, description: '泰文名（留空 = 不覆盖）' },
+            description: { type: 'string', maxLength: 2000, description: '商品描述（留空 = 不覆盖）' },
+            description_th: { type: 'string', maxLength: 2000, description: '泰文描述（留空 = 不覆盖）' },
+            description_en: { type: 'string', maxLength: 2000, description: '英文描述（留空 = 不覆盖）' }
+          },
+          required: ['id']
+        }
+      }
+    },
+    required: ['items']
+  },
+  PasswordResetLinkCheck: {
+    type: 'object',
+    description: '改密链接校验结果',
+    properties: {
+      valid: { type: 'boolean', description: '链接是否可用' },
+      message: { type: 'string', description: '失效原因（仅链接无效时返回）' },
+      account: { type: 'string', description: '账号名（仅链接有效时返回）' },
+      nickname: { type: 'string', nullable: true, description: '昵称（仅链接有效时返回）' }
+    }
+  },
+  PasswordResetLinkSubmitRequest: {
+    type: 'object',
+    description: '用改密链接里的令牌设置新密码的请求体（一次性：消费后立即失效）',
+    properties: {
+      token: { type: 'string', description: '改密链接里的令牌' },
+      password: { type: 'string', description: '新密码' }
+    },
+    required: ['token', 'password']
   }
 }
 
@@ -472,9 +674,49 @@ export const ROUTE_SCHEMAS = {
   /* ---------------- 商品 ---------------- */
   'GET /api/products': { response: pagedAs('Product', 'products') },
   'GET /api/products/:id': { response: env('Product') },
+  // 内容完整度汇总（全量口径，不受分页/筛选影响）
+  'GET /api/products/content-summary': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        total: { type: 'integer', description: '在售商品总数' },
+        missingNameTh: { type: 'integer', description: '缺泰文名的商品数' },
+        missingDescription: { type: 'integer', description: '缺描述的商品数' },
+        missingDescriptionTh: { type: 'integer', description: '缺泰文描述的商品数' },
+        missingDescriptionEn: { type: 'integer', description: '缺英文描述的商品数' },
+        blankNameTh: { type: 'integer', description: '泰文名为空串的商品数' },
+        blankDescription: { type: 'integer', description: '描述为空串的商品数' }
+      }
+    }, '内容完整度汇总')
+  },
   'POST /api/products': { request: ref('ProductCreateRequest'), response: env('Product') },
   'PUT /api/products/:id': { request: ref('ProductCreateRequest'), response: env('Product') },
   'DELETE /api/products/:id': { response: ref('SuccessEnvelope') },
+  // 批量补商品文案（一次最多 100 个；留空 = 不覆盖原有内容）
+  'PATCH /api/products/bulk-content': {
+    request: ref('ProductBulkContentRequest'),
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        updated: {
+          type: 'array',
+          description: '补成功的商品',
+          items: { type: 'object' }
+        },
+        failed: {
+          type: 'array',
+          description: '失败的商品及原因',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'integer', nullable: true, description: '商品 id' },
+              reason: { type: 'string', description: '失败原因' }
+            }
+          }
+        }
+      }
+    }, '批量补内容结果')
+  },
   'POST /api/products/bulk': {
     request: ref('ProductBulkRequest'),
     response: envelopeSchema({
@@ -500,6 +742,7 @@ export const ROUTE_SCHEMAS = {
     response: { type: 'string', description: 'CSV 文件内容' }
   },
   'POST /api/products/import': {
+    requestContentType: 'multipart/form-data',
     request: {
       type: 'object',
       description: 'multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）',
@@ -559,8 +802,15 @@ export const ROUTE_SCHEMAS = {
     })
   },
   'GET /api/orders/:id': { response: env('OrderDetail') },
-  'POST /api/orders': { response: env('Order') },
-  'POST /api/orders/quote': { response: envelopeSchema({ type: 'object' }, '下单试算结果') },
+  'POST /api/orders': {
+    request: ref('OrderCreateRequest'),
+    // data 是 { order, deduplicated?, user?, token?, autoRegistered?, accountReused? }
+    response: env('OrderCreateResponse')
+  },
+  'POST /api/orders/quote': {
+    request: ref('OrderQuoteRequest'),
+    response: envelopeSchema({ type: 'object' }, '下单试算结果')
+  },
   'GET /api/admin/orders': {
     response: pagedAs('Order', 'orders', {
       stats: { type: 'object', description: '全量聚合统计' }
@@ -595,6 +845,28 @@ export const ROUTE_SCHEMAS = {
   'DELETE /api/admin/orders/:id': { response: ref('SuccessEnvelope') },
   'GET /api/admin/partner-orders': { response: pagedList('PartnerOrder') },
 
+  /* ---------------- 订单：客户自助取消 / 改备注 ---------------- */
+  'POST /api/orders/:id/cancel': {
+    response: env('OrderWithItems')
+  },
+  'PUT /api/orders/:id/notes': {
+    request: {
+      type: 'object',
+      description: '客户修改订单备注的请求体（订单进入终态后不能再改）',
+      properties: {
+        notes: { type: 'string', maxLength: 500, description: '订单备注（最长 500 字）' }
+      },
+      required: ['notes']
+    },
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        id: { type: 'integer', description: '订单 id' },
+        notes: { type: 'string', description: '更新后的备注' }
+      }
+    }, '备注已更新')
+  },
+
   /* ---------------- 用户与地址 ---------------- */
   // 注：GET/PUT /api/users/profile 的完整定义在下方「用户认证」区块（含 request schema），此处不重复登记
   'GET /api/admin/users': { response: pagedList('User') },
@@ -619,8 +891,8 @@ export const ROUTE_SCHEMAS = {
     response: env('AdminPointAdjustResult')
   },
   'GET /api/addresses': { response: envArray('Address') },
-  'POST /api/addresses': { response: env('Address') },
-  'PUT /api/addresses/:id': { response: env('Address') },
+  'POST /api/addresses': { request: ref('AddressUpsertRequest'), response: env('Address') },
+  'PUT /api/addresses/:id': { request: ref('AddressUpsertRequest'), response: env('Address') },
   'DELETE /api/addresses/:id': { response: ref('SuccessEnvelope') },
 
   /* ---------------- 购物车 ---------------- */
@@ -628,6 +900,38 @@ export const ROUTE_SCHEMAS = {
   'POST /api/cart': { request: ref('CartAddRequest'), response: env('Cart') },
   'PUT /api/cart/:id': { request: ref('CartAddRequest'), response: env('Cart') },
   'DELETE /api/cart/:id': { response: ref('SuccessEnvelope') },
+
+  /* ---------------- 站内通知 ---------------- */
+  'GET /api/notifications': {
+    query: [
+      { name: 'unreadOnly', schema: { type: 'boolean' }, description: '只看未读' },
+      { name: 'page', schema: { type: 'integer' } },
+      { name: 'pageSize', schema: { type: 'integer' } }
+    ],
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        notifications: arrayOf('Notification'),
+        total: { type: 'integer', description: '总条数' },
+        page: { type: 'integer', description: '当前页码' },
+        pageSize: { type: 'integer', description: '每页条数' },
+        totalPages: { type: 'integer', description: '总页数' }
+      }
+    }, '通知列表')
+  },
+  'GET /api/notifications/unread-count': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: { unread: { type: 'integer', description: '未读通知条数' } }
+    }, '未读通知数')
+  },
+  'PUT /api/notifications/:id/read': { response: ref('SuccessEnvelope') },
+  'PUT /api/notifications/read-all': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: { updated: { type: 'integer', description: '本次标记为已读的条数' } }
+    }, '全部标记已读')
+  },
 
   /* ---------------- 营销 ---------------- */
   'GET /api/admin/coupon-templates': { response: pagedList('CouponTemplate') },
@@ -716,6 +1020,38 @@ export const ROUTE_SCHEMAS = {
       type: 'object',
       properties: { admin: ref('Administrator') }
     }, '当前管理员')
+  },
+
+  /* ---------------- 管理员自身：账号信息与改密 ---------------- */
+  'GET /api/admin/me': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        id: { type: 'integer', description: '管理员 id' },
+        username: { type: 'string', description: '登录名' },
+        role: { type: 'string', enum: ['super_admin', 'admin', 'operator'], description: '角色' },
+        email: { type: 'string', description: '邮箱' },
+        must_reset_password: { type: 'boolean', description: '是否必须先改密' }
+      }
+    }, '当前管理员')
+  },
+  'PUT /api/admin/me/password': {
+    request: {
+      type: 'object',
+      description: '管理员修改**自己**密码的请求体（校验原密码，且不能与原密码相同）',
+      properties: {
+        old_password: { type: 'string', description: '原密码' },
+        new_password: { type: 'string', description: '新密码（至少 8 位，含字母与数字）' }
+      },
+      required: ['old_password', 'new_password']
+    },
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        id: { type: 'integer', description: '管理员 id' },
+        username: { type: 'string', description: '登录名' }
+      }
+    }, '密码修改成功')
   },
 
   /* ---------------- 售后 ---------------- */
@@ -956,6 +1292,7 @@ export const ROUTE_SCHEMAS = {
     response: { type: 'string', description: '合作方名单 CSV' }
   },
   'POST /api/admin/partners/import': {
+    requestContentType: 'multipart/form-data',
     request: {
       type: 'object',
       description: 'multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）',
@@ -1083,6 +1420,17 @@ export const ROUTE_SCHEMAS = {
     }, '重置成功')
   },
 
+  // 生成一次性改密链接：链接里只有随机令牌（不是密码），用户点开自己设密码
+  'POST /api/admin/users/:id/password-reset-link': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: '一次性改密链接（24 小时内有效）' },
+        expiresInHours: { type: 'integer', description: '链接有效小时数' }
+      }
+    }, '改密链接')
+  },
+
   /* ---------------- 用户 CSV 批量导入/导出 ---------------- */
   'GET /api/admin/users/export.csv': {
     produces: 'text/csv',
@@ -1090,6 +1438,7 @@ export const ROUTE_SCHEMAS = {
     response: { type: 'string', description: '用户名单 CSV' }
   },
   'POST /api/admin/users/import': {
+    requestContentType: 'multipart/form-data',
     request: {
       type: 'object',
       description: 'multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）',
@@ -1150,6 +1499,16 @@ export const ROUTE_SCHEMAS = {
     },
     response: env('User')
   },
+  // 管理端注销用户：语义是**匿名化**（历史订单/积分保留），不是物理删数据
+  'DELETE /api/admin/users/:id': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        id: { type: 'integer', description: '用户 id' },
+        nickname: { type: 'string', description: '匿名化后的昵称' }
+      }
+    }, '账号已注销')
+  },
 
   /* ---------------- 导出任务 ---------------- */
   'POST /api/admin/export/jobs': {
@@ -1169,6 +1528,16 @@ export const ROUTE_SCHEMAS = {
     response: env('ExportJob')
   },
   'DELETE /api/admin/export/jobs/:id': { response: ref('SuccessEnvelope') },
+  // 手动触发清理：清掉过期（7 天前）的已完成/失败任务与残留文件，幂等
+  'POST /api/admin/export/jobs/cleanup': {
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        removed: { type: 'integer', description: '已删除的过期任务数' },
+        filesRemoved: { type: 'integer', description: '已删除的过期文件数' }
+      }
+    }, '清理结果')
+  },
   'GET /api/admin/export/jobs/:id/download': {
     response: { type: 'string', description: '导出文件（xlsx 二进制）' }
   },
@@ -1193,6 +1562,33 @@ export const ROUTE_SCHEMAS = {
 
   /* ---------------- 日志与监控 ---------------- */
   'GET /api/admin/operation-logs': { response: pagedList('OperationLog') },
+  // 单条详情：列表不带 old_data/new_data 快照，详情才带
+  'GET /api/admin/operation-logs/:id': { response: env('OperationLog') },
+  'GET /api/admin/operation-logs/export.csv': {
+    produces: 'text/csv',
+    responseDescription: '操作日志 CSV（含 BOM）',
+    response: { type: 'string', description: '操作日志 CSV 文件内容' }
+  },
+  // 行为审计日志（用户与合作方的行为；与管理员操作日志是两张表）
+  'GET /api/admin/audit-logs': {
+    query: [
+      { name: 'actor_type', schema: { type: 'string' }, description: '主体类型：user/partner/system/anonymous' },
+      { name: 'event', schema: { type: 'string' }, description: '事件名（模糊匹配）' },
+      { name: 'resource', schema: { type: 'string' }, description: '关联资源类型' },
+      { name: 'start_date', schema: { type: 'string' }, description: '开始日期' },
+      { name: 'end_date', schema: { type: 'string' }, description: '结束日期' }
+    ],
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        logs: arrayOf('AuditLog'),
+        total: { type: 'integer', description: '总条数' },
+        page: { type: 'integer', description: '当前页码' },
+        pageSize: { type: 'integer', description: '每页条数' },
+        totalPages: { type: 'integer', description: '总页数' }
+      }
+    }, '行为审计日志')
+  },
   'GET /api/admin/metrics': {
     response: envelopeSchema({
       type: 'object',
@@ -1203,6 +1599,88 @@ export const ROUTE_SCHEMAS = {
         requests: { type: 'object' }
       }
     }, '运行时指标')
+  },
+
+  /* ---------------- 支付对账台账 ---------------- */
+  'GET /api/admin/reconciliation': {
+    query: [
+      { name: 'status', schema: { type: 'string', enum: ['pending', 'received', 'not_received'] }, description: '核对状态' },
+      { name: 'order_type', schema: { type: 'string', enum: ['retail', 'partner'] }, description: '订单类型' },
+      { name: 'order_no', schema: { type: 'string' }, description: '订单号（模糊匹配）' },
+      { name: 'start_date', schema: { type: 'string' }, description: '被清时间起' },
+      { name: 'end_date', schema: { type: 'string' }, description: '被清时间止' }
+    ],
+    response: envelopeSchema({
+      type: 'object',
+      properties: {
+        records: arrayOf('PaymentReconciliationRecord'),
+        total: { type: 'integer', description: '总条数' },
+        page: { type: 'integer', description: '当前页码' },
+        pageSize: { type: 'integer', description: '每页条数' },
+        totalPages: { type: 'integer', description: '总页数' }
+      }
+    }, '对账台账')
+  },
+  'GET /api/admin/reconciliation/:id': { response: env('PaymentReconciliationRecord') },
+  'PUT /api/admin/reconciliation/:id': {
+    request: {
+      type: 'object',
+      description: '标记核对结论的请求体（只改台账行 —— 不动订单/库存/积分/券）',
+      properties: {
+        reconcile_status: {
+          type: 'string',
+          enum: ['pending', 'received', 'not_received'],
+          description: '核对结论'
+        },
+        received_amount: { type: 'number', description: '实收金额（不填时按状态取应收额）' },
+        bank_ref: { type: 'string', description: '收款凭证号 / 银行流水号' },
+        note: { type: 'string', description: '核对备注' }
+      },
+      required: ['reconcile_status']
+    },
+    response: env('PaymentReconciliationRecord')
+  },
+  'GET /api/admin/reconciliation/export': {
+    query: [
+      { name: 'status', schema: { type: 'string', enum: ['pending', 'received', 'not_received'] }, description: '核对状态' },
+      { name: 'order_type', schema: { type: 'string', enum: ['retail', 'partner'] }, description: '订单类型' },
+      { name: 'order_no', schema: { type: 'string' }, description: '订单号（模糊匹配）' },
+      {
+        name: 'format',
+        schema: { type: 'string', enum: ['csv', 'xlsx'] },
+        description: '导出格式（默认 xlsx；csv 给财务对账/ERP 导入）'
+      }
+    ],
+    produces: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    responseDescription: '支付对账台账导出文件（默认 xlsx，format=csv 出 CSV）',
+    response: { type: 'string', description: '对账台账导出文件（xlsx 或 csv）' }
+  },
+
+  /* ---------------- 生产巡检 ---------------- */
+  'GET /api/admin/health-check': {
+    response: envelopeSchema({
+      type: 'object',
+      description: '生产巡检状态（读服务器上的 logs/health-check.json，不查库）',
+      properties: {
+        available: { type: 'boolean', description: '是否已跑过巡检' },
+        ok: { type: 'boolean', description: '巡检是否全部通过' },
+        summary: { type: 'string', description: '巡检结论摘要' },
+        failedCount: { type: 'integer', description: '异常项数量' },
+        checks: {
+          type: 'array',
+          description: '逐项巡检结果',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string', description: '检查项名称' },
+              ok: { type: 'boolean', description: '是否通过' },
+              reason: { type: 'string', description: '异常原因' }
+            }
+          }
+        },
+        checkedAt: { type: 'string', format: 'date-time', nullable: true, description: '巡检完成时间' }
+      }
+    }, '巡检状态')
   },
 
   /* ---------------- 统计 ---------------- */
@@ -1285,6 +1763,17 @@ export const ROUTE_SCHEMAS = {
     response: envelopeSchema({ type: 'object' }, '令牌校验结果')
   },
   'GET /api/users/verify-referral/:code': { response: ref('ReferralInfoEnvelope') },
+  // 一次性改密链接（公开端点）：用户点开链接自己设密码
+  'GET /api/users/password-reset-link': {
+    query: [
+      { name: 'token', schema: { type: 'string' }, description: '改密链接里的令牌', required: true }
+    ],
+    response: envelopeSchema(ref('PasswordResetLinkCheck'), '改密链接校验结果')
+  },
+  'POST /api/users/password-reset-link': {
+    request: ref('PasswordResetLinkSubmitRequest'),
+    response: ref('SuccessEnvelope')
+  },
   'GET /api/users/check-phone/:phone': { response: ref('PhoneExistsEnvelope') },
   'POST /api/users/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope') },
   'POST /api/users/reset-password': { request: ref('ResetPasswordRequest'), response: ref('SuccessEnvelope') },
@@ -1393,6 +1882,16 @@ export const ROUTE_SCHEMAS = {
   'POST /api/auth/me/delete': { request: ref('DeleteAccountRequest'), response: ref('SuccessEnvelope') },
   'GET /api/auth/verify': { response: ref('SuccessEnvelope') },
   'GET /api/auth/verify-referral/:code': { response: ref('ReferralInfoEnvelope') },
+  'GET /api/auth/password-reset-link': {
+    query: [
+      { name: 'token', schema: { type: 'string' }, description: '改密链接里的令牌', required: true }
+    ],
+    response: envelopeSchema(ref('PasswordResetLinkCheck'), '改密链接校验结果')
+  },
+  'POST /api/auth/password-reset-link': {
+    request: ref('PasswordResetLinkSubmitRequest'),
+    response: ref('SuccessEnvelope')
+  },
   'GET /api/auth/check-phone/:phone': { response: ref('PhoneExistsEnvelope') },
   'POST /api/auth/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope') },
   'POST /api/auth/reset-password': { request: ref('ResetPasswordRequest'), response: ref('SuccessEnvelope') },
@@ -1533,6 +2032,7 @@ export const ROUTE_SCHEMAS = {
   'DELETE /api/system-config/home-banner': { response: ref('SuccessEnvelope') },
   'DELETE /api/system-config/payment-qr': { response: ref('SuccessEnvelope') },
   'POST /api/system-config/upload/home-banner': {
+    requestContentType: 'multipart/form-data',
     request: {
       type: 'object',
       description: 'multipart/form-data：banner（图片文件）',
@@ -1545,6 +2045,7 @@ export const ROUTE_SCHEMAS = {
     }, '上传成功')
   },
   'POST /api/system-config/upload/payment-qr': {
+    requestContentType: 'multipart/form-data',
     request: {
       type: 'object',
       description: 'multipart/form-data：qrcode（图片文件）',
@@ -1559,6 +2060,7 @@ export const ROUTE_SCHEMAS = {
 
   /* ---------------- 上传 ---------------- */
   'POST /api/upload/avatar': {
+    requestContentType: 'multipart/form-data',
     request: {
       type: 'object',
       description: 'multipart/form-data：avatar（图片文件）',
@@ -1571,6 +2073,7 @@ export const ROUTE_SCHEMAS = {
     }, '上传成功')
   },
   'POST /api/upload/product-image': {
+    requestContentType: 'multipart/form-data',
     request: {
       type: 'object',
       description: 'multipart/form-data：image（图片文件）',

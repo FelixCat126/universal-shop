@@ -1,3 +1,5 @@
+import { QueryTypes } from 'sequelize'
+
 /**
  * 022_products_description_i18n —— 商品的多语言描述（第 79 轮）
  *
@@ -32,6 +34,9 @@
  * down() 用 `DROP COLUMN IF EXISTS` 并吞掉异常（删列是不可逆的，
  * 但迁移框架要求可回滚，所以留着，只是失败不阻断）。
  */
+/** 本迁移负责的两列（加完要逐个校验它们真的存在） */
+const COLUMN_NAMES = ['description_th', 'description_en']
+
 export default {
   name: '022_products_description_i18n',
   async up (queryInterface, sequelize) {
@@ -44,10 +49,28 @@ export default {
       try {
         await sequelize.query(sql)
       } catch (e) {
-        // 加列失败不该拦住部署（表可能还没建、权限不足等）——
-        // 但要留下痕迹，否则"以为有列其实没有"很难查。
+        // 加列失败 → **返回 'skipped'**（不写 schema_migrations，下次启动重试）。
+        //
+        // 为什么不能只 console.warn 然后当成功：
+        // 迁移框架只在 up() 抛错或返回 'skipped' 时不写记录；
+        // 吞掉错误照常返回 = 被记成"已应用" → 永远不再重试，
+        // 于是"以为有列其实没有"，而门户按语言取描述的逻辑一直读到空值。
         console.warn(`⚠️  ${sql} 执行失败：${e.message}`)
+        return 'skipped'
       }
+    }
+
+    // 校验：两列**确实存在**才算这次迁移成功
+    const rows = await sequelize.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_name = 'products' AND column_name IN ('description_th','description_en')`,
+      { type: QueryTypes.SELECT }
+    )
+    const list = Array.isArray(rows?.[0]) ? rows[0] : (Array.isArray(rows) ? rows : [])
+    const existing = new Set(list.map(r => r.column_name))
+    const missing = COLUMN_NAMES.filter(name => !existing.has(name))
+    if (missing.length) {
+      console.warn(`⚠️  列缺失：${missing.join(', ')}（本次不记为已应用，下次启动会重试）`)
+      return 'skipped'
     }
   },
 

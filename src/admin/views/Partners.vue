@@ -39,7 +39,7 @@
     </div>
 
     <el-card class="table-section">
-      <el-table v-loading="loading" :data="rows" stripe border style="width: 100%" :empty-text="t('common.noData')">
+      <el-table v-loading="loading" :aria-busy="loading" :data="rows" stripe border style="width: 100%" :empty-text="t('common.noData')">
         <el-table-column prop="id" label="ID" width="72" />
         <el-table-column prop="login" :label="t('partnersMgmt.login')" min-width="110" />
         <el-table-column prop="display_name" :label="t('partnersMgmt.displayName')" min-width="110" />
@@ -288,7 +288,12 @@ async function confirmDelete (row) {
   }
 }
 
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let partnerLoadSeq = 0
+
 async function load () {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++partnerLoadSeq
   loading.value = true
   try {
     const params = new URLSearchParams({
@@ -298,6 +303,7 @@ async function load () {
     if (searchForm.keyword) params.set('keyword', searchForm.keyword)
     const res = await adminStore.apiRequest(`/api/admin/partners?${params.toString()}`)
     const json = await res.json()
+    if (seq !== partnerLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     if (json.success) {
       rows.value = json.data || []
       const pg = json.pagination || {}
@@ -311,7 +317,7 @@ async function load () {
   } catch (e) {
     ElMessage.error(t('partnersMgmt.loadFailed'))
   } finally {
-    loading.value = false
+    if (seq === partnerLoadSeq) loading.value = false
   }
 }
 

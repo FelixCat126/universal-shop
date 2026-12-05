@@ -28,6 +28,33 @@ const router = express.Router()
 // 管理员登录：限流 + 失败次数过阈值时强制验证码，防暴力破解
 
 /**
+ * CSV 导入类操作日志的摘要。
+ *
+ * 导入结果里带 `created[].initialPassword`（每个新建账号的**初始明文密码**），
+ * 一次最多 500 条 —— 这些一旦原样写进 operation_logs.new_data，
+ * 等于在审计表里存了一份「所有新账号的密码」清单（保留期 730 天）。
+ * 所以这类路由只让日志记条数，不记明细。
+ */
+const summarizeImportResult = (detail) => {
+  if (!detail || typeof detail !== 'object') return null
+  // dry_run 预览与正式导入的返回形状不同，分别给摘要
+  if (detail.totalRows !== undefined) {
+    return {
+      preview: true,
+      totalRows: detail.totalRows,
+      validCount: detail.validCount ?? null,
+      invalidCount: detail.invalidCount ?? null
+    }
+  }
+  return {
+    createdCount: detail.createdCount ?? 0,
+    updatedCount: detail.updatedCount ?? 0,
+    failedCount: detail.failedCount ?? 0,
+    skippedCount: Array.isArray(detail.skipped) ? detail.skipped.length : 0
+  }
+}
+
+/**
  * 管理员级收口（admin / super_admin）。
  *
  * 用于**资损级写操作**：订单退款审批、重置客户密码等 ——
@@ -69,7 +96,13 @@ router.get('/me', authenticateAdmin, (req, res) => {
   })
 })
 
-router.put('/me/password', authenticateAdmin, AdministratorController.changeMyPassword)
+/**
+ * 自助改密挂 writeLimiter：
+ * 管理端令牌 8 小时有效，被窃取后可以在线爆破旧密码。
+ * 用户端同类接口早就挂上了（userRoutes.js 的 /profile/password），
+ * 这里之前是漏的 —— 同样的防护不该只做一半。
+ */
+router.put('/me/password', writeLimiter, authenticateAdmin, AdministratorController.changeMyPassword)
 
 // 验证token（需要认证）
 router.get('/validate-token', authenticateAdmin, (req, res) => {
@@ -119,7 +152,7 @@ router.post(
   '/partners/import',
   requirePermission('partners'),
   writeLimiter,
-  logOperation('import_partners_csv', 'partner'),
+  logOperation('import_partners_csv', 'partner', { summarize: summarizeImportResult }),
   csvUpload.single('file'),
   PartnerCsvController.importPartners
 )
@@ -146,7 +179,7 @@ router.post(
   '/users/import',
   requirePermission('users'),
   writeLimiter,
-  logOperation('import_users_csv', 'user'),
+  logOperation('import_users_csv', 'user', { summarize: summarizeImportResult }),
   csvUpload.single('file'),
   UserCsvController.importUsers
 )
@@ -170,14 +203,27 @@ const requireUserAdmin = (req, res, next) => {
   if (role === 'super_admin' || role === 'admin') return next()
   return res.status(403).json({ success: false, message: '需要管理员权限（操作员不能重置客户密码）' })
 }
-router.put('/users/:id/password', requirePermission('users'), requireUserAdmin, logOperation('reset_user_password', 'user'), UserController.resetUserPassword)
+/**
+ * 只记「给这个账号发过一次临时口令」，不记口令本身：
+ * 响应体里的 temporaryPassword 是**能直接登录的凭证**，
+ * 落进 operation_logs 就等于把密码抄进了审计表。
+ */
+router.put('/users/:id/password', requirePermission('users'), requireUserAdmin, logOperation('reset_user_password', 'user', {
+  summarize: (detail, req) => ({ userId: Number(req.params.id), issued: true })
+}), UserController.resetUserPassword)
 /**
  * 生成一次性改密链接（第 77 轮）。
  *
  * 与"重置临时密码"的区别：链接里只有随机令牌（不是密码），
  * 用户点开自己设密码 —— 传达链接比传达密码安全，也不依赖短信通道。
  */
-router.post('/users/:id/password-reset-link', requirePermission('users'), requireUserAdmin, logOperation('create_user_password_reset_link', 'user'), PasswordResetController.createResetLink)
+/**
+ * 只记「生成过一条改密链接 + 有效期」，不记 url：
+ * url 里带一次性令牌（24h 有效），落进审计表就等于多留一把钥匙。
+ */
+router.post('/users/:id/password-reset-link', requirePermission('users'), requireUserAdmin, logOperation('create_user_password_reset_link', 'user', {
+  summarize: (detail, req) => ({ userId: Number(req.params.id), expiresInHours: detail?.expiresInHours ?? null })
+}), PasswordResetController.createResetLink)
 router.get('/users', requirePermission('users'), UserController.getAllUsers)
 router.put('/users/:id/status', requirePermission('users'), logOperation('update_user_status', 'user'), UserController.updateUserStatus)
 /**

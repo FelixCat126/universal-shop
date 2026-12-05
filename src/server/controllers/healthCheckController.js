@@ -24,6 +24,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+/**
+ * 巡检结果「过期」的判定阈值（小时）。
+ *
+ * 为什么需要：文件存在 ≠ 巡检在跑。
+ * 定时器（universal-shop-health-check.timer）挂掉时，文件还在、
+ * 内容还是**上一次**那份 —— 管理端显示"巡检正常"，其实是几天前的结论。
+ * 定时器每日 09:10 跑一次，所以 36 小时还没跑 = 至少漏了一次，判定为过期。
+ */
+const STALE_AFTER_HOURS = 36
+
 class HealthCheckController {
   /**
    * GET /api/admin/health-check
@@ -61,6 +71,13 @@ class HealthCheckController {
       const checks = Array.isArray(parsed.checks) ? parsed.checks : []
       const failed = checks.filter(c => !c.ok)
 
+      // 巡检跑完的时间（巡检脚本写的是 nowMs）+ 是否已过期
+      const checkedAtMs = Number(parsed.nowMs) || 0
+      const ageMs = checkedAtMs ? Date.now() - checkedAtMs : null
+      const stale = ageMs === null
+        ? true // 连时间都没有 → 无法证明是新鲜的，按过期处理
+        : ageMs > STALE_AFTER_HOURS * 60 * 60 * 1000
+
       return res.json({
         success: true,
         data: {
@@ -74,7 +91,11 @@ class HealthCheckController {
             reason: c.reason || ''
           })),
           // 巡检跑完的时间（巡检脚本写的是 nowMs）
-          checkedAt: parsed.nowMs ? new Date(parsed.nowMs).toISOString() : null
+          checkedAt: checkedAtMs ? new Date(checkedAtMs).toISOString() : null,
+          // 巡检结果是否已过期（定时器挂掉时，文件还在但内容是旧的）
+          stale,
+          staleAfterHours: STALE_AFTER_HOURS,
+          ageHours: ageMs === null ? null : Math.round(ageMs / (60 * 60 * 1000))
         }
       })
     } catch (error) {

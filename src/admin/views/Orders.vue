@@ -218,6 +218,7 @@
             ref="orderTableRef"
             :data="orders"
             v-loading="loading"
+            :aria-busy="loading"
             stripe
             border
             row-key="id"
@@ -1037,7 +1038,7 @@ const loadOrders = async () => {
       }
     } else {
       const errorData = await response.json()
-      ElMessage.error(t('orders.messages.loadFailed') + '：' + (errorData.message || '未知错误'))
+      ElMessage.error(t('orders.messages.loadFailed') + '：' + (errorData.message || t('common.unknownError')))
     }
   } catch (error) {
     console.error('加载订单失败:', error)
@@ -1076,13 +1077,25 @@ const quickChangeStatus = async (row, nextStatus) => {
   } catch {
     return // 用户取消
   }
-  const res = await updateOrderStatus(row.id, { status: nextStatus })
   /**
    * ⚠️ `updateOrderStatus` 走 axios → 返回的是**响应对象**，
    * 业务字段在 `res.data` 里。之前判 `res.success`（恒为 undefined）→
    * **状态明明改成功了，却弹「错误」，而且不刷新列表**
    * （只能等 30 秒的自动刷新才看得到）。
+   *
+   * 另外：这一段以前**没有 try/catch** —— try 只包住了确认框，
+   * `updateOrderStatus` 在 try 之外 → 网络失败时 reject **没人接** →
+   * 界面**一点反应都没有**（用户以为点成功了）。
    */
+  let res
+  try {
+    res = await updateOrderStatus(row.id, { status: nextStatus })
+  } catch (error) {
+    console.error('快捷改订单状态失败:', error)
+    ElMessage.error(error?.response?.data?.message || t('common.networkError'))
+    return
+  }
+
   if (res.data?.success) {
     ElMessage.success(t('orders.quickDone', { status: label }))
     loadOrders()
@@ -1128,7 +1141,7 @@ const deleteOrder = async (orderId) => {
         ElMessage.error(data.message || t('orders.messages.deleteFailed'))
       }
     } else {
-      const errorData = await response.json().catch(() => ({ message: '网络错误' }))
+      const errorData = await response.json().catch(() => ({ message: t('common.networkError') }))
       ElMessage.error(errorData.message || t('orders.messages.deleteFailed'))
     }
   } catch (error) {
@@ -1136,7 +1149,7 @@ const deleteOrder = async (orderId) => {
       return // 用户取消操作
     }
     console.error('删除订单失败:', error)
-    ElMessage.error(t('orders.messages.deleteFailed') + '：' + (error.message || '未知错误'))
+    ElMessage.error(t('orders.messages.deleteFailed') + '：' + (error.message || t('common.unknownError')))
   }
 }
 
@@ -1195,14 +1208,6 @@ const closeDetailModal = () => {
 const openExportTasks = (type = 'orders') => {
   exportTaskType.value = type
   showExportTasks.value = true
-}
-
-// 分页切换
-const changePage = (newPage) => {
-  if (newPage >= 1 && newPage <= pagination.totalPages) {
-    pagination.page = newPage
-    loadOrders()
-  }
 }
 
 // Element Plus分页处理
@@ -1309,19 +1314,11 @@ const getStatusTagType = (status) => {
   return tagTypeMap[status] || 'info'
 }
 
-const getStatusClass = (status) => {
-  return `status-${status}`
-}
-
 const getPaymentMethodText = (method) => {
   if (method === 'cod') return '💰 ' + t('common.cod')
   if (method === 'online') return '💳 ' + t('common.online')
   if (method === 'points') return '⭐ ' + t('common.pointsRedeem')
   return String(method || '')
-}
-
-const getPaymentMethodClass = (method) => {
-  return `payment-${method}`
 }
 
 const adminUsdtHint = (row) => {

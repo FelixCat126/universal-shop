@@ -20,13 +20,13 @@ Universal Shop 是一个轻量化的全栈电商系统，采用现代化的前�
 | UI 组件库 | Element Plus + Tailwind CSS | Admin 用 Element，Portal 用 Tailwind |
 | 状态管理 | Pinia | Vue 3 官方推荐 |
 | 国际化 | vue-i18n | zh-CN / en-US / th-TH |
-| 后端框架 | Node.js (≥18) + Express 4 | 单进程单 app，PM2 守护 |
+| 后端框架 | Node.js (≥20.9，生产用 22 LTS) + Express 4 | 单进程单 app，PM2 守护 |
 | ORM 框架 | Sequelize 6 | 行级原子 UPDATE + 死锁重试 |
 | 数据库 | **PostgreSQL 16** | MVCC 真并发；Docker Compose 一键起 |
 | 认证方式 | JWT（user/admin/partner 独立 secret） | 无状态 |
 | 安全栈 | Helmet + express-rate-limit + LRU 缓存 + 自包含验证码 | 详见 `security-and-edge-defense.md` |
 | 文件存储 | 本地（multer + magic-byte 校验） | 头像 + 商品图 + 系统配置图 |
-| 测试 | Vitest + Supertest + @vue/test-utils + happy-dom | 270 用例 |
+| 测试 | Vitest + Supertest + @vue/test-utils + happy-dom + Playwright | 1953 例（后端 1446 / 集成 105 / 前端 273 / E2E 129） |
 
 ## 2. 系统架构
 
@@ -354,10 +354,26 @@ src/server/
 
 | 类别 | 路径 | 配置 | 用例数 |
 |---|---|---|---|
-| 单元/接口（Node + 真实 PG） | `tests/api/**` | `vitest.config.js` + happy-dom 关闭 | 207 |
-| 集成（并发/跨端 + 真实 PG） | `tests/integration/**` | 同上 | 13 |
-| 前端单元（happy-dom） | `tests/vue/**` | `vitest.vue.config.js` | 39 |
-| 合计 | | | **259+ 持续增长** |
+| 单元/接口（Node 环境 + 真实 PG） | `tests/api/**` | `vitest.config.js`（**node 环境，不装 happy-dom**）；覆盖率走 `vitest.coverage.config.js` | 1446 |
+| 集成（并发/跨端 + 真实 PG） | `tests/integration/**` | 同上（同一份 coverage 配置的 include 覆盖 api + integration） | 105 |
+| 前端单元（happy-dom） | `tests/vue/**` | `vitest.vue.config.js` | 273 |
+| E2E（真实浏览器） | `tests/e2e/**` | `playwright.config.js` | 129 |
+| 合计 | | | **1953** |
+
+<!-- test-counts:start -->
+| 类别 | 路径 | 用例数 | 文件数 | 备注 |
+|---|---|---|---|---|
+| 接口 / 单元 | `tests/api/**` | 1446（上次实测） | 208 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
+| 集成（并发 / 跨端） | `tests/integration/**` | 105（上次实测） | 13 | Vitest + 真实 PG |
+| 前端单元 | `tests/vue/**` | 273（上次实测） | 45 | Vitest + happy-dom（vitest.vue.config.js） |
+| E2E | `tests/e2e/**` | 129（上次实测） | 48 | Playwright（playwright.config.js） |
+| **合计** | | **1953** | **314** | |
+<!-- test-counts:end -->
+
+> 数字由 `scripts/docs/gen-test-counts.mjs` 生成（别手抄）；刷新方法见 `docs/test-counts.md`。
+>
+> ⚠️ 共享状态层（`tests/api/sharedState.test.js`）需要 Redis：
+> **探测不到 Redis 直接判失败**，不再静默跳过（那半个后端以前一直没被测过）。
 
 - `npm run test:integration` / `test:api` / `test:vue` / `test:all`
 - 数据隔离：`TestDatabase.clearAllData()` 用 `TRUNCATE … RESTART IDENTITY CASCADE`
@@ -393,12 +409,12 @@ src/server/
 | **支付集成** | 未对接 | 当前为「静态收款二维码 + 人工确认付款」；无第三方支付网关、无 webhook |
 | **邮件服务** | **未实现** | 无 SMTP 依赖、无邮件模板、无邮件发送接口；用户侧零邮件触达 |
 | **短信服务** | **部分实现** | 仅密码重置 OTP 走 `SMS_WEBHOOK_URL`；订单/发货/售后等事件不发短信 |
-| **消息推送** | **未实现** | 无站内信表、无 SSE/WebSocket、无未读数；订单发货后用户完全不知情 |
-| **站内通知** | **未实现** | 用户只能主动刷订单页/售后页才知道状态变化 |
+| **消息推送（实时）** | **未实现** | 无 SSE / WebSocket：通知是"拉取式"的（用户进门户时拉列表 + 未读数），不是服务端主动推 |
+| **站内通知** | **已实现** | `src/server/models/Notification.js` + `routes/notificationRoutes.js`（列表 / 未读数 / 标记已读 / 全部已读）+ `services/notificationService.js`（`notifyUser` / `notifyUsers` / `countUnread`）。通知只存 `type + data + link`，前端按当前语言渲染（中/英/泰都对） |
 | **离线缓存** | **未实现** | 无 Service Worker / Workbox |
 | **多租户** | **未实现** | 系统配置是全局单例，非按商户隔离 |
 
 ---
 
-*最后更新时间: 2024年*
-*版本: v1.0*
+*最后更新时间: 2026-12-04*
+*发布版本: 以 `docs/CHANGELOG.md` 为准（`package.json` 里的 `version` 是历史遗留，见 CHANGELOG 里的「版本号口径」说明）*

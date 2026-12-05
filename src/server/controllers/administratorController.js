@@ -12,6 +12,7 @@ import { resolvePagination } from '../utils/pagination.js'
 import { likeContains } from '../utils/likeSearch.js'
 import { parseId } from '../utils/params.js'
 import { respondDbError } from '../utils/dbInputError.js'
+import { safeCompareSecret } from '../utils/secretCompare.js'
 import { csvCell } from '../utils/csvExporter.js'
 import { getBusinessTimezone, localDateKey } from '../utils/businessTimezone.js'
 
@@ -737,7 +738,9 @@ class AdministratorController {
       }
       const headerVal = req.headers['x-init-secret']
       const provided = (Array.isArray(headerVal) ? headerVal[0] : headerVal) || req.body?.init_secret || ''
-      if (!expected || String(provided) !== expected) {
+      // 常量时间比较：普通 `!==` 会在第一个不同的字节处提前返回，
+      // 攻击者可以靠响应时间差逐字节猜出口令（时序攻击）。
+      if (!expected || !safeCompareSecret(provided, expected)) {
         return res.status(403).json({ success: false, message: '初始化口令缺失或不正确' })
       }
 

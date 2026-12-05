@@ -19,6 +19,7 @@ export default {
   },
   login: {
     accountDisabled: 'This account has been disabled. Please contact the administrator.',
+    sessionExpired: 'Your session has expired. Please sign in again.',
     title: 'Partner sign in',
 
   subtitle: 'Wholesale ordering · Contract pricing',

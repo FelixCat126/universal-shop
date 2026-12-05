@@ -14,7 +14,7 @@ const router = createRouter({
       path: '/',
       name: 'Home',
       component: () => import('../views/Home.vue'),
-      meta: { title: '商城首页', keepScroll: true }
+      meta: { titleKey: 'route.home', keepScroll: true }
     },
     {
       /**
@@ -31,83 +31,83 @@ const router = createRouter({
       path: '/products',
       name: 'Products',
       component: () => import('../views/Home.vue'),
-      meta: { title: '全部商品', keepScroll: true, listMode: true }
+      meta: { titleKey: 'route.products', keepScroll: true, listMode: true }
     },
     {
       path: '/products/:id',
       name: 'ProductDetail',
       component: () => import('../views/product/ProductDetail.vue'),
-      meta: { title: '商品详情' }
+      meta: { titleKey: 'route.productDetail' }
     },
     {
       path: '/cart',
       name: 'Cart',
       component: () => import('../views/cart/Cart.vue'),
-      meta: { title: '购物车', keepScroll: true }
+      meta: { titleKey: 'route.cart', keepScroll: true }
     },
     {
       path: '/checkout',
       name: 'Checkout',
       component: () => import('../views/cart/Checkout.vue'),
-      meta: { title: '订单确认' }
+      meta: { titleKey: 'route.checkout' }
     },
     {
       path: '/orders/:id',
       name: 'OrderDetail',
       component: () => import('../views/order/OrderDetail.vue'),
-      meta: { title: '订单详情', requiresAuth: true }
+      meta: { titleKey: 'route.orderDetail', requiresAuth: true }
     },
     {
       path: '/register',
       name: 'Register',
       component: () => import('../views/Register.vue'),
-      meta: { title: '用户注册' }
+      meta: { titleKey: 'route.register' }
     },
     {
       path: '/login',
       name: 'Login',
       component: () => import('../views/Login.vue'),
-      meta: { title: '用户登录' }
+      meta: { titleKey: 'route.login' }
     },
     {
       // 一次性改密链接落地页（第 77 轮）
       path: '/reset-password',
       name: 'ResetPassword',
       component: () => import('../views/ResetPassword.vue'),
-      meta: { title: '设置新密码' }
+      meta: { titleKey: 'route.resetPassword' }
     },
     {
       path: '/forgot-password',
       name: 'ForgotPassword',
       component: () => import('../views/ForgotPassword.vue'),
-      meta: { title: '找回密码' }
+      meta: { titleKey: 'route.forgotPassword' }
     },
     {
       path: '/profile',
       name: 'Profile',
       component: () => import('../views/Profile.vue'),
-      meta: { title: '个人中心', requiresAuth: true }
+      meta: { titleKey: 'route.profile', requiresAuth: true }
     },
     {
       // 站内通知（第 54 轮）：独立页面（Profile 的 tab 已有 6 个，再加会更挤）
       path: '/notifications',
       name: 'Notifications',
       component: () => import('../views/Notifications.vue'),
-      meta: { title: '我的通知', requiresAuth: true }
+      meta: { titleKey: 'route.notifications', requiresAuth: true }
     },
     {
       path: '/privacy',
       name: 'Privacy',
       component: () => import('../views/LegalPage.vue'),
       props: { kind: 'privacy' },
-      meta: { title: '隐私政策' }
+      meta: { titleKey: 'route.privacy' }
     },
     {
       path: '/terms',
       name: 'Terms',
       component: () => import('../views/LegalPage.vue'),
       props: { kind: 'terms' },
-      meta: { title: '用户协议' }
+      meta: { titleKey: 'route.terms' }
     },
     {
       // 退换货政策（第 54 轮）：可商用商城的必备页面 ——
@@ -116,7 +116,7 @@ const router = createRouter({
       name: 'Returns',
       component: () => import('../views/LegalPage.vue'),
       props: { kind: 'returns' },
-      meta: { title: '退换货政策' }
+      meta: { titleKey: 'route.returns' }
     },
     {
       path: '/:pathMatch(.*)*',
@@ -129,11 +129,9 @@ const router = createRouter({
 
 // 路由守卫
 router.beforeEach((to, from, next) => {
-  // 设置页面标题：优先 i18n key（titleKey），向后兼容硬编码 title
+  // 设置页面标题：走 i18n key（第 8 轮：meta.title 原来写死中文，已改成 meta.titleKey）
   if (to.meta.titleKey) {
     document.title = i18n.global.t(to.meta.titleKey) + ' - Universal Shop'
-  } else if (to.meta.title) {
-    document.title = to.meta.title + ' - Universal Shop'
   }
 
   // 检查是否需要认证

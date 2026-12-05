@@ -165,10 +165,12 @@ describe('账号注销与查询', () => {
     expect(await User.findByPk(userId)).toBeTruthy()
   })
 
-  it('UP-12 查手机号是否存在', async () => {
+  it('UP-12 查手机号：恒定形状，不泄露是否已注册', async () => {
     const res = await request(app).get('/api/users/check-phone/812345678')
     expect(res.status).toBe(200)
-    expect(res.body.data?.exists ?? res.body.data).toBeTruthy()
+    // 公开端点不再判定"是否存在"（否则就是手机号枚举 oracle）
+    expect(res.body.data?.exists).toBe(false)
+    expect(res.body.data?.registered).toBeNull()
   })
 
   it('UP-13 验证推荐码：存在 / 不存在', async () => {

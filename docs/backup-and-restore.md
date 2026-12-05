@@ -103,3 +103,63 @@ node scripts/restore-db.mjs --from /tmp/bk/data-<ts>.tar.gz
 - 异地目录建议加密存储并限制读取权限。
 - `ALLOW_DROP=1` 只允许在确认目标库可覆盖时使用。
 - 生产恢复**只走** `scripts/db/restore-prod.sh`；`scripts/restore-db.mjs` 是兜底，不是生产路径。
+
+---
+
+## 6. 部署前快照（第 73 轮）
+
+每次部署之前，部署脚本会再做一份 `pg_dump` 快照：
+
+```
+/home/app/universal-shop-v1.2.0/database/backups/pg-dump.predeploy.<时间戳>.sql.gz
+```
+
+- **默认开启**（`DEPLOY_PG_BACKUP` 默认 1；以前默认 0 ——
+  生产上"看起来有备份流程"，其实一次快照都没落过）。
+  确实要关就在 `deploy.env` 里写 `DEPLOY_PG_BACKUP=0`。
+- 快照内容**必须解压后大于 1KB**才算数：空的 gzip 流只有 20 字节，
+  `gzip -t` 照样通过（第 71 轮在生产实测踩过）。
+  空壳会被删掉并在日志里告警。
+- 巡检里有一项 **「部署前快照」**：最近一份快照不存在 → 黄灯；存在但是空壳 → 红灯。
+- 部署失败要回滚时，**代码**回滚靠版本目录（见 `deploy/RUNTIME.md`「回滚」），
+  **数据**回滚靠这份快照或每日备份。
+
+## 7. 异地备份标记（第 73 轮）
+
+备份脚本（`scripts/db/backup-prod.sh`）在**异地副本成功之后**写一个标记文件：
+
+```
+/home/app/universal-shop-v1.2.0/logs/offsite-backup.json
+```
+
+巡检里有一项 **「异地备份」**：
+
+- 没有标记 → **报红**（异地备份从没成功过）
+- 标记超过 48 小时没更新 → 报红
+- 标记正常 → 显示上次成功时间与目标
+
+> 为什么加这个：以前"异地备份有没有在跑"只能看**日志里的一行字**，
+> 而日志没人看 —— 凭据过期、上传脚本改坏、定时器停了，监控里一直是绿的。
+
+配置凭据（服务器上）：
+
+```bash
+# /etc/universal-shop/backup.env（单元文件用 EnvironmentFile= 读它）
+OSS_ACCESS_KEY_ID=xxx
+OSS_ACCESS_KEY_SECRET=yyy
+OSS_BUCKET=my-bucket
+OSS_ENDPOINT=oss-cn-hangzhou.aliyuncs.com
+OSS_PREFIX=universal-shop
+```
+
+## 8. 备份定时器现在在仓库里了（第 73 轮）
+
+```bash
+cp deploy/systemd/universal-shop-backup.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now universal-shop-backup.timer
+systemctl list-timers universal-shop-backup.timer
+```
+
+以前这两个单元**只在服务器上**（手工写的），仓库里没有 ——
+换机器、重装、交接时全靠回忆。巡检现在会检查这个 timer 是否 active。

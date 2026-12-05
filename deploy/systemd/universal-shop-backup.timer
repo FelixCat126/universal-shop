@@ -1,0 +1,16 @@
+# 生产每日备份定时器（第 73 轮补进仓库）
+#
+# 时间选 02:40：避开整点（整点是所有人都在跑定时任务的时候），
+# 也避开同机其它项目的备份窗口。
+# Persistent=true：服务器重启后会补一次错过的备份
+# —— 否则周一早上没人记得周五的备份没跑，就会白丢两天。
+[Unit]
+Description=Universal Shop daily backup
+
+[Timer]
+OnCalendar=*-*-* 02:40:00
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

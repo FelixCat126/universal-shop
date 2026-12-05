@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize'
-import sequelize from '../config/database.js'
 import ProductCategory from '../models/ProductCategory.js'
+import { getSchemaExecutor } from './schemaExecutor.js'
 
 const DEFAULT_CATEGORY_NAMES = ['MBAR 9K', 'MBAR 10K', 'MBAR 12K', 'MBAR WEED']
 
@@ -12,8 +12,11 @@ const DEFAULT_CATEGORY_NAMES = ['MBAR 9K', 'MBAR 10K', 'MBAR 12K', 'MBAR WEED']
  */
 
 export async function ensureProductCategoriesMigrate () {
-  const qi = sequelize.getQueryInterface()
-  await ProductCategory.sync()
+  const exec = getSchemaExecutor()
+  const qi = exec.getQueryInterface()
+  // sync 是 DDL —— 要落在**拿锁的那条连接**上（执行器被绑定时）
+  const pinned = exec.pinnedTransaction ? { transaction: exec.pinnedTransaction } : {}
+  await ProductCategory.sync(pinned)
 
   for (let i = 0; i < DEFAULT_CATEGORY_NAMES.length; i++) {
     const name = DEFAULT_CATEGORY_NAMES[i]
@@ -34,7 +37,7 @@ export async function ensureProductCategoriesMigrate () {
   const first = await ProductCategory.findOne({ order: [['sort_order', 'ASC'], ['id', 'ASC']] })
   if (!first) return
 
-  await sequelize.query(
+  await exec.query(
     'UPDATE products SET category_id = :cid WHERE category_id IS NULL',
     { replacements: { cid: first.id } }
   )

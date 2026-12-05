@@ -1,3 +1,5 @@
+import { QueryTypes } from 'sequelize'
+
 /**
  * 021_products_list_indexes —— 商品列表的复合索引（第 56 轮）
  *
@@ -40,6 +42,13 @@
  *
  * CREATE INDEX IF NOT EXISTS —— 重复执行不会报错、不会重复建。
  */
+/** 本迁移负责的三个索引（建完要逐个校验它们真的存在） */
+const INDEX_NAMES = [
+  'idx_products_public_list',
+  'idx_products_public_list_category',
+  'idx_products_updated_at'
+]
+
 export default {
   name: '021_products_list_indexes',
   async up (queryInterface, sequelize) {
@@ -50,11 +59,32 @@ export default {
     ]
 
     for (const sql of statements) {
-      await sequelize.query(sql).catch((e) => {
-        // 索引建不出来不该拦住部署（表可能还没建、权限不足等）——
-        // 但要留下痕迹，否则"以为有索引其实没有"很难查。
+      try {
+        await sequelize.query(sql)
+      } catch (e) {
+        // 建不出来（表可能还没建、权限不足等）→ **返回 'skipped'**。
+        //
+        // 为什么不能只 console.warn 然后当成功：
+        // 迁移框架只在 up() 抛错或返回 'skipped' 时**不写** schema_migrations。
+        // 吞掉错误照常返回 = 被记成"已应用" → 下次启动直接跳过 →
+        // 索引永远缺失（搜索退化成全表扫），而且没有任何补救路径。
         console.warn(`⚠️  ${sql.split(' ')[5]} 创建失败：${e.message}`)
-      })
+        return 'skipped'
+      }
+    }
+
+    // 校验：索引**确实存在**才算这次迁移成功
+    // （语句没报错 ≠ 索引真建出来了 —— 例如表还不存在时语句会直接失败）
+    const rows = await sequelize.query(
+      `SELECT indexname FROM pg_indexes WHERE tablename = 'products' AND indexname IN ('idx_products_public_list','idx_products_public_list_category','idx_products_updated_at')`,
+      { type: QueryTypes.SELECT }
+    )
+    const list = Array.isArray(rows?.[0]) ? rows[0] : (Array.isArray(rows) ? rows : [])
+    const existing = new Set(list.map(r => r.indexname))
+    const missing = INDEX_NAMES.filter(name => !existing.has(name))
+    if (missing.length) {
+      console.warn(`⚠️  索引缺失：${missing.join(', ')}（本次不记为已应用，下次启动会重试）`)
+      return 'skipped'
     }
   },
 

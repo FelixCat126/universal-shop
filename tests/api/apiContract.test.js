@@ -156,3 +156,176 @@ describe('前后端字段契约', () => {
     expect(problems, '前端读了但后端没返回的字段：\n' + problems.join('\n')).toEqual([])
   })
 })
+
+/* ------------------------------------------------------------------ */
+/* 契约自检：OpenAPI 文档 ↔ 代码                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 之前只查了「前端读的字段在响应里存在」（**响应**方向），
+ * **请求**方向没人管 —— 控制器读了一堆 req.body，文档里却一个字都没有，
+ * 前端既没有类型可用，也只能靠猜。
+ *
+ * 下面三条补上请求方向 + 一条防泄露：
+ *   CT-2 契约里不能出现凭证字段（密码哈希 / 令牌）
+ *   CT-3 带 body 的写操作，OpenAPI 里必须有 requestBody schema
+ *   CT-4 每个接口都必须登记 schema（不允许 x-schema: unknown）
+ */
+
+/** 契约里绝不该出现的凭证字段（精确名） */
+const CREDENTIAL_FIELDS = [
+  'password', 'password_hash', 'passwd', 'pwd',
+  'secret', 'api_key', 'apikey', 'private_key',
+  'reset_token', 'access_token', 'refresh_token',
+  'otp', 'salt', 'credential', 'authorization'
+]
+
+/** 名字里带这些词的也算（如 old_password / new_password / access_token） */
+const CREDENTIAL_PATTERNS = [
+  /(^|_)password(s)?$/,
+  /(^|_)secret$/,
+  /(^|_)token$/,
+  /(^|_)otp$/
+]
+
+/**
+ * 名字里带"凭证"字样但**不是**凭证的字段（不能误伤）：
+ *   must_reset_password —— 布尔标记："首次登录必须改密"
+ *   token_version        —— 单调计数器："改密后旧 JWT 失效"靠它自增
+ */
+const NOT_CREDENTIAL_FIELDS = new Set(['must_reset_password', 'token_version'])
+
+/**
+ * 例外：这些 schema 里的同名字段是**刻意**存在的凭证：
+ *   —— 请求体里要用户自己输入的明文口令/令牌
+ *   —— 登录成功后下发给客户端的 JWT
+ * 不在名单里的 schema 一旦出现凭证字段 → 契约泄露，测试必须红。
+ */
+const CREDENTIAL_ALLOWLIST = new Set([
+  'UserRegisterRequest',   // 注册时填的明文密码
+  'UserLoginRequest',      // 登录时填的明文密码
+  'ChangePasswordRequest', // 改密时填的旧/新密码
+  'DeleteAccountRequest',  // 注销时校验的密码
+  'ResetPasswordRequest',  // 重置令牌 + 新密码
+  'PasswordResetLinkSubmitRequest', // 改密链接提交：令牌 + 新密码
+  'AuthTokenEnvelope',     // 登录成功后下发的 JWT
+  'OrderCreateResponse'    // 游客下单自动注册后**刻意**下发的 JWT（复用既有账号时不发）
+])
+
+/**
+ * 明确**不收请求体**的写操作。
+ * 其余写操作（POST/PUT/PATCH）都必须在 OpenAPI 里有 requestBody schema ——
+ * 新加一个写接口却忘了登记 body，测试就会红。
+ */
+const WRITE_OPS_WITHOUT_BODY = new Set([
+  'POST /api/users/logout',
+  'POST /api/auth/logout',
+  'POST /api/products/:id/restore',
+  'POST /api/orders/:id/cancel',
+  'PUT /api/notifications/:id/read',
+  'PUT /api/notifications/read-all',
+  'PUT /api/addresses/:id/default',
+  'PUT /api/partner/addresses/:id/default',
+  'POST /api/admin/users/:id/password-reset-link',
+  'POST /api/admin/export/jobs/cleanup'
+])
+
+/** OpenAPI 路径 {id} → Express 路径 :id */
+function toExpressPath (p) {
+  return p.replace(/\{([^}]+)\}/g, ':$1')
+}
+
+/**
+ * 递归收集一个 schema 里出现的**属性名**（含 $ref / allOf / items 里的）。
+ * @param {object} schema
+ * @param {object} schemas 全部组件 schema（用来解 $ref）
+ * @param {Set<string>} seen 防环
+ * @returns {string[]}
+ */
+function collectPropertyNames (schema, schemas, seen = new Set()) {
+  if (!schema || typeof schema !== 'object') return []
+  if (schema.$ref) {
+    const name = schema.$ref.split('/').pop()
+    if (seen.has(name)) return []
+    seen.add(name)
+    return collectPropertyNames(schemas[name], schemas, seen)
+  }
+  const names = []
+  if (schema.properties) names.push(...Object.keys(schema.properties))
+  if (Array.isArray(schema.allOf)) {
+    for (const part of schema.allOf) names.push(...collectPropertyNames(part, schemas, seen))
+  }
+  if (schema.items) names.push(...collectPropertyNames(schema.items, schemas, seen))
+  return names
+}
+
+/** 这个属性名是不是凭证字段 */
+function isCredentialField (name) {
+  if (NOT_CREDENTIAL_FIELDS.has(name)) return false
+  return CREDENTIAL_FIELDS.includes(name) || CREDENTIAL_PATTERNS.some(re => re.test(name))
+}
+
+/** 读一次生成好的契约文档 */
+function readOpenApi () {
+  return JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/openapi.json'), 'utf8'))
+}
+
+describe('OpenAPI 契约自检（文档 ↔ 代码）', () => {
+  it('CT-2 契约里不能出现凭证字段（密码哈希/令牌）', () => {
+    const doc = readOpenApi()
+    const schemas = doc.components?.schemas || {}
+
+    const leaks = []
+    for (const [name, schema] of Object.entries(schemas)) {
+      if (CREDENTIAL_ALLOWLIST.has(name)) continue
+      for (const prop of collectPropertyNames(schema, schemas)) {
+        if (isCredentialField(prop)) leaks.push(`${name}.${prop}`)
+      }
+    }
+    expect(leaks, `契约里出现了凭证字段：\n${leaks.join('\n')}`).toEqual([])
+
+    // 聚焦：这三个模型的密码哈希绝不能出现在契约里（连 required 都不行）
+    for (const name of ['User', 'Partner', 'Administrator']) {
+      const props = schemas[name]?.properties || {}
+      expect(props.password, `${name} 的契约里不该有 password`).toBeUndefined()
+      expect(schemas[name]?.required || [], `${name} 的 required 里不该有 password`).not.toContain('password')
+    }
+  })
+
+  it('CT-3 带 body 的写操作，OpenAPI 里必须有 requestBody schema', () => {
+    const doc = readOpenApi()
+
+    const missing = []
+    const noSchema = []
+    for (const [p, item] of Object.entries(doc.paths)) {
+      for (const [method, op] of Object.entries(item)) {
+        if (!['post', 'put', 'patch'].includes(method)) continue
+        const key = `${method.toUpperCase()} ${toExpressPath(p)}`
+        if (WRITE_OPS_WITHOUT_BODY.has(key)) continue
+        const rb = op.requestBody
+        if (!rb) {
+          missing.push(key)
+          continue
+        }
+        const contents = Object.values(rb.content || {})
+        if (contents.length === 0 || contents.some(c => !c.schema)) noSchema.push(key)
+      }
+    }
+
+    expect(missing, '写操作在 OpenAPI 里没有 requestBody：\n' + missing.join('\n')).toEqual([])
+    expect(noSchema, '写操作的 requestBody 没有 schema：\n' + noSchema.join('\n')).toEqual([])
+  })
+
+  it('CT-4 每个接口都必须登记 schema（不允许 x-schema: unknown）', () => {
+    const doc = readOpenApi()
+
+    const unknown = []
+    for (const [p, item] of Object.entries(doc.paths)) {
+      for (const [method, op] of Object.entries(item)) {
+        if (op['x-schema'] !== 'defined') unknown.push(`${method.toUpperCase()} ${toExpressPath(p)}`)
+      }
+    }
+
+    expect(unknown, '这些接口没登记 schema（前端拿不到类型）：\n' + unknown.join('\n')).toEqual([])
+  })
+})

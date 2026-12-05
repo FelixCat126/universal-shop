@@ -44,6 +44,8 @@ import { fileURLToPath } from 'url'
 import sequelize from './config/database.js'
 import { DataTypes } from 'sequelize'
 import { prepareSchema } from './utils/schemaEnsures.js'
+import { bindSchemaExecutor, resetSchemaExecutor } from './utils/schemaExecutor.js'
+import { pinSequelizeToConnection } from './utils/pinnedSequelize.js'
 import {
   buildCorsOptions,
   globalLimiter,
@@ -272,6 +274,98 @@ app.use((req, res, next) => {
   next()
 })
 
+/** 部署/启动共用的 advisory lock id（与 scripts/production-deploy-setup.mjs 保持一致） */
+const ADVISORY_LOCK_ID = 862427113
+
+// pinSequelizeToConnection 已抽到 utils/pinnedSequelize.js —— 部署脚本（scripts/production-deploy-setup.mjs）
+// 必须用**同一套**实现：历史上两边各写各的，部署脚本那份就漏掉了"固定连接"。
+
+/**
+ * 结构准备 + 迁移：**固定在同一条连接**上执行
+ * ==================================================
+ *
+ * ## 为什么必须固定在一条连接上
+ *
+ * pg_advisory_lock 是**连接级**的锁。原来用
+ * `sequelize.query('SELECT pg_advisory_lock(...)')` 拿锁 —— 那是**从池子里借一条连接**执行的，
+ * 而紧接着的 sync / prepareSchema / 迁移又是**另外借的连接**：
+ *
+ *   1. 锁根本没罩住真正在跑的迁移 → 多实例并发部署时照样互相踩表；
+ *   2. 更糟：解锁也可能落在**别的连接**上 —— pg_advisory_unlock 在错误的连接上
+ *      只是返回 false（**不报错**），于是 `catch(() => {})` 永远不触发，
+ *      那把锁就**永远留在池子里**，别的实例部署时会一直等下去。
+ *
+ * ## 做法
+ *
+ * 从池子里**取一条专属连接**，在它上面拿锁；再把 sequelize 绑到这条连接上
+ * （见 pinSequelizeToConnection）—— 于是这一段里所有 sequelize.query
+ * （sync / prepareSchema / 迁移）都落在同一条连接上，解锁也在这条连接上。
+ *
+ * 解锁失败必须**报错**：锁没释放 = 之后所有部署都卡在这把锁上。
+ */
+async function runSchemaPhase () {
+  const connection = await sequelize.connectionManager.getConnection()
+  const facade = pinSequelizeToConnection(sequelize, connection)
+
+  let locked = false
+  let workError = null
+  try {
+    await connection.query(`SELECT pg_advisory_lock(${ADVISORY_LOCK_ID})`)
+    locked = true
+
+    // 结构准备里的查询也要走这条连接（prepareSchema 通过执行器绑定）
+    bindSchemaExecutor(facade)
+    try {
+      await facade.sync({ alter: false, transaction: facade.pinnedTransaction })
+      await prepareSchema()
+      /**
+       * 版本化迁移：prepareSchema 负责「补齐缺失的列/索引」，
+       * 迁移负责「有序、可记录、可回滚」的结构变更。
+       * 迁移失败必须让服务起不来（宁可停机也不要带着半截结构对外服务）。
+       */
+      const { runMigrations } = await import('./migrations/index.js')
+      // 迁移框架与迁移文件里的 sequelize.query 都要落在同一条连接上
+      const migrationResult = await runMigrations({ sequelize: facade })
+      if (migrationResult.failed) {
+        throw new Error(`迁移失败 ${migrationResult.failed.name}: ${migrationResult.failed.error}`)
+      }
+      if (migrationResult.applied.length) {
+        console.log(`✅ 已执行迁移: ${migrationResult.applied.join(', ')}`)
+      }
+    } finally {
+      resetSchemaExecutor()
+    }
+  } catch (err) {
+    workError = err
+  }
+
+  // 解锁：必须在**同一条连接**上；没解锁成功必须报错（不能吞）
+  let unlockError = null
+  if (locked) {
+    try {
+      const unlockResult = await connection.query(
+        `SELECT pg_advisory_unlock(${ADVISORY_LOCK_ID}) AS unlocked`
+      )
+      const unlocked = unlockResult?.rows?.[0]?.unlocked ?? unlockResult?.[0]?.unlocked
+      if (unlocked !== true) {
+        throw new Error('释放数据库咨询锁失败（pg_advisory_unlock 未生效）—— 锁仍被占用，后续部署会卡住')
+      }
+    } catch (err) {
+      unlockError = err
+    }
+  }
+  sequelize.connectionManager.releaseConnection(connection)
+
+  // 主错误优先：解锁失败只记日志，不顶掉真正的根因
+  if (workError) {
+    if (unlockError) {
+      logger.error('释放数据库咨询锁失败（原始错误优先）', { err: unlockError?.message })
+    }
+    throw workError
+  }
+  if (unlockError) throw unlockError
+}
+
 // 数据库连接和同步（PostgreSQL）
 // 测试环境由 TestDatabase 接管 sync，避免与 vitest setup 重复跑出"relation does not exist"
 // dbReady/dbReadyState 供 startServer 等待、/api/health 上报就绪状态；
@@ -283,30 +377,12 @@ if (process.env.NODE_ENV !== 'test') {
   dbReady = sequelize.authenticate()
     .then(async () => {
       console.log('✅ 数据库连接成功')
-      // 与 production-deploy-setup.mjs 共用同一把锁，防止多实例/部署并发迁移
-      await sequelize.query('SELECT pg_advisory_lock(862427113)')
-      return sequelize.sync({ alter: false })
-    })
-    .then(() => prepareSchema())
-    .then(async () => {
-      /**
-       * 版本化迁移：prepareSchema 负责「补齐缺失的列/索引」，
-       * 迁移负责「有序、可记录、可回滚」的结构变更。
-       * 迁移失败必须让服务起不来（宁可停机也不要带着半截结构对外服务）。
-       */
-      const { runMigrations } = await import('./migrations/index.js')
-      const migrationResult = await runMigrations({ sequelize })
-      if (migrationResult.failed) {
-        throw new Error(`迁移失败 ${migrationResult.failed.name}: ${migrationResult.failed.error}`)
-      }
-      if (migrationResult.applied.length) {
-        console.log(`✅ 已执行迁移: ${migrationResult.applied.join(', ')}`)
-      }
+      // 结构准备 + 迁移：固定在同一条连接上执行（见 runSchemaPhase 的注释）
+      await runSchemaPhase()
     })
     .then(async () => {
       dbReadyState = 'ready'
       console.log('✅ 数据库模型同步成功')
-      await sequelize.query('SELECT pg_advisory_unlock(862427113)').catch(() => {})
     })
     .then(() => {
       // 启动 pending 在线支付订单超时清扫（默认 10 分钟未支付自动删单回补库存）
@@ -331,7 +407,7 @@ if (process.env.NODE_ENV !== 'test') {
     })
     .catch(async err => {
       dbReadyState = 'failed'
-      await sequelize.query('SELECT pg_advisory_unlock(862427113)').catch(() => {})
+      // 咨询锁由 runSchemaPhase 在**同一条连接**上释放（失败会报错），这里不再重复解锁
       console.error('❌ 数据库连接或同步失败:', err.message)
       console.error('📋 详细错误信息:', err)
       if (err.sql) {
@@ -368,6 +444,57 @@ app.use('/api/security', securityRoutes)
 app.use('/api/notifications', notificationRoutes)
 
 console.log('✅ API路由注册完成')
+
+/**
+ * 存活探针（liveness）：**不碰数据库**。
+ *
+ * 为什么单独拆一个：/api/health 里会 SELECT 1 探库 —— 数据库一抖它就 503。
+ * 如果编排系统（k8s / systemd / 负载均衡）拿它当**存活**探针，
+ * 数据库出问题时会把**所有实例**都判成"挂了"并重启 ——
+ * 数据库本来就修不好，重启进程只会把故障放大。
+ *
+ * 正确口径：
+ *   - /healthz —— 进程还在 → 200（永远不碰 DB）
+ *   - /readyz —— 数据库可用 → 200 / 503（决定"要不要往这个实例打流量"）
+ *   - /api/health —— 保留兼容（与 /readyz 同口径）
+ */
+app.get('/healthz', (req, res) => {
+  res.json({
+    status: 'ok',
+    uptime: Math.round(process.uptime()),
+    timestamp: new Date().toISOString()
+  })
+})
+
+/** 就绪探针（readiness）：数据库可用才算就绪 */
+app.get('/readyz', async (req, res) => {
+  if (dbReadyState !== 'ready') {
+    return res.status(503).json({
+      status: 'not_ready',
+      ready: false,
+      message: '数据库未就绪',
+      timestamp: new Date().toISOString(),
+      port: PORT
+    })
+  }
+  try {
+    await sequelize.query('SELECT 1', { timeout: 2000 })
+  } catch (err) {
+    return res.status(503).json({
+      status: 'not_ready',
+      ready: false,
+      message: '数据库连接不可用',
+      timestamp: new Date().toISOString(),
+      port: PORT
+    })
+  }
+  res.json({
+    status: 'ok',
+    ready: true,
+    timestamp: new Date().toISOString(),
+    port: PORT
+  })
+})
 
 // 健康检查（必须在API 404处理之前）
 app.get('/api/health', async (req, res) => {
@@ -442,7 +569,7 @@ app.use(seoRoutes)
 
 // API 404处理
 app.use('/api/*', (req, res) => {
-  console.log('❌ API 404:', req.originalUrl)
+  logger.debug('API 404', { url: req.originalUrl })
   res.status(404).json({
     success: false,
     message: 'API接口不存在',
@@ -553,7 +680,7 @@ app.use('/partner', express.static(partnerDir, {
 app.get('/portal/*', async (req, res, next) => {
   
   if (req.path.match(/\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot|map)$/)) {
-    console.log('📄 静态资源，跳过SPA处理')
+    logger.debug('静态资源，跳过SPA处理')
     return next()
   }
 
@@ -586,7 +713,7 @@ app.get('/portal/*', async (req, res, next) => {
     }
   }
   
-  console.log('📱 返回Portal index.html')
+  logger.debug('返回Portal index.html')
   setNoCacheHtml(res)
   res.sendFile(path.join(portalDir, 'index.html'))
 })
@@ -594,11 +721,11 @@ app.get('/portal/*', async (req, res, next) => {
 app.get('/admin/*', (req, res, next) => {
   
   if (req.path.match(/\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot|map)$/)) {
-    console.log('📄 静态资源，跳过SPA处理')
+    logger.debug('静态资源，跳过SPA处理')
     return next()
   }
   
-  console.log('🔧 返回Admin index.html')
+  logger.debug('返回Admin index.html')
   setNoCacheHtml(res)
   res.sendFile(path.join(adminDir, 'index.html'))
 })

@@ -12,13 +12,13 @@
  * 全部操作幂等：列已存在则跳过，不会重复 ALTER，也不会改动既有数据。
  */
 import { DataTypes } from 'sequelize'
-import sequelize from '../config/database.js'
 import SystemConfig from '../models/SystemConfig.js'
 import { normalizeExchangeRates } from './exchangeRates.js'
 import { ensureProductCategoriesMigrate } from './ensureProductCategoriesMigrate.js'
+import { getSchemaExecutor } from './schemaExecutor.js'
 
 export async function ensureTokenVersionColumns () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
   for (const table of ['users', 'administrators', 'partners']) {
     const desc = await qi.describeTable(table).catch(() => null)
     if (!desc || desc.token_version) continue
@@ -32,7 +32,7 @@ export async function ensureTokenVersionColumns () {
 }
 
 export async function ensureUserAvatarUrlColumn () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
   const desc = await qi.describeTable('users')
   if (!desc.avatar_url) {
     await qi.addColumn('users', 'avatar_url', {
@@ -52,7 +52,7 @@ export async function ensureUserAvatarUrlColumn () {
 }
 
 export async function ensureProductPointsColumn () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
   const desc = await qi.describeTable('products')
   if (!desc.points) {
     await qi.addColumn('products', 'points', {
@@ -72,7 +72,7 @@ export async function ensureProductPointsColumn () {
 }
 
 export async function ensureOrderBillingColumns () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
   const desc = await qi.describeTable('orders')
   if (!desc.currency_code) {
     await qi.addColumn('orders', 'currency_code', {
@@ -80,7 +80,7 @@ export async function ensureOrderBillingColumns () {
       allowNull: false,
       defaultValue: 'THB'
     })
-    await sequelize.query(`UPDATE orders SET currency_code = 'THB' WHERE currency_code IS NULL OR currency_code = ''`)
+    await getSchemaExecutor().query(`UPDATE orders SET currency_code = 'THB' WHERE currency_code IS NULL OR currency_code = ''`)
     console.log('✅ 已为 orders 表添加 currency_code 字段')
   }
   if (!desc.total_amount_thb) {
@@ -88,13 +88,13 @@ export async function ensureOrderBillingColumns () {
       type: DataTypes.DECIMAL(10, 2),
       allowNull: true
     })
-    await sequelize.query(`UPDATE orders SET total_amount_thb = total_amount WHERE total_amount_thb IS NULL`)
+    await getSchemaExecutor().query(`UPDATE orders SET total_amount_thb = total_amount WHERE total_amount_thb IS NULL`)
     console.log('✅ 已为 orders 表添加 total_amount_thb（并由原 total_amount 回填泰铢）')
   }
 }
 
 export async function ensureOrderPointsRedeemedColumn () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
   const desc = await qi.describeTable('orders')
   if (!desc.points_redeemed) {
     await qi.addColumn('orders', 'points_redeemed', {
@@ -106,7 +106,7 @@ export async function ensureOrderPointsRedeemedColumn () {
 }
 
 export async function ensureOrderItemPointsLineCostColumn () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
   const desc = await qi.describeTable('order_items')
   if (!desc.points_line_cost) {
     await qi.addColumn('order_items', 'points_line_cost', {
@@ -119,13 +119,13 @@ export async function ensureOrderItemPointsLineCostColumn () {
 
 /** 订单促销补列：discount_amount（订单级减免合计）/ order_items.discount_allocated（行分摊优惠），IF NOT EXISTS 幂等 */
 export async function ensurePromotionColumns () {
-  await sequelize.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0')
-  await sequelize.query('ALTER TABLE order_items ADD COLUMN IF NOT EXISTS discount_allocated DECIMAL(10,2) NOT NULL DEFAULT 0')
+  await getSchemaExecutor().query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0')
+  await getSchemaExecutor().query('ALTER TABLE order_items ADD COLUMN IF NOT EXISTS discount_allocated DECIMAL(10,2) NOT NULL DEFAULT 0')
 }
 
 /** P3 买多赠一补列：order_items.is_gift（赠品行标识），IF NOT EXISTS 幂等 */
 export async function ensureOrderItemIsGiftColumn () {
-  await sequelize.query('ALTER TABLE order_items ADD COLUMN IF NOT EXISTS is_gift BOOLEAN NOT NULL DEFAULT false')
+  await getSchemaExecutor().query('ALTER TABLE order_items ADD COLUMN IF NOT EXISTS is_gift BOOLEAN NOT NULL DEFAULT false')
 }
 
 /**
@@ -136,11 +136,11 @@ export async function ensureOrderItemIsGiftColumn () {
  * - carts 两个 bundle 部分唯一索引（与模型 indexes 同名，sync 已建则 IF NOT EXISTS 跳过）
  */
 export async function ensureBundleColumns () {
-  await sequelize.query('ALTER TABLE carts ADD COLUMN IF NOT EXISTS bundle_id INTEGER NULL')
-  await sequelize.query('ALTER TABLE carts ALTER COLUMN product_id DROP NOT NULL')
-  await sequelize.query('ALTER TABLE order_items ADD COLUMN IF NOT EXISTS bundle_id INTEGER NULL')
-  await sequelize.query('CREATE UNIQUE INDEX IF NOT EXISTS unique_user_bundle ON carts (user_id, bundle_id) WHERE bundle_id IS NOT NULL')
-  await sequelize.query('CREATE UNIQUE INDEX IF NOT EXISTS unique_session_bundle_guest ON carts (session_id, bundle_id) WHERE user_id IS NULL AND bundle_id IS NOT NULL')
+  await getSchemaExecutor().query('ALTER TABLE carts ADD COLUMN IF NOT EXISTS bundle_id INTEGER NULL')
+  await getSchemaExecutor().query('ALTER TABLE carts ALTER COLUMN product_id DROP NOT NULL')
+  await getSchemaExecutor().query('ALTER TABLE order_items ADD COLUMN IF NOT EXISTS bundle_id INTEGER NULL')
+  await getSchemaExecutor().query('CREATE UNIQUE INDEX IF NOT EXISTS unique_user_bundle ON carts (user_id, bundle_id) WHERE bundle_id IS NOT NULL')
+  await getSchemaExecutor().query('CREATE UNIQUE INDEX IF NOT EXISTS unique_session_bundle_guest ON carts (session_id, bundle_id) WHERE user_id IS NULL AND bundle_id IS NOT NULL')
 }
 
 /**
@@ -149,8 +149,8 @@ export async function ensureBundleColumns () {
  * DROP NOT NULL 在 PG 下天然幂等，重复执行无副作用）
  */
 export async function ensureCouponColumns () {
-  await sequelize.query('ALTER TABLE order_promotions ADD COLUMN IF NOT EXISTS user_coupon_id INTEGER NULL')
-  await sequelize.query('ALTER TABLE order_promotions ALTER COLUMN promotion_id DROP NOT NULL')
+  await getSchemaExecutor().query('ALTER TABLE order_promotions ADD COLUMN IF NOT EXISTS user_coupon_id INTEGER NULL')
+  await getSchemaExecutor().query('ALTER TABLE order_promotions ALTER COLUMN promotion_id DROP NOT NULL')
 }
 
 /**
@@ -158,12 +158,12 @@ export async function ensureCouponColumns () {
  * 订单取消/删除/超时清扫时 restoreOrderResources 按 used_by_order_id 条件 UPDATE 释放券，无索引会全表扫
  */
 export async function ensureUserCouponUsedByOrderIndex () {
-  await sequelize.query('CREATE INDEX IF NOT EXISTS idx_user_coupons_used_by_order ON user_coupons (used_by_order_id)')
+  await getSchemaExecutor().query('CREATE INDEX IF NOT EXISTS idx_user_coupons_used_by_order ON user_coupons (used_by_order_id)')
 }
 
 /** 旧库仅执行过 029 时缺列会导致合作方订单查询报错，启动时对齐模型字段 */
 export async function ensurePartnerOrderSchemaColumns () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
   const orderDesc = await qi.describeTable('partner_orders').catch(() => null)
   if (!orderDesc) return
 
@@ -197,7 +197,7 @@ export async function ensurePartnerOrderSchemaColumns () {
 
 /** Order 表补列：online_paid_at（用于支付确认幂等） */
 export async function ensureOrderOnlinePaidAtColumn () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
   const desc = await qi.describeTable('orders').catch(() => null)
   if (!desc) return
   if (!desc.online_paid_at) {
@@ -217,7 +217,7 @@ export async function ensureOrderOnlinePaidAtColumn () {
  * - CREATE UNIQUE INDEX IF NOT EXISTS 保证重复启动幂等
  */
 export async function ensureClientOrderKeyColumns () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
 
   const orderDesc = await qi.describeTable('orders').catch(() => null)
   if (orderDesc && !orderDesc.client_order_key) {
@@ -237,12 +237,12 @@ export async function ensureClientOrderKeyColumns () {
     console.log('✅ 已为 partner_orders 表添加 client_order_key 字段（客户端幂等键）')
   }
 
-  await sequelize.query('CREATE UNIQUE INDEX IF NOT EXISTS uniq_orders_user_client_key ON orders (user_id, client_order_key) WHERE client_order_key IS NOT NULL')
-  await sequelize.query('CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_orders_partner_client_key ON partner_orders (partner_id, client_order_key) WHERE client_order_key IS NOT NULL')
+  await getSchemaExecutor().query('CREATE UNIQUE INDEX IF NOT EXISTS uniq_orders_user_client_key ON orders (user_id, client_order_key) WHERE client_order_key IS NOT NULL')
+  await getSchemaExecutor().query('CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_orders_partner_client_key ON partner_orders (partner_id, client_order_key) WHERE client_order_key IS NOT NULL')
 }
 
 export async function ensurePartnerAddressSchemaColumns () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
   const desc = await qi.describeTable('partner_addresses').catch(() => null)
   if (!desc) return
   if (!desc.city) {
@@ -274,10 +274,10 @@ export async function ensurePartnerAddressSchemaColumns () {
  * 用 CREATE TABLE IF NOT EXISTS（幂等），列定义与 ExportJob 模型保持一致。
  */
 export async function ensureExportJobsTable () {
-  const qi = sequelize.getQueryInterface()
+  const qi = getSchemaExecutor().getQueryInterface()
   const exists = await qi.showAllTables()
   if (exists.includes('export_jobs')) return
-  await sequelize.query(`
+  await getSchemaExecutor().query(`
     CREATE TABLE IF NOT EXISTS export_jobs (
       id SERIAL PRIMARY KEY,
       admin_id INTEGER NOT NULL,
@@ -296,8 +296,8 @@ export async function ensureExportJobsTable () {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `)
-  await sequelize.query('CREATE INDEX IF NOT EXISTS idx_export_job_admin_status ON export_jobs (admin_id, status)')
-  await sequelize.query('CREATE INDEX IF NOT EXISTS idx_export_job_created_at ON export_jobs (created_at)')
+  await getSchemaExecutor().query('CREATE INDEX IF NOT EXISTS idx_export_job_admin_status ON export_jobs (admin_id, status)')
+  await getSchemaExecutor().query('CREATE INDEX IF NOT EXISTS idx_export_job_created_at ON export_jobs (created_at)')
   console.log('✅ 已创建 export_jobs 表（异步导出任务）')
 }
 

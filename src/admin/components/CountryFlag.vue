@@ -15,7 +15,7 @@ const props = defineProps({
   }
 })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 // 国家代码到国旗emoji的映射
 const countryToFlag = {
@@ -109,8 +109,43 @@ const getFlagEmoji = (countryCode) => {
   return countryToFlag[countryCode] || '🌍'
 }
 
+/**
+ * 从国旗 emoji 反推 ISO 3166-1 alpha-2 代码（🇹🇭 → TH）
+ *
+ * 国旗 emoji 的两个码位就是「区域指示符号 A-Z」，减掉偏移即 ASCII 字母。
+ */
+const isoFromFlag = (flag) => {
+  if (!flag || typeof flag !== 'string') return null
+  const cps = Array.from(flag).map((ch) => ch.codePointAt(0))
+  if (cps.length < 2) return null
+  const base = 0x1f1e6
+  if (cps[0] < base || cps[0] > base + 25) return null
+  if (cps[1] < base || cps[1] > base + 25) return null
+  return String.fromCharCode(cps[0] - base + 65) + String.fromCharCode(cps[1] - base + 65)
+}
+
+/**
+ * 国家名称（第 8 轮：接上多语言）
+ *
+ * 以前这里是一张**写死的英文表** → 界面切到中文/泰文时，
+ * 国家名还是英文（而且 `useI18n()` 拿到的 t 根本没用上）。
+ *
+ * 现在用浏览器内置的 `Intl.DisplayNames` 按**当前界面语言**取国家名：
+ *   · 不用为 41 个国家维护 123 条翻译（语言包不会越滚越大）
+ *   · ICU 缺失/不支持时回落到原来的英文表，再回落到「未知」
+ */
 const countryName = computed(() => {
-  return countryNames[props.countryCode] || 'Unknown Country'
+  const iso = isoFromFlag(getFlagEmoji(props.countryCode))
+  if (iso && typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+    try {
+      const dn = new Intl.DisplayNames([locale.value || 'zh-CN'], { type: 'region' })
+      const name = dn.of(iso)
+      if (name && name !== iso) return name
+    } catch (e) {
+      // 运行环境不支持 → 用下面的兜底
+    }
+  }
+  return countryNames[props.countryCode] || t('common.unknown')
 })
 </script>
 

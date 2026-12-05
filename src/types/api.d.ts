@@ -107,6 +107,25 @@ export interface OrderDetail extends Order {
 }
 
 /**
+ * 下单结果：订单本体；游客下单时可能附带账号信息
+ */
+export interface OrderCreateResponse {
+  order: Order
+  deduplicated?: boolean
+  user?: User
+  token?: string
+  autoRegistered?: boolean
+  accountReused?: boolean
+}
+
+/**
+ * 订单（含订单行）
+ */
+export interface OrderWithItems extends Order {
+  items?: OrderItem[]
+}
+
+/**
  * 用户
  */
 export interface User {
@@ -117,7 +136,6 @@ export interface User {
   avatar_url?: string | null
   country_code: string
   phone: string
-  password: string
   referral_code?: string | null
   referred_by_code?: string | null
   created_at: string
@@ -223,7 +241,6 @@ export interface Bundle {
 export interface Partner {
   id?: number
   login: string
-  password: string
   display_name?: string | null
   account_kind: string
   discount_percent: number
@@ -327,6 +344,38 @@ export interface AfterSale {
 }
 
 /**
+ * 支付对账台账（超时未支付被清扫的订单快照）
+ */
+export interface PaymentReconciliationRecord {
+  id?: number
+  order_type: string
+  order_id?: number | null
+  order_no: string
+  amount?: number | null
+  currency_code?: string | null
+  total_amount_thb?: number | null
+  items_snapshot?: Record<string, unknown> | null
+  contact_name?: string | null
+  contact_phone?: string | null
+  delivery_address?: string | null
+  notes?: string | null
+  user_id?: number | null
+  user_label?: string | null
+  partner_id?: number | null
+  order_created_at?: string | null
+  swept_at?: string | null
+  reconcile_status: string
+  received_amount?: number | null
+  bank_ref?: string | null
+  note?: string | null
+  reconciled_by?: number | null
+  reconciled_by_label?: string | null
+  reconciled_at?: string | null
+  created_at: string
+  updated_at: string
+}
+
+/**
  * 管理员操作日志
  */
 export interface OperationLog {
@@ -341,6 +390,23 @@ export interface OperationLog {
   new_data?: Record<string, unknown> | null
   ip_address?: string | null
   user_agent?: string | null
+  created_at: string
+}
+
+/**
+ * 行为审计日志（用户与合作方）
+ */
+export interface AuditLog {
+  id?: number
+  actor_type: string
+  actor_id?: string | null
+  actor_label?: string | null
+  event: string
+  resource?: string | null
+  resource_id?: string | null
+  success: boolean
+  detail?: Record<string, unknown> | null
+  ip_address?: string | null
   created_at: string
 }
 
@@ -428,6 +494,20 @@ export interface UserPointBalance {
   archived_delta: number
   created_at: string
   updated_at: string
+}
+
+/**
+ * 站内通知
+ */
+export interface Notification {
+  id?: number
+  user_id: number
+  type: string
+  data?: Record<string, unknown> | null
+  link?: string | null
+  is_read: boolean
+  read_at?: string | null
+  created_at: string
 }
 
 /**
@@ -599,7 +679,7 @@ export interface ReferralInfoEnvelope {
 }
 
 /**
- * 手机号是否存在
+ * 手机号是否存在（已改为恒定形状，不泄露存在性）
  */
 export interface PhoneExistsEnvelope {
   success: boolean
@@ -607,6 +687,9 @@ export interface PhoneExistsEnvelope {
   code?: string
   data?: {
     exists?: boolean
+    registered?: boolean | null
+    phone?: string
+    country_code?: string | null
   }
 }
 
@@ -660,6 +743,96 @@ export interface OrderBulkStatusRequest {
 export interface CartAddRequest {
   product_id: number
   quantity: number
+}
+
+/**
+ * 创建订单的请求体（字段口径与 createOrderSchema 一致）
+ */
+export interface OrderCreateRequest {
+  items: {
+    product_id?: number
+    bundle_id?: number
+    quantity: number
+  }[]
+  contact_name: string
+  contact_phone: string
+  delivery_address: string
+  notes?: string
+  referral_code?: string
+  address_id?: number
+  province?: string
+  city?: string
+  district?: string
+  detail_address?: string
+  postal_code?: string
+  payment_method?: "cod" | "online" | "points"
+  checkout_currency?: "THB" | "USD" | "CNY" | "MYR"
+  user_coupon_id?: number
+  client_order_key?: string
+  clear_cart?: boolean
+  terms_accepted: boolean
+  age_confirmed: boolean
+}
+
+/**
+ * 下单试算的请求体（字段口径与 quoteOrderSchema 一致；只算价不落库）
+ */
+export interface OrderQuoteRequest {
+  items: {
+    product_id?: number
+    bundle_id?: number
+    quantity: number
+  }[]
+  payment_method?: "cod" | "online" | "points"
+  checkout_currency?: "THB" | "USD" | "CNY" | "MYR"
+  user_coupon_id?: number
+}
+
+/**
+ * 新建/编辑收货地址的请求体
+ */
+export interface AddressUpsertRequest {
+  contact_name: string
+  contact_country_code?: "+86" | "+66" | "+60"
+  contact_phone: string
+  province?: string
+  city?: string
+  district?: string
+  detail_address: string
+  postal_code?: string
+  is_default?: boolean
+  address_type?: "home" | "office" | "other"
+}
+
+/**
+ * 批量补商品文案的请求体（一次最多 100 个；留空 = 不覆盖原有内容）
+ */
+export interface ProductBulkContentRequest {
+  items: {
+    id: number
+    name_th?: string
+    description?: string
+    description_th?: string
+    description_en?: string
+  }[]
+}
+
+/**
+ * 改密链接校验结果
+ */
+export interface PasswordResetLinkCheck {
+  valid?: boolean
+  message?: string
+  account?: string
+  nickname?: string | null
+}
+
+/**
+ * 用改密链接里的令牌设置新密码的请求体（一次性：消费后立即失效）
+ */
+export interface PasswordResetLinkSubmitRequest {
+  token: string
+  password: string
 }
 
 /**

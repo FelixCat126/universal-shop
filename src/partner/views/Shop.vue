@@ -155,7 +155,7 @@
               <button
                 type="button"
                 class="rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
-                @click="loadProducts"
+                @click="load"
               >
                 {{ t('common.retry') }}
               </button>
@@ -274,11 +274,16 @@
         @click.self="confirmOpen = false"
       >
         <div
+          :ref="confirmPanelRef"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="partner-confirm-title"
+          tabindex="-1"
           class="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white p-5 shadow-strong"
           :style="{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }"
           @click.stop
         >
-          <h3 class="text-lg font-semibold text-gray-900">{{ t('shop.confirmTitle') }}</h3>
+          <h3 id="partner-confirm-title" class="text-lg font-semibold text-gray-900">{{ t('shop.confirmTitle') }}</h3>
           <p class="text-xs text-gray-500 mt-1">{{ t('shop.confirmHint') }}</p>
           <div class="mt-4 space-y-2">
             <p class="text-xs font-medium text-gray-600">{{ t('shop.confirmAddress') }}</p>
@@ -339,6 +344,7 @@ import { usePartnerStore } from '../stores/partner.js'
 import { useToast } from '../composables/useToast.js'
 import { imageSrcSet } from '../../utils/imageVariants.js'
 import PartnerOnlinePayModal from '../components/PartnerOnlinePayModal.vue'
+import { useModalDialog } from '../../portal/composables/useModalDialog.js'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -360,6 +366,15 @@ const productSwipeStart = ref({ x: 0, y: 0 })
 const addresses = ref([])
 const selectedAddressId = ref(null)
 const confirmOpen = ref(false)
+
+/**
+ * 确认弹窗的无障碍行为（第 8 轮）
+ *
+ * 打开时聚焦第一个可聚焦元素、Esc 关闭、关闭后归还焦点。
+ */
+const { panelRef: confirmPanelRef } = useModalDialog(confirmOpen, () => {
+  confirmOpen.value = false
+})
 const showPaymentModal = ref(false)
 const paymentQRCode = ref(null)
 const exchangeRateUsd = ref(0)

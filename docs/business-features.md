@@ -128,12 +128,16 @@ Universal Shop 是一个功能完备的轻量级电商系统，涵盖了从商�
   - 支持扩展第三方支付
 
 #### 2.4.3 订单管理
-- **订单状态跟踪**:
+- **订单状态跟踪**（**共 7 个状态**，与 `orderController.js` 的 `ORDER_STATUS_VALUES` 一致）:
   - `pending`: 待支付
-  - `paid`: 已支付  
+  - `paid`: 已支付
+  - `shipping`: 送货中（**零售下单后的默认状态** —— 付了款就进入备货/发货中）
   - `shipped`: 已发货
   - `delivered`: 已送达
-  - `cancelled`: 已取消
+  - `completed`: 已完成（终态）
+  - `cancelled`: 已取消（终态）
+  - 合法流转：`pending → paid → shipping → shipped → delivered → completed`；
+    `completed` / `cancelled` 是终态，不允许再变更（`ORDER_STATUS_TRANSITIONS`）
 - **订单操作**:
   - 查看订单详情
   - 取消订单（待支付状态）
@@ -403,7 +407,8 @@ Universal Shop 是一个功能完备的轻量级电商系统，涵盖了从商�
 - **完整功能**: 移动端支持所有桌面端功能
 - **手势支持**: 滑动、点击等手势操作
 - **离线支持**: **未实现**（无 Service Worker / Workbox）
-- **推送通知**: **未实现**（无站内信、无 SSE/WebSocket、无未读数）
+- **推送通知**: **部分实现** —— 站内信已实现（通知列表 / 未读数 / 标记已读，`Notification` 模型 + `notificationRoutes` + `notificationService`）；
+  **实时推送（SSE / WebSocket）未实现**：通知是"进门户时拉取"式的，不是服务端主动推
 
 ## 6. 安全功能
 
@@ -430,7 +435,7 @@ Universal Shop 是一个功能完备的轻量级电商系统，涵盖了从商�
 | **支付网关** | 未对接 | 当前为静态收款码 + 人工确认；无网关 SDK、无 webhook 回调 |
 | **短信服务** | 部分实现 | 仅密码重置 OTP（`SMS_WEBHOOK_URL`）；业务事件不发短信 |
 | **邮件服务** | **未实现** | 无 SMTP 依赖、无模板、无发送接口 |
-| **推送服务** | **未实现** | 无站内信表、无实时通道 |
+| **推送服务** | **部分实现** | **站内信已实现**（`src/server/models/Notification.js` + `routes/notificationRoutes.js` + `services/notificationService.js`：列表 / 未读数 / 标记已读 / 全部已读）；**实时通道（SSE / WebSocket）未实现** |
 
 ### 7.2 扩展能力
 - **插件系统**: 模块化扩展能力

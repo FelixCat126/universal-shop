@@ -9,20 +9,70 @@ set -e
 
 PROJECT_NAME="universal-shop"
 VERSION="$(node -p "require('./package.json').version" 2>/dev/null || echo "1.2.0")"
-PACKAGE_DIR="${PROJECT_NAME}-v${VERSION}"
+# commit sha：产物名带上它，服务器上的 releases/<时间戳>-<sha>/ 一眼能对上版本，
+# 出事时也知道自己部署的是哪一次提交。
+GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo "nogit")"
+GIT_SHA_FULL="$(git rev-parse HEAD 2>/dev/null || echo "")"
+# 产物名：universal-shop-v<版本>-<sha>.tar.gz
+#   为什么一定要带 sha：以前产物名恒为 universal-shop-v1.2.0.tar.gz，
+#   同一个版本号反复打包，服务器上根本分不清"这次部署的到底是哪份代码"。
+PACKAGE_DIR="${PROJECT_NAME}-v${VERSION}-${GIT_SHA}"
 
 echo "📦 Universal Shop 打包"
 echo "====================="
 echo "版本: ${VERSION}"
+echo "提交: ${GIT_SHA}${GIT_SHA_FULL:+ (${GIT_SHA_FULL})}"
+echo "产物: ${PACKAGE_DIR}.tar.gz"
 echo ""
+
+# ---------------------------------------------------------------------------
+# 脏工作树闸门（第 73 轮）
+# ---------------------------------------------------------------------------
+# 为什么要有：
+#   打包就是把**当前目录的内容**原样拷进 tar.gz。之前没有任何检查，
+#   所以"本地改了没提交"的东西会被一起打进去 → 部署到生产的是一份
+#   **仓库里根本不存在的代码**：出了 bug 谁都复现不了（git log 里没有那次改动），
+#   回滚也回不到对应的版本。
+#
+#   例外：确实需要打"临时救急包"时，显式 DEPLOY_ALLOW_DIRTY=1 —— 但会把脏状态记进产物里。
+DIRTY_SUMMARY=""
+if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  DIRTY_SUMMARY="$(git status --porcelain 2>/dev/null || true)"
+else
+  echo "⚠️ 当前目录不是 git 仓库 —— 无法校验工作树是否干净（继续）"
+fi
+
+if [[ -n "$DIRTY_SUMMARY" ]]; then
+  if [[ "${DEPLOY_ALLOW_DIRTY:-0}" != "1" ]]; then
+    echo "❌ 工作树不干净 —— 已中止打包"
+    echo "   下面这些改动会被打进包里，但它们**不在任何一次提交里**（出事无法复现/回滚）："
+    printf '%s\n' "$DIRTY_SUMMARY" | head -50
+    TOTAL_CHANGED="$(printf '%s\n' "$DIRTY_SUMMARY" | grep -c . || true)"
+    echo "   共 ${TOTAL_CHANGED} 处改动"
+    echo ""
+    echo "   处理办法二选一："
+    echo "     a) 先提交（git add -A && git commit）再打包 —— 推荐"
+    echo "     b) 确实要打脏包（临时救急）：DEPLOY_ALLOW_DIRTY=1 ./package.sh"
+    exit 1
+  fi
+  echo "⚠️ 已显式允许打**脏包**（DEPLOY_ALLOW_DIRTY=1）—— 未提交的改动会被打进产物"
+  printf '%s\n' "$DIRTY_SUMMARY" | head -20
+  echo "   （完整脏状态会记录在产物内的 .release-info 里）"
+fi
 
 # 清理环境
 echo "🧹 清理环境..."
-rm -rf dist/ ${PACKAGE_DIR}/ ${PACKAGE_DIR}.tar.gz
+# 顺带清掉**旧命名**的产物（不带 sha 的那个），免得上传时传错文件
+rm -rf dist/ ${PACKAGE_DIR}/ ${PACKAGE_DIR}.tar.gz "${PROJECT_NAME}-v${VERSION}.tar.gz" "${PROJECT_NAME}-v${VERSION}"
 
 # 安装依赖并构建前端
+# 用 npm ci（不是 npm install）：
+#   npm install 会**改写 package-lock.json** —— 打出来的包里 lock 和本地不一样，
+#   服务器再 npm ci 就会因为"lock 与 package.json 不一致"直接失败；
+#   更糟的是 lock 被悄悄改掉后，谁都说不清生产上装的到底是哪个依赖树。
+# npm ci 严格按 lock 装，lock 与 package.json 不一致时立刻报错 —— 这正是我们要的。
 echo "🔨 构建前端..."
-npm install --silent
+npm ci --silent
 npm run build:portal
 npm run build:admin
 npm run build:partner
@@ -63,6 +113,18 @@ module.exports = {
   apps: [{
     name: 'universal-shop',
     script: 'src/server/index.js',
+    /**
+     * cwd：PM2 进程的**工作目录**。
+     *
+     * 第 73 轮起代码放在 releases/<时间戳>-<sha>/，current 软链指向当前版本。
+     * 这里显式写死成"配置文件所在目录"（= 本版本目录），
+     * 免得 PM2 用"调用 pm2 命令时的当前目录" —— 那个目录一变，
+     * 进程的 cwd 就跟着变，./logs、./database 这些相对路径就指向别处了。
+     *
+     * 日志（out_file/error_file）是相对路径 → 落在本版本的 logs/ 下，
+     * 而 logs/ 是指向共享目录的软链 → 日志仍然集中在一处，轮转规则只需要一份。
+     */
+    cwd: __dirname,
     instances: 1,
     autorestart: true,
     watch: false,
@@ -95,6 +157,26 @@ mkdir -p "${PACKAGE_DIR}/database"
 mkdir -p "${PACKAGE_DIR}/ssl"
 mkdir -p "${PACKAGE_DIR}/logs"
 
+# 写版本信息文件
+# 服务器上的版本目录名是 releases/<时间戳>-<commit>/ —— commit 从哪来？
+# 就从这个文件里读（打包时写进去）。老包没有这个文件时服务器会退化成 "unknown"，
+# 不影响部署，只是版本名不好看。
+DIRTY_FLAG="false"
+DIRTY_COUNT=0
+if [[ -n "$DIRTY_SUMMARY" ]]; then
+  DIRTY_FLAG="true"
+  DIRTY_COUNT="$(printf '%s\n' "$DIRTY_SUMMARY" | grep -c . || true)"
+fi
+{
+  echo "version=${VERSION}"
+  echo "commit=${GIT_SHA}"
+  echo "commit_full=${GIT_SHA_FULL}"
+  echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "dirty=${DIRTY_FLAG}"
+  echo "dirty_count=${DIRTY_COUNT}"
+} > "${PACKAGE_DIR}/.release-info"
+echo "📝 版本信息: ${PACKAGE_DIR}/.release-info（commit=${GIT_SHA} dirty=${DIRTY_FLAG}）"
+
 # 生成安装脚本
 echo "📝 生成安装脚本..."
 cat > "${PACKAGE_DIR}/install.sh" << 'EOF'
@@ -105,9 +187,9 @@ echo "===================="
 # 检查Node.js版本
 node --version || { echo "❌ 需要Node.js 18+"; exit 1; }
 
-# 安装生产依赖
+# 安装生产依赖（npm ci：严格按 package-lock.json 装，不改写 lock）
 echo "📦 安装依赖..."
-npm install --only=production --silent
+npm ci --omit=dev --silent
 
 # 创建环境配置
 if [ ! -f ".env" ]; then
@@ -300,6 +382,10 @@ rm -rf "${PACKAGE_DIR}/"
 echo ""
 echo "🎉 打包完成!"
 echo "📦 文件: ${PACKAGE_DIR}.tar.gz (${SIZE})"
+echo "   版本目录名(服务器): releases/<时间戳>-${GIT_SHA}/"
+if [[ "$DIRTY_FLAG" == "true" ]]; then
+  echo "   ⚠️ 这是一个**脏包**（含未提交改动）—— 出问题无法用 git 复现"
+fi
 echo ""
 echo "🚀 部署步骤:"
 echo "1. 上传: scp ${PACKAGE_DIR}.tar.gz user@server:/path/"

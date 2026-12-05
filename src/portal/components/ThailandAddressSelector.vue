@@ -85,8 +85,25 @@
     </div>
 
     <!-- 加载状态 -->
-    <div v-if="loading" class="text-center text-gray-500 text-sm">
+    <div v-if="loading" class="text-center text-gray-500 text-sm" aria-busy="true">
       {{ t('common.loading') }}...
+    </div>
+
+    <!--
+      加载失败（第 8 轮）
+
+      以前失败只 console.error + 清空数组 → 用户看到的是一个**空下拉**，
+      没有任何提示，也不知道该重试 —— 而地址是结算必填项，等于**卡死**。
+    -->
+    <div v-if="loadError" class="text-sm text-red-600 flex items-center gap-2" role="alert">
+      <span>{{ loadError }}</span>
+      <button
+        type="button"
+        class="underline underline-offset-2 hover:opacity-80 font-medium"
+        @click="retryLoad"
+      >
+        {{ t('address.retry') }}
+      </button>
     </div>
   </div>
 </template>
@@ -117,22 +134,50 @@ const selectedDistrict = ref(null)
 const selectedSubDistrict = ref(null)
 const postalCode = ref('')
 
-const loading = ref(false)
+/**
+ * 三层各自控制 loading（第 8 轮）
+ *
+ * 以前三层共用一个 `loading` ref → **先返回的请求会把 loading 置 false**，
+ * 后到的请求还在飞，界面却已经显示"加载完成"（下拉里是空的）。
+ * 现在每层一个 flag，任一层在途就整体禁用（避免半截数据）。
+ */
+const provincesLoading = ref(false)
+const districtsLoading = ref(false)
+const subDistrictsLoading = ref(false)
+
+/** 任一层在途 → 整个选择器禁用 */
+const loading = computed(() =>
+  provincesLoading.value || districtsLoading.value || subDistrictsLoading.value
+)
+
+/** 加载失败提示（空 = 没失败） */
+const loadError = ref('')
+/** 失败的是哪一层（重试时只重试那一层） */
+const failedLevel = ref('')
 
 // 获取省份列表
 const fetchProvinces = async () => {
+  provincesLoading.value = true
+  loadError.value = ''
+  failedLevel.value = ''
   try {
-    loading.value = true
     const response = await api.get('/administrative-regions/provinces', {
       params: { locale: locale.value }
     })
-    if (response.data.success) {
-      provinces.value = response.data.data
+    if (response.data?.success) {
+      provinces.value = response.data.data || []
+    } else {
+      provinces.value = []
+      loadError.value = t('address.loadFailed')
+      failedLevel.value = 'provinces'
     }
   } catch (error) {
     console.error('获取省份失败:', error)
+    provinces.value = []
+    loadError.value = t('address.loadFailed')
+    failedLevel.value = 'provinces'
   } finally {
-    loading.value = false
+    provincesLoading.value = false
   }
 }
 
@@ -143,19 +188,27 @@ const fetchDistricts = async (provinceId) => {
     return
   }
   
+  districtsLoading.value = true
+  loadError.value = ''
+  failedLevel.value = ''
   try {
-    loading.value = true
     const response = await api.get(`/administrative-regions/provinces/${provinceId}/districts`, {
       params: { locale: locale.value }
     })
-    if (response.data.success) {
-      districts.value = response.data.data
+    if (response.data?.success) {
+      districts.value = response.data.data || []
+    } else {
+      districts.value = []
+      loadError.value = t('address.loadFailed')
+      failedLevel.value = 'districts'
     }
   } catch (error) {
     console.error('获取市区失败:', error)
     districts.value = []
+    loadError.value = t('address.loadFailed')
+    failedLevel.value = 'districts'
   } finally {
-    loading.value = false
+    districtsLoading.value = false
   }
 }
 
@@ -166,20 +219,35 @@ const fetchSubDistricts = async (districtId) => {
     return
   }
   
+  subDistrictsLoading.value = true
+  loadError.value = ''
+  failedLevel.value = ''
   try {
-    loading.value = true
     const response = await api.get(`/administrative-regions/districts/${districtId}/sub-districts`, {
       params: { locale: locale.value }
     })
-    if (response.data.success) {
-      subDistricts.value = response.data.data
+    if (response.data?.success) {
+      subDistricts.value = response.data.data || []
+    } else {
+      subDistricts.value = []
+      loadError.value = t('address.loadFailed')
+      failedLevel.value = 'subDistricts'
     }
   } catch (error) {
     console.error('获取子区失败:', error)
     subDistricts.value = []
+    loadError.value = t('address.loadFailed')
+    failedLevel.value = 'subDistricts'
   } finally {
-    loading.value = false
+    subDistrictsLoading.value = false
   }
+}
+
+/** 失败后重试：只重试失败的那一层（第 8 轮） */
+const retryLoad = async () => {
+  if (failedLevel.value === 'districts') return fetchDistricts(selectedProvince.value)
+  if (failedLevel.value === 'subDistricts') return fetchSubDistricts(selectedDistrict.value)
+  return fetchProvinces()
 }
 
 // 处理省份选择

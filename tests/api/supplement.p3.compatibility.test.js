@@ -4,7 +4,7 @@
  * 涵盖：排序优先级、字段排除、type 过滤、列表 boundary
  */
 
-import { describe, it, expect, beforeEach, afterAll } from 'vitest'
+import { describe, it, expect, beforeEach, beforeAll, afterAll } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
@@ -48,7 +48,7 @@ afterAll(async () => {
         new Promise((r) => setTimeout(r, 800))
       ]).catch(() => {})
     }
-  } catch {}
+  } catch { /* 收尾清理失败不影响用例结果 */ }
 })
 
 async function makeUser (overrides = {}) {
@@ -257,11 +257,13 @@ describe('P3-Supplement.categoryAdmin', () => {
 })
 
 describe('P3-Supplement.checkPhoneExists', () => {
-  it('P3-15 checkPhoneExists 路径 → 200 含 exists 字段', async () => {
+  it('P3-15 checkPhoneExists 路径 → 200 且恒定形状（不判定是否已注册）', async () => {
     const user = await makeUser()
     const res = await request(app).get(`/api/users/check-phone/${user.phone}`)
     expect(res.status).toBe(200)
-    expect(res.body.data.exists).toBe(true)
+    // 公开端点不再返回"是否存在"的可判定结论（防手机号枚举）
+    expect(res.body.data.exists).toBe(false)
+    expect(res.body.data.registered).toBeNull()
   })
 })
 

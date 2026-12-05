@@ -10,7 +10,6 @@
 </template>
 
 <script>
-import AppIcon from './AppIcon.vue'
 /**
  * 管理端统一图标（第 74 轮）
  * ========================

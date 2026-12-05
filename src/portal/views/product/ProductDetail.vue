@@ -265,7 +265,14 @@
         <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
           <div class="fixed inset-0 bg-black/70 backdrop-blur-sm" aria-hidden="true"></div>
 
-          <div class="modal-panel inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-2xl sm:my-8 sm:align-middle sm:max-w-3xl sm:w-full">
+          <div
+            :ref="imagePanelRef"
+            role="dialog"
+            aria-modal="true"
+            aria-label="{{ t('product.imagePreview') }}"
+            tabindex="-1"
+            class="modal-panel inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-2xl sm:my-8 sm:align-middle sm:max-w-3xl sm:w-full"
+          >
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
               <img
                 :src="product.image_url || defaultImage"
@@ -370,7 +377,6 @@ const vMotion = MotionDirective()
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCartStore } from '../../stores/cart.js'
-import { useUserStore } from '../../stores/user.js'
 import { productAPI } from '../../api/products.js'
 import {
   ArrowLeftIcon, 
@@ -378,7 +384,6 @@ import {
   MinusIcon, 
   PlusIcon 
 } from '@heroicons/vue/24/outline'
-import config from '../../../config/index.js'
 import { usePortalCurrencyStore } from '../../stores/portalCurrency.js'
 import SkeletonDetail from '../../components/ui/SkeletonDetail.vue'
 import ImageFade from '../../components/ui/ImageFade.vue'
@@ -386,6 +391,7 @@ import { imageSrcSet } from '../../../utils/imageVariants.js'
 import { setPageSeo, buildProductSeo } from '../../utils/seo.js'
 import getCurrentLanguageValue from '../../utils/language.js'
 import { hasCookieConsent, onCookieConsentAccepted } from '../../utils/consent.js'
+import { useModalDialog } from '../../composables/useModalDialog.js'
 import { softSpring, subtleSpring } from '../../composables/useSpring.js'
 import { useReducedMotion } from '../../composables/useReducedMotion.js'
 
@@ -416,7 +422,6 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const cartStore = useCartStore()
-const userStore = useUserStore()
 
 // 响应式数据
 const product = ref(null)
@@ -425,6 +430,11 @@ const quantity = ref(1)
 const addingToCart = ref(false)
 const buyingNow = ref(false)
 const showImageModal = ref(false)
+
+/** 图片预览弹窗的无障碍行为（第 8 轮）：聚焦首个元素 / Esc 关闭 / 归还焦点 */
+const { panelRef: imagePanelRef } = useModalDialog(showImageModal, () => {
+  showImageModal.value = false
+})
 const showMessage = ref(false)
 const message = ref('')
 const messageType = ref('success')
@@ -638,23 +648,35 @@ const handleBuyNow = async () => {
 }
 
 // 获取国际化消息
+/**
+ * 获取国际化消息
+ *
+ * params 是**插值参数**（store 返回的 messageParams）。
+ * 以前签名里有 params 但函数体没用它 → 插值参数被静默丢掉（第 8 轮修）。
+ */
 const getTranslatedMessage = (key, params = {}) => {
   const messageMap = {
-    'addSuccess': () => t('cart.addSuccess'),
-    'addFailed': () => t('cart.addFailed'),
-    'updateSuccess': () => t('cart.updateSuccess'),
-    'updateFailed': () => t('cart.updateFailed'),
-    'removeSuccess': () => t('cart.removeSuccess'),
-    'removeFailed': () => t('cart.removeFailed'),
-    'clearSuccess': () => t('cart.clearSuccess'),
-    'clearFailed': () => t('cart.clearFailed'),
-    'itemNotFound': () => t('cart.itemNotFound'),
+    'addSuccess': (p) => t('cart.addSuccess', p),
+    'addFailed': (p) => t('cart.addFailed', p),
+    'updateSuccess': (p) => t('cart.updateSuccess', p),
+    'updateFailed': (p) => t('cart.updateFailed', p),
+    'removeSuccess': (p) => t('cart.removeSuccess', p),
+    'removeFailed': (p) => t('cart.removeFailed', p),
+    'clearSuccess': (p) => t('cart.clearSuccess', p),
+    'clearFailed': (p) => t('cart.clearFailed', p),
+    'itemNotFound': (p) => t('cart.itemNotFound', p),
     // 简化库存不足提示
-    'stockInsufficientSimple': () => t('cart.stockInsufficientSimple')
+    'stockInsufficientSimple': (p) => t('cart.stockInsufficientSimple', p),
+    // 库存检查 / 游客购物车合并（第 8 轮）
+    'stockCheckFailed': (p) => t('cart.stockCheckFailed', p),
+    'guestCartInvalid': (p) => t('cart.guestCartInvalid', p),
+    'mergeFailed': (p) => t('cart.mergeFailed', p),
+    'mergeSuccess': (p) => t('cart.mergeSuccess', p),
+    'mergePartial': (p) => t('cart.mergePartial', p)
   }
   
   if (messageMap[key]) {
-    return messageMap[key]()
+    return messageMap[key](params)
   }
   
   return key
@@ -686,7 +708,7 @@ const handleImageError = (event) => {
   }
 }
 
-const handleImageLoad = (event) => {
+const handleImageLoad = () => {
   // 图片加载成功，静默处理
 }
 

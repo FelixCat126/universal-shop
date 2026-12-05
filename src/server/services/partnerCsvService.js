@@ -15,7 +15,11 @@
  * 运营拿到后线下告知对方；对方首次登录后可自行修改。
  */
 import Partner from '../models/Partner.js'
-import { parseCsvTable } from '../utils/csvTable.js'
+import { parseCsvTable, normalizeImportMode } from '../utils/csvTable.js'
+
+// 兼容旧引用：导入模式的归一已收敛到 utils/csvTable.js（三个服务原本各有一份逐字相同的拷贝），
+// 这里继续转发，外部 import 路径不用改。
+export { IMPORT_MODES, normalizeImportMode } from '../utils/csvTable.js'
 import { generateTemporaryPassword } from '../utils/temporaryPassword.js'
 import { csvCell } from '../utils/csvExporter.js'
 
@@ -68,9 +72,15 @@ export async function parsePartnerCsv (buffer) {
 
 /**
  * 校验一行
+ *
+ * @param {object} cells 这一行的单元格
+ * @param {{loginMap?: Map<string, number>}} [existing] 已存在的登录名（小写 → id）
+ *   与 validateUserRow 的 existing（usernameMap / phoneMap）同一口径：
+ *   唯一性判断放在**行校验里**，而不是散在调用方 ——
+ *   之前这里声明了参数却不用，判重留在调用方，漏一处就是一条脏数据入库。
  * @returns {{values: object, errors: string[]}}
  */
-export function validatePartnerRow (cells, existingLogins) {
+export function validatePartnerRow (cells, existing) {
   const errors = []
   const values = {}
 
@@ -92,6 +102,13 @@ export function validatePartnerRow (cells, existingLogins) {
     errors.push('登录名过长（上限 100 字符）')
   } else if (!/^[A-Za-z0-9._-]+$/.test(login)) {
     errors.push('登录名只能含字母、数字、点、下划线和连字符')
+  } else {
+    // 登录名唯一：但**自己**不算占用（更新时登录名不变是正常的，
+    // 否则"导出 → 改 → 再导入"这条闭环会断掉）
+    const takenBy = existing?.loginMap?.get(login.toLowerCase())
+    if (takenBy && takenBy !== values.id) {
+      errors.push(`登录名「${login}」已被占用`)
+    }
   }
   values.login = login
 
@@ -135,15 +152,26 @@ export function validatePartnerRow (cells, existingLogins) {
 }
 
 /**
+ * 已存在的合作方：登录名（小写 → id）与 id 集合。
+ *
+ * 预览与真正导入都要用同一份口径（否则"预览说没问题、真导入才炸"）。
+ */
+async function loadExistingLogins () {
+  const existing = await Partner.findAll({ attributes: ['id', 'login'] })
+  return {
+    loginMap: new Map(existing.map(p => [String(p.login).toLowerCase(), p.id])),
+    ids: new Set(existing.map(p => p.id))
+  }
+}
+
+/**
  * 预览：只校验不落库
  */
 export async function previewPartnerCsv (buffer) {
   const { headers, unknownHeaders, rows } = await parsePartnerCsv(buffer)
 
   // 已存在的登录名（新建时重名要报错；更新时按 id 判定）
-  const existing = await Partner.findAll({ attributes: ['id', 'login'] })
-  const loginMap = new Map(existing.map(p => [String(p.login).toLowerCase(), p.id]))
-  const existingIds = new Set(existing.map(p => p.id))
+  const { loginMap, ids: existingIds } = await loadExistingLogins()
 
   const valid = []
   const invalid = []
@@ -151,7 +179,7 @@ export async function previewPartnerCsv (buffer) {
   const seenIds = new Map()
 
   for (const row of rows) {
-    const { values, errors } = validatePartnerRow(row.cells, loginMap)
+    const { values, errors } = validatePartnerRow(row.cells, { loginMap })
 
     // 同一个登录名在文件里出现多次 → 后面的判错（否则后者会覆盖前者，静默丢数据）
     if (values.login) {
@@ -169,11 +197,6 @@ export async function previewPartnerCsv (buffer) {
       } else {
         seenIds.set(values.id, row.rowNumber)
       }
-    }
-
-    // 新建时登录名不能撞已有账号
-    if (values.id == null && values.login && loginMap.has(values.login.toLowerCase())) {
-      errors.push(`登录名「${values.login}」已被占用`)
     }
 
     const item = {
@@ -252,8 +275,7 @@ export async function importPartnerCsv (buffer, options = {}) {
   }
 
   const { rows, columns } = await parsePartnerCsv(buffer)
-  const existing = await Partner.findAll({ attributes: ['id'] })
-  const existingIds = new Set(existing.map(p => p.id))
+  const { loginMap, ids: existingIds } = await loadExistingLogins()
 
   /**
    * 文件里实际出现过的列 —— 更新时只写这些列。
@@ -276,7 +298,7 @@ export async function importPartnerCsv (buffer, options = {}) {
 
   for (const row of rows) {
     if (invalidRows.has(row.rowNumber)) continue
-    const { values, errors } = validatePartnerRow(row.cells, null)
+    const { values, errors } = validatePartnerRow(row.cells, { loginMap })
     if (errors.length > 0) {
       failed.push({ rowNumber: row.rowNumber, login: values.login, reason: errors.join('；') })
       continue
@@ -375,14 +397,3 @@ export async function exportPartnersCsv () {
   return '﻿' + lines.join('\r\n')
 }
 
-/**
- * 导入模式：
- *   strict（默认）—— 有一行有问题就整批不落库
- *   skip —— 跳过有问题的行，导入其余的，问题行逐条回报
- */
-export const IMPORT_MODES = ['strict', 'skip']
-
-export function normalizeImportMode (mode) {
-  const m = String(mode || 'strict').toLowerCase()
-  return IMPORT_MODES.includes(m) ? m : 'strict'
-}

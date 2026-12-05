@@ -270,6 +270,7 @@ import { useCartStore } from './stores/cart.js'
 import { notificationAPI } from './api/notifications.js'
 import { useUserStore } from './stores/user.js'
 import ToastContainer from './components/ui/Toast/ToastContainer.vue'
+import { useToast } from './composables/useToast.js'
 import CookieBanner from './components/CookieBanner.vue'
 import i18n from './i18n'
 import { fetchAndApplyCurrencyUnit } from '../utils/currencyI18n.js'
@@ -288,6 +289,7 @@ useRoutePrefetch(router)
 // 状态管理
 const cartStore = useCartStore()
 const userStore = useUserStore()
+const { showToast } = useToast()
 
 /**
  * 未读通知数（第 54 轮）：顶栏铃铛的角标。
@@ -396,7 +398,14 @@ const updatePageTitle = () => {
     default:
       titleKey = 'title.main'
   }
-  
+
+  // 路由 meta 里的 titleKey（第 8 轮：路由标题不再写死中文）
+  // switch 里已覆盖的路由**优先**（保持既有 SEO 标题不变），
+  // 其余路由（结算/注册/找回密码/审计…）用 route.* 的本地化标题。
+  if (titleKey === 'title.main' && route.meta?.titleKey) {
+    titleKey = route.meta.titleKey
+  }
+
   document.title = t(titleKey)
 }
 
@@ -449,15 +458,59 @@ watch(() => locale.value, () => {
   syncDocumentLang(locale.value)
 })
 
+/**
+ * 购物车合并结果 → 告诉用户（第 8 轮）
+ *
+ * 以前 mergeGuestCartOnLogin() 的**返回值没人接**，失败只 console.error →
+ * 用户完全不知道「有 N 个商品没合并进去」。
+ *
+ * 现在：
+ *   · 全部成功     → 一句「购物车已合并」
+ *   · 部分失败     → 说明**有几个没合并进去**，并给「重试」入口
+ *                   （失败的商品仍留在 localStorage，重试只重试它们）
+ *   · 全部失败     → 错误提示 + 「重试」
+ */
+const notifyMergeResult = (result) => {
+  if (!result || !result.message) return
+
+  const params = result.messageParams || {}
+  const text = t(`cart.${result.message}`, params)
+  // t() 未命中会原样返回 'cart.xxx' —— 这种就退回裸 key 交给 map 处理
+  const message = text.startsWith('cart.') ? result.message : text
+
+  if (result.success && !result.failedCount) {
+    showToast(message, 'success')
+    return
+  }
+
+  // 部分/全部失败 → 错误提示 + 重试（留够时间让用户点「重试」）
+  showToast(message, 'error', 8000, {
+    label: t('common.retry'),
+    onClick: () => { runCartMerge() }
+  })
+}
+
+/** 执行合并并把结果告诉用户（登录监听与「重试」按钮共用） */
+const runCartMerge = async () => {
+  try {
+    const result = await cartStore.mergeGuestCartOnLogin()
+    notifyMergeResult(result)
+    return result
+  } catch (error) {
+    console.error('❌ 购物车合并失败:', error)
+    showToast(t('cart.mergeFailed'), 'error', 8000, {
+      label: t('common.retry'),
+      onClick: () => { runCartMerge() }
+    })
+    return null
+  }
+}
+
 // 监听用户登录状态变化，处理购物车合并
 watch(() => userStore.isLoggedIn, async (newValue, oldValue) => {
   // 从未登录变为已登录：合并游客购物车
   if (!oldValue && newValue) {
-    try {
-      await cartStore.mergeGuestCartOnLogin()
-    } catch (error) {
-      console.error('❌ 购物车合并失败:', error)
-    }
+    await runCartMerge()
     // 登录后拉一次未读通知数（第 54 轮）
     loadUnreadCount()
   }

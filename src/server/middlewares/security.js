@@ -139,7 +139,13 @@ const isLimiterDisabled = () => {
  */
 export function createRateLimiter (opts) {
   if (isLimiterDisabled()) {
-    return (req, res, next) => next()
+    /**
+     * no-op 中间件也要**有名字**：测试要能断言"这条路由上挂了限流"。
+     * 匿名箭头函数的 name 是 ''，只能靠数中间件个数来猜（太脆）。
+     */
+    const noop = (req, res, next) => next()
+    Object.defineProperty(noop, 'name', { value: 'rateLimiter' })
+    return noop
   }
   const { namespace = 'default', ...rest } = opts
   return rateLimit({

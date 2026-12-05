@@ -464,7 +464,12 @@ const getImageUrl = (imagePath) => {
 }
 
 // 加载配置
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let systemConfigLoadSeq = 0
+
 const loadConfigs = async () => {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++systemConfigLoadSeq
   try {
     loading.value = true
     
@@ -474,6 +479,7 @@ const loadConfigs = async () => {
     
     if (response.ok) {
       const data = await response.json()
+      if (seq !== systemConfigLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
       if (data.success) {
         const configs = data.data
         homeBanner.value = configs.home_banner?.value || null
@@ -519,7 +525,7 @@ const loadConfigs = async () => {
     console.error('加载配置失败:', error)
     ElMessage.error(t('systemConfig.messages.loadConfigFailed'))
   } finally {
-    loading.value = false
+    if (seq === systemConfigLoadSeq) loading.value = false
   }
 }
 
@@ -722,7 +728,7 @@ const saveExchangeRates = async () => {
         key: 'exchange_rates',
         value,
         type: 'json',
-        description: '多币种汇算 USD|CNY|MYR'
+        description: t('systemConfig.configDescriptions.exchangeRates')
       })
     })
 
@@ -764,7 +770,7 @@ const saveCurrencyUnit = async () => {
         key: 'currency_unit',
         value: valueToSave,
         type: 'text',
-        description: '全站货币代码 THB|USD|CNY'
+        description: t('systemConfig.configDescriptions.currencyUnit')
       })
     })
     if (response.ok) {
@@ -801,7 +807,7 @@ const savePointsEarnRate = async () => {
         key: 'points_earn_rate',
         value: String(n),
         type: 'text',
-        description: '积分获取比率（每 1 泰铢实付获得积分数）'
+        description: t('systemConfig.configDescriptions.pointsEarnRate')
       })
     })
     if (response.ok) {
@@ -829,8 +835,8 @@ const savePartnerMoq = async () => {
   const unit = Math.max(1, Math.floor(Number(partnerMoqUnit.value) || 0))
   try {
     for (const [key, value, description] of [
-      ['partner_order_moq_unit', String(unit), '合作方订单起订量（每单至少多少件）'],
-      ['partner_order_moq_multiplier', '1', '合作方订单数量步长（每次加购的增量）']
+      ['partner_order_moq_unit', String(unit), t('systemConfig.configDescriptions.partnerMoqUnit')],
+      ['partner_order_moq_multiplier', '1', t('systemConfig.configDescriptions.partnerMoqMultiplier')]
     ]) {
       const response = await adminStore.apiRequest('/api/system-config/', {
         method: 'POST',
@@ -873,7 +879,7 @@ const saveSmsNotify = async () => {
       'sms_business_enabled',
       smsBusinessEnabled.value ? 'true' : 'false',
       'boolean',
-      '业务短信总开关（下单后告知发货/送达/售后结论）'
+      t('systemConfig.configDescriptions.smsBusinessEnabled')
     )
     if (!enabledRes.ok) throw new Error('保存开关失败')
 
@@ -881,7 +887,7 @@ const saveSmsNotify = async () => {
       'sms_business_events',
       (smsBusinessEvents.value || []).join(','),
       'text',
-      '业务短信事件白名单（逗号分隔）：order_shipped,order_delivered,order_cancelled,after_sale_reviewed'
+      t('systemConfig.configDescriptions.smsBusinessEvents')
     )
     if (!eventsRes.ok) throw new Error('保存事件失败')
 
@@ -931,7 +937,7 @@ const saveBusinessTimezone = async () => {
         key: 'business_timezone',
         value: tz,
         type: 'text',
-        description: '业务时区：决定"今天/本地日历日"的边界（今日营收、趋势分桶、日期筛选）'
+        description: t('systemConfig.configDescriptions.businessTimezone')
       })
     })
     if (response.ok) {

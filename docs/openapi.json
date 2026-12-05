@@ -464,6 +464,56 @@
         ],
         "description": "订单详情（含订单行与关联用户）"
       },
+      "OrderCreateResponse": {
+        "type": "object",
+        "description": "下单结果：订单本体；游客下单时可能附带账号信息",
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/Order"
+          },
+          "deduplicated": {
+            "type": "boolean",
+            "description": "命中幂等键：返回的是已存在的订单"
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "token": {
+            "type": "string",
+            "description": "仅**新建**游客账号时签发的 JWT（7 天有效）；复用既有账号时绝不签发"
+          },
+          "autoRegistered": {
+            "type": "boolean",
+            "description": "本次下单自动注册了新账号"
+          },
+          "accountReused": {
+            "type": "boolean",
+            "description": "复用了既有账号（只回手机号，不发 token）"
+          }
+        },
+        "required": [
+          "order"
+        ]
+      },
+      "OrderWithItems": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Order"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OrderItem"
+                }
+              }
+            }
+          }
+        ],
+        "description": "订单（含订单行）"
+      },
       "User": {
         "type": "object",
         "title": "User",
@@ -503,10 +553,6 @@
             "type": "string",
             "maxLength": 20,
             "description": "手机号（不包含区号）"
-          },
-          "password": {
-            "type": "string",
-            "maxLength": 255
           },
           "referral_code": {
             "type": "string",
@@ -563,7 +609,6 @@
           "nickname",
           "country_code",
           "phone",
-          "password",
           "created_at",
           "updated_at",
           "is_active",
@@ -930,11 +975,6 @@
             "maxLength": 64,
             "description": "合作方登录名"
           },
-          "password": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "bcrypt 密码哈希"
-          },
           "display_name": {
             "type": "string",
             "maxLength": 100,
@@ -982,7 +1022,6 @@
         },
         "required": [
           "login",
-          "password",
           "account_kind",
           "discount_percent",
           "is_active",
@@ -1366,6 +1405,163 @@
           "updated_at"
         ]
       },
+      "PaymentReconciliationRecord": {
+        "type": "object",
+        "title": "PaymentReconciliationRecord",
+        "description": "支付对账台账（超时未支付被清扫的订单快照）",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "order_type": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "订单类型：retail-零售 / partner-合作方"
+          },
+          "order_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "原订单 id（订单已删除，仅作内部追溯）"
+          },
+          "order_no": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "原订单号（时间戳+随机生成，不会复用，可唯一定位）"
+          },
+          "amount": {
+            "type": "number",
+            "multipleOf": 0.01,
+            "nullable": true,
+            "description": "应收金额（原币）"
+          },
+          "currency_code": {
+            "type": "string",
+            "maxLength": 8,
+            "nullable": true,
+            "description": "币种"
+          },
+          "total_amount_thb": {
+            "type": "number",
+            "multipleOf": 0.01,
+            "nullable": true,
+            "description": "应收金额（泰铢，统一口径）"
+          },
+          "items_snapshot": {
+            "type": "object",
+            "nullable": true,
+            "description": "商品明细快照：[{name, name_th?, quantity, unit_price, line_total}]"
+          },
+          "contact_name": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true,
+            "description": "收货人姓名（快照）"
+          },
+          "contact_phone": {
+            "type": "string",
+            "maxLength": 32,
+            "nullable": true,
+            "description": "联系电话（快照）"
+          },
+          "delivery_address": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true,
+            "description": "送货地址（快照）"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true,
+            "description": "客户下单备注（快照）"
+          },
+          "user_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "下单用户 id（零售单）"
+          },
+          "user_label": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true,
+            "description": "下单人脱敏标识（手机号后 4 位 / 登录名），便于人工核对"
+          },
+          "partner_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "下单合作方 id"
+          },
+          "order_created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "原订单下单时间"
+          },
+          "swept_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "被超时清扫的时间"
+          },
+          "reconcile_status": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "核对状态：pending-待核对 / received-已收款 / not_received-确认未收款"
+          },
+          "received_amount": {
+            "type": "number",
+            "multipleOf": 0.01,
+            "nullable": true,
+            "description": "核对后填写的实收金额"
+          },
+          "bank_ref": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true,
+            "description": "收款凭证号 / 银行流水号（核对时填）"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true,
+            "description": "核对备注"
+          },
+          "reconciled_by": {
+            "type": "integer",
+            "nullable": true,
+            "description": "核对人（管理员 id）"
+          },
+          "reconciled_by_label": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true,
+            "description": "核对人登录名（冗余，便于审计）"
+          },
+          "reconciled_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "核对时间"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "台账记录创建时间"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "台账记录更新时间"
+          }
+        },
+        "required": [
+          "order_type",
+          "order_no",
+          "reconcile_status",
+          "created_at",
+          "updated_at"
+        ]
+      },
       "OperationLog": {
         "type": "object",
         "title": "OperationLog",
@@ -1435,6 +1631,74 @@
           "action",
           "resource",
           "description",
+          "created_at"
+        ]
+      },
+      "AuditLog": {
+        "type": "object",
+        "title": "AuditLog",
+        "description": "行为审计日志（用户与合作方）",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "actor_type": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "事件主体类型：user/partner/system/anonymous"
+          },
+          "actor_id": {
+            "type": "string",
+            "maxLength": 50,
+            "nullable": true,
+            "description": "事件主体 ID（用户/合作方主键），匿名/系统可空"
+          },
+          "actor_label": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true,
+            "description": "冗余存储用户名/手机号脱敏，便于日志检索"
+          },
+          "event": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "事件名，如 user.login.success, order.create, partner.payment.confirm"
+          },
+          "resource": {
+            "type": "string",
+            "maxLength": 50,
+            "nullable": true,
+            "description": "关联资源类型，如 order, address, partner_order"
+          },
+          "resource_id": {
+            "type": "string",
+            "maxLength": 80,
+            "nullable": true,
+            "description": "关联资源 ID"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "事件是否成功"
+          },
+          "detail": {
+            "type": "object",
+            "nullable": true,
+            "description": "附加上下文（少量字段，避免存敏感数据）"
+          },
+          "ip_address": {
+            "type": "string",
+            "maxLength": 45,
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "actor_type",
+          "event",
+          "success",
           "created_at"
         ]
       },
@@ -1749,6 +2013,56 @@
           "archived_delta",
           "created_at",
           "updated_at"
+        ]
+      },
+      "Notification": {
+        "type": "object",
+        "title": "Notification",
+        "description": "站内通知",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "user_id": {
+            "type": "integer",
+            "description": "接收人（users.id）"
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "通知类型：order_status / after_sale / points / coupon / payment / system"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "description": "渲染所需的结构化数据（订单号/商品名/金额等快照）"
+          },
+          "link": {
+            "type": "string",
+            "maxLength": 300,
+            "nullable": true,
+            "description": "站内跳转地址（如 /portal/orders/12）"
+          },
+          "is_read": {
+            "type": "boolean",
+            "description": "是否已读"
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "阅读时间"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "user_id",
+          "type",
+          "is_read",
+          "created_at"
         ]
       },
       "AdminPointOverview": {
@@ -2184,7 +2498,7 @@
       },
       "PhoneExistsEnvelope": {
         "type": "object",
-        "description": "手机号是否存在",
+        "description": "手机号是否存在（已改为恒定形状，不泄露存在性）",
         "properties": {
           "success": {
             "type": "boolean",
@@ -2203,7 +2517,24 @@
             "properties": {
               "exists": {
                 "type": "boolean",
-                "description": "该手机号是否已注册"
+                "enum": [
+                  false
+                ],
+                "description": "恒为 false（保留字段名只为兼容旧调用点；不含任何信息量）"
+              },
+              "registered": {
+                "type": "boolean",
+                "nullable": true,
+                "description": "恒为 null —— 公开接口不判定手机号是否存在"
+              },
+              "phone": {
+                "type": "string",
+                "description": "回显请求里的手机号"
+              },
+              "country_code": {
+                "type": "string",
+                "nullable": true,
+                "description": "回显请求里的区号（没传则为 null）"
               }
             }
           }
@@ -2427,6 +2758,331 @@
           "product_id",
           "quantity"
         ]
+      },
+      "OrderCreateRequest": {
+        "type": "object",
+        "description": "创建订单的请求体（字段口径与 createOrderSchema 一致）",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "订单行（1-100 条；product_id 与 bundle_id 二选一）",
+            "items": {
+              "type": "object",
+              "properties": {
+                "product_id": {
+                  "type": "integer",
+                  "description": "商品 id（单品）"
+                },
+                "bundle_id": {
+                  "type": "integer",
+                  "description": "组合包 id（与 product_id 二选一）"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000,
+                  "description": "数量"
+                }
+              },
+              "required": [
+                "quantity"
+              ]
+            }
+          },
+          "contact_name": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "收货人姓名"
+          },
+          "contact_phone": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "收货人电话"
+          },
+          "delivery_address": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "送货地址（完整文本）"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "订单备注"
+          },
+          "referral_code": {
+            "type": "string",
+            "description": "推荐码（选填）"
+          },
+          "address_id": {
+            "type": "integer",
+            "description": "收货地址 id（登录用户选已有地址时传）"
+          },
+          "province": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "district": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "detail_address": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "postal_code": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "online",
+              "points"
+            ]
+          },
+          "checkout_currency": {
+            "type": "string",
+            "enum": [
+              "THB",
+              "USD",
+              "CNY",
+              "MYR"
+            ]
+          },
+          "user_coupon_id": {
+            "type": "integer",
+            "description": "抵扣券 id（选填，下单时核销）"
+          },
+          "client_order_key": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "客户端幂等键（选填）"
+          },
+          "clear_cart": {
+            "type": "boolean",
+            "description": "下单后是否清空购物车"
+          },
+          "terms_accepted": {
+            "type": "boolean",
+            "description": "已同意条款（必须为 true）"
+          },
+          "age_confirmed": {
+            "type": "boolean",
+            "description": "已确认年龄（必须为 true）"
+          }
+        },
+        "required": [
+          "items",
+          "contact_name",
+          "contact_phone",
+          "delivery_address",
+          "terms_accepted",
+          "age_confirmed"
+        ]
+      },
+      "OrderQuoteRequest": {
+        "type": "object",
+        "description": "下单试算的请求体（字段口径与 quoteOrderSchema 一致；只算价不落库）",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "订单行（1-100 条；product_id 与 bundle_id 二选一）",
+            "items": {
+              "type": "object",
+              "properties": {
+                "product_id": {
+                  "type": "integer",
+                  "description": "商品 id（单品）"
+                },
+                "bundle_id": {
+                  "type": "integer",
+                  "description": "组合包 id（与 product_id 二选一）"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000,
+                  "description": "数量"
+                }
+              },
+              "required": [
+                "quantity"
+              ]
+            }
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "online",
+              "points"
+            ]
+          },
+          "checkout_currency": {
+            "type": "string",
+            "enum": [
+              "THB",
+              "USD",
+              "CNY",
+              "MYR"
+            ]
+          },
+          "user_coupon_id": {
+            "type": "integer",
+            "description": "抵扣券 id（选填；试算不核销）"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AddressUpsertRequest": {
+        "type": "object",
+        "description": "新建/编辑收货地址的请求体",
+        "properties": {
+          "contact_name": {
+            "type": "string",
+            "description": "收货人姓名"
+          },
+          "contact_country_code": {
+            "type": "string",
+            "enum": [
+              "+86",
+              "+66",
+              "+60"
+            ],
+            "description": "国家区号"
+          },
+          "contact_phone": {
+            "type": "string",
+            "description": "收货人电话"
+          },
+          "province": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "detail_address": {
+            "type": "string",
+            "description": "详细地址"
+          },
+          "postal_code": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "是否设为默认地址"
+          },
+          "address_type": {
+            "type": "string",
+            "enum": [
+              "home",
+              "office",
+              "other"
+            ],
+            "description": "地址类型（company 是 office 的历史别名，服务端会归一化）"
+          }
+        },
+        "required": [
+          "contact_name",
+          "contact_phone",
+          "detail_address"
+        ]
+      },
+      "ProductBulkContentRequest": {
+        "type": "object",
+        "description": "批量补商品文案的请求体（一次最多 100 个；留空 = 不覆盖原有内容）",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "待补内容的商品列表（1-100 条）",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "商品 id"
+                },
+                "name_th": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "泰文名（留空 = 不覆盖）"
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 2000,
+                  "description": "商品描述（留空 = 不覆盖）"
+                },
+                "description_th": {
+                  "type": "string",
+                  "maxLength": 2000,
+                  "description": "泰文描述（留空 = 不覆盖）"
+                },
+                "description_en": {
+                  "type": "string",
+                  "maxLength": 2000,
+                  "description": "英文描述（留空 = 不覆盖）"
+                }
+              },
+              "required": [
+                "id"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "PasswordResetLinkCheck": {
+        "type": "object",
+        "description": "改密链接校验结果",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "链接是否可用"
+          },
+          "message": {
+            "type": "string",
+            "description": "失效原因（仅链接无效时返回）"
+          },
+          "account": {
+            "type": "string",
+            "description": "账号名（仅链接有效时返回）"
+          },
+          "nickname": {
+            "type": "string",
+            "nullable": true,
+            "description": "昵称（仅链接有效时返回）"
+          }
+        }
+      },
+      "PasswordResetLinkSubmitRequest": {
+        "type": "object",
+        "description": "用改密链接里的令牌设置新密码的请求体（一次性：消费后立即失效）",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "改密链接里的令牌"
+          },
+          "password": {
+            "type": "string",
+            "description": "新密码"
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
       }
     }
   },
@@ -2524,6 +3180,16 @@
           "地址"
         ],
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressUpsertRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "成功",
@@ -2780,6 +3446,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressUpsertRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "成功",
@@ -3709,10 +4385,109 @@
         "tags": [
           "管理端"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "actor_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "主体类型：user/partner/system/anonymous"
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "事件名（模糊匹配）"
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "关联资源类型"
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "开始日期"
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "结束日期"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "行为审计日志",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "logs": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AuditLog"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "description": "总条数"
+                        },
+                        "page": {
+                          "type": "integer",
+                          "description": "当前页码"
+                        },
+                        "pageSize": {
+                          "type": "integer",
+                          "description": "每页条数"
+                        },
+                        "totalPages": {
+                          "type": "integer",
+                          "description": "总页数"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -3755,7 +4530,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -5658,7 +6433,46 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "清理结果",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "removed": {
+                          "type": "integer",
+                          "description": "已删除的过期任务数"
+                        },
+                        "filesRemoved": {
+                          "type": "integer",
+                          "description": "已删除的过期文件数"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -5701,7 +6515,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -5870,7 +6684,82 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "巡检状态",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "生产巡检状态（读服务器上的 logs/health-check.json，不查库）",
+                      "properties": {
+                        "available": {
+                          "type": "boolean",
+                          "description": "是否已跑过巡检"
+                        },
+                        "ok": {
+                          "type": "boolean",
+                          "description": "巡检是否全部通过"
+                        },
+                        "summary": {
+                          "type": "string",
+                          "description": "巡检结论摘要"
+                        },
+                        "failedCount": {
+                          "type": "integer",
+                          "description": "异常项数量"
+                        },
+                        "checks": {
+                          "type": "array",
+                          "description": "逐项巡检结果",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "description": "检查项名称"
+                              },
+                              "ok": {
+                                "type": "boolean",
+                                "description": "是否通过"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "description": "异常原因"
+                              }
+                            }
+                          }
+                        },
+                        "checkedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true,
+                          "description": "巡检完成时间"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -5913,7 +6802,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -6154,7 +7043,63 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "当前管理员",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "description": "管理员 id"
+                        },
+                        "username": {
+                          "type": "string",
+                          "description": "登录名"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "super_admin",
+                            "admin",
+                            "operator"
+                          ],
+                          "description": "角色"
+                        },
+                        "email": {
+                          "type": "string",
+                          "description": "邮箱"
+                        },
+                        "must_reset_password": {
+                          "type": "boolean",
+                          "description": "是否必须先改密"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -6197,7 +7142,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -6208,9 +7153,73 @@
           "管理端"
         ],
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "管理员修改**自己**密码的请求体（校验原密码，且不能与原密码相同）",
+                "properties": {
+                  "old_password": {
+                    "type": "string",
+                    "description": "原密码"
+                  },
+                  "new_password": {
+                    "type": "string",
+                    "description": "新密码（至少 8 位，含字母与数字）"
+                  }
+                },
+                "required": [
+                  "old_password",
+                  "new_password"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "密码修改成功",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "description": "管理员 id"
+                        },
+                        "username": {
+                          "type": "string",
+                          "description": "登录名"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -6253,7 +7262,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -6481,7 +7490,36 @@
         ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "统一响应信封",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/OperationLog"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -6524,7 +7562,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -6537,7 +7575,15 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "操作日志 CSV（含 BOM）",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "description": "操作日志 CSV 文件内容"
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -6580,7 +7626,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -8000,7 +9046,7 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "description": "multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）",
@@ -9574,10 +10620,118 @@
         "tags": [
           "管理端"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "received",
+                "not_received"
+              ]
+            },
+            "description": "核对状态"
+          },
+          {
+            "name": "order_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "retail",
+                "partner"
+              ]
+            },
+            "description": "订单类型"
+          },
+          {
+            "name": "order_no",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "订单号（模糊匹配）"
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "被清时间起"
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "被清时间止"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "对账台账",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "records": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PaymentReconciliationRecord"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "description": "总条数"
+                        },
+                        "page": {
+                          "type": "integer",
+                          "description": "当前页码"
+                        },
+                        "pageSize": {
+                          "type": "integer",
+                          "description": "每页条数"
+                        },
+                        "totalPages": {
+                          "type": "integer",
+                          "description": "总页数"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -9620,7 +10774,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -9642,7 +10796,36 @@
         ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "统一响应信封",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentReconciliationRecord"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -9685,7 +10868,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       },
       "put": {
@@ -9703,9 +10886,75 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "标记核对结论的请求体（只改台账行 —— 不动订单/库存/积分/券）",
+                "properties": {
+                  "reconcile_status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "received",
+                      "not_received"
+                    ],
+                    "description": "核对结论"
+                  },
+                  "received_amount": {
+                    "type": "number",
+                    "description": "实收金额（不填时按状态取应收额）"
+                  },
+                  "bank_ref": {
+                    "type": "string",
+                    "description": "收款凭证号 / 银行流水号"
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "核对备注"
+                  }
+                },
+                "required": [
+                  "reconcile_status"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "统一响应信封",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentReconciliationRecord"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -9748,7 +10997,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -9758,10 +11007,68 @@
         "tags": [
           "管理端"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "received",
+                "not_received"
+              ]
+            },
+            "description": "核对状态"
+          },
+          {
+            "name": "order_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "retail",
+                "partner"
+              ]
+            },
+            "description": "订单类型"
+          },
+          {
+            "name": "order_no",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "订单号（模糊匹配）"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "xlsx"
+              ]
+            },
+            "description": "导出格式（默认 xlsx；csv 给财务对账/ERP 导入）"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "支付对账台账导出文件（默认 xlsx，format=csv 出 CSV）",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "description": "对账台账导出文件（xlsx 或 csv）"
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -9804,7 +11111,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -10342,7 +11649,46 @@
         ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "账号已注销",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "description": "用户 id"
+                        },
+                        "nickname": {
+                          "type": "string",
+                          "description": "匿名化后的昵称"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -10385,7 +11731,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -10523,7 +11869,46 @@
         ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "改密链接",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "description": "一次性改密链接（24 小时内有效）"
+                        },
+                        "expiresInHours": {
+                          "type": "integer",
+                          "description": "链接有效小时数"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -10566,7 +11951,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -10854,7 +12239,7 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "description": "multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）",
@@ -11945,10 +13330,49 @@
         "tags": [
           "用户与认证"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "改密链接里的令牌"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "改密链接校验结果",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PasswordResetLinkCheck"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -11991,7 +13415,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       },
       "post": {
@@ -12000,9 +13424,26 @@
           "用户与认证"
         ],
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetLinkSubmitRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -12045,7 +13486,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -13826,10 +15267,89 @@
         "tags": [
           "其它"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "unreadOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "只看未读"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "通知列表",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "notifications": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Notification"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "description": "总条数"
+                        },
+                        "page": {
+                          "type": "integer",
+                          "description": "当前页码"
+                        },
+                        "pageSize": {
+                          "type": "integer",
+                          "description": "每页条数"
+                        },
+                        "totalPages": {
+                          "type": "integer",
+                          "description": "总页数"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -13872,7 +15392,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -13894,7 +15414,14 @@
         ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -13937,7 +15464,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -13950,7 +15477,42 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "全部标记已读",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "updated": {
+                          "type": "integer",
+                          "description": "本次标记为已读的条数"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -13993,7 +15555,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -14006,7 +15568,42 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "未读通知数",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "unread": {
+                          "type": "integer",
+                          "description": "未读通知条数"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -14049,7 +15646,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -14167,6 +15764,16 @@
           "订单"
         ],
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderCreateRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "成功",
@@ -14189,7 +15796,7 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Order"
+                      "$ref": "#/components/schemas/OrderCreateResponse"
                     }
                   },
                   "required": [
@@ -14475,7 +16082,36 @@
         ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "统一响应信封",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/OrderWithItems"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -14518,7 +16154,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -14648,9 +16284,69 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "客户修改订单备注的请求体（订单进入终态后不能再改）",
+                "properties": {
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "订单备注（最长 500 字）"
+                  }
+                },
+                "required": [
+                  "notes"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "备注已更新",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "description": "订单 id"
+                        },
+                        "notes": {
+                          "type": "string",
+                          "description": "更新后的备注"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -14693,7 +16389,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -14813,6 +16509,16 @@
           "订单"
         ],
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderQuoteRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "成功",
@@ -17292,9 +18998,75 @@
           "商品"
         ],
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductBulkContentRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "批量补内容结果",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "updated": {
+                          "type": "array",
+                          "description": "补成功的商品",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "failed": {
+                          "type": "array",
+                          "description": "失败的商品及原因",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "商品 id"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "description": "失败原因"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -17337,7 +19109,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -17470,7 +19242,66 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "内容完整度汇总",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "description": "在售商品总数"
+                        },
+                        "missingNameTh": {
+                          "type": "integer",
+                          "description": "缺泰文名的商品数"
+                        },
+                        "missingDescription": {
+                          "type": "integer",
+                          "description": "缺描述的商品数"
+                        },
+                        "missingDescriptionTh": {
+                          "type": "integer",
+                          "description": "缺泰文描述的商品数"
+                        },
+                        "missingDescriptionEn": {
+                          "type": "integer",
+                          "description": "缺英文描述的商品数"
+                        },
+                        "blankNameTh": {
+                          "type": "integer",
+                          "description": "泰文名为空串的商品数"
+                        },
+                        "blankDescription": {
+                          "type": "integer",
+                          "description": "描述为空串的商品数"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -17513,7 +19344,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },
@@ -17605,7 +19436,7 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "description": "multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）",
@@ -18471,7 +20302,7 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "description": "multipart/form-data：banner（图片文件）",
@@ -18581,7 +20412,7 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "description": "multipart/form-data：qrcode（图片文件）",
@@ -18691,7 +20522,7 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "description": "multipart/form-data：avatar（图片文件）",
@@ -18802,7 +20633,7 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "description": "multipart/form-data：image（图片文件）",
@@ -19339,10 +21170,49 @@
         "tags": [
           "用户与认证"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "改密链接里的令牌"
+          }
+        ],
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "改密链接校验结果",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PasswordResetLinkCheck"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -19385,7 +21255,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       },
       "post": {
@@ -19394,9 +21264,26 @@
           "用户与认证"
         ],
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetLinkSubmitRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "成功"
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
           },
           "400": {
             "description": "参数错误",
@@ -19439,7 +21326,7 @@
             }
           }
         },
-        "x-schema": "unknown",
+        "x-schema": "defined",
         "x-generated-from": "express-route-table"
       }
     },

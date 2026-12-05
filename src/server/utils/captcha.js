@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import { createSharedStore } from './sharedState.js'
 import { logger } from './logger.js'
+import { JWT_SECRET } from '../config/jwtSecret.js'
 
 /**
  * 自包含滑块拼图验证码（纯 SVG 生成，无需 Redis / 图片处理依赖）
@@ -17,15 +18,64 @@ import { logger } from './logger.js'
  *   同一 token 在 TTL 内无法反复试错/重放
  */
 
-const SECRET =
-  process.env.CAPTCHA_SECRET ||
-  process.env.JWT_SECRET ||
-  'dev-captcha-secret-please-set-CAPTCHA_SECRET'
+/**
+ * 验证码签名密钥
+ * ==============
+ *
+ * ## 为什么不能回退到 JWT_SECRET
+ *
+ * 密钥的**用途隔离**：JWT_SECRET 是登录令牌的签名密钥，泄露 = 任意用户令牌可伪造；
+ * 验证码密钥泄露 = 验证码可被伪造（绕过滑块 → 撞库 / 批量注册）。
+ * 两者共用一把钥匙，等于把两把锁串成一把 —— 生产实际落到的就是这个回退。
+ *
+ * ## 为什么不能留固定字面量
+ *
+ * 'dev-captcha-secret-please-set-CAPTCHA_SECRET' 是**公开在源码里**的：
+ * 拿到代码就能自己签出合法 token，验证码直接形同虚设
+ *（非生产也一样危险 —— 测试/预览环境经常被临时开成公网）。
+ *
+ * ## 现在的口径
+ *
+ *   - 生产：必须显式配置 CAPTCHA_SECRET（≥32 字符），否则**启动失败**
+ *     （与 config/jwtSecret.js 一致：宁可起不来，也不要带着弱密钥对外服务）
+ *   - 非生产：从 JWT_SECRET **派生**一把独立子密钥
+ *     （确定性 → 重启/多实例一致；且不落任何固定字面量）
+ *
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string} 验证码签名密钥
+ */
+/**
+ * 已知占位值 —— 这些是**公开在仓库里**的字面量，当成密钥用等于没有密钥。
+ * env.example 里的示例值也在这里（有人会直接 cp env.example .env）。
+ */
+const CAPTCHA_SECRET_PLACEHOLDERS = new Set([
+  'your-secret-key-here',
+  'your-very-secure-captcha-secret-32+chars'
+])
 
-if (!process.env.CAPTCHA_SECRET) {
-  // 保持回退行为不变（避免破坏现有部署），仅提示应独立配置
-  logger.warn('未配置 CAPTCHA_SECRET，验证码签名回退使用 JWT_SECRET；建议独立配置 CAPTCHA_SECRET 以隔离密钥用途')
+export function resolveCaptchaSecret (env = process.env) {
+  const raw = env.CAPTCHA_SECRET == null ? '' : String(env.CAPTCHA_SECRET).trim()
+  if (raw && !CAPTCHA_SECRET_PLACEHOLDERS.has(raw) && raw.length >= 32) {
+    return raw
+  }
+
+  if (env.NODE_ENV === 'production') {
+    throw new Error(
+      'CAPTCHA_SECRET 环境变量未设置或长度不足 32 字符（且不能为占位值），生产环境无法启动'
+    )
+  }
+
+  // 非生产：派生（不是复用，也没有任何写死的密钥）
+  const base = (env.JWT_SECRET == null ? '' : String(env.JWT_SECRET).trim()) || JWT_SECRET
+  const derived = crypto
+    .createHmac('sha256', base)
+    .update('universal-shop:CAPTCHA_SECRET')
+    .digest('hex')
+  logger.warn('未配置 CAPTCHA_SECRET，已从 JWT_SECRET 派生验证码签名密钥（仅限非生产环境）；正式部署请显式配置')
+  return derived
 }
+
+const SECRET = resolveCaptchaSecret()
 
 const TTL_MS = 5 * 60 * 1000
 

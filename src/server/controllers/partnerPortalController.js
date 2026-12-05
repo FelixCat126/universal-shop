@@ -27,6 +27,54 @@ import { logger } from '../utils/logger.js'
 import { assertPasswordPolicy } from '../utils/passwordPolicy.js'
 import { parseId } from '../utils/params.js'
 import { likeContains } from '../utils/likeSearch.js'
+import { respondDbError } from '../utils/dbInputError.js'
+
+/**
+ * 合作方地址的字段长度上限（与 models/PartnerAddress.js 的列宽一一对应）。
+ *
+ * 为什么要有：原来这些字段只做 String().trim()，超长输入直接撞 PG 的
+ * varchar 长度 → Sequelize 抛异常 → catch 里裸回 500 →
+ * 客户端只看到"服务器内部错误"，完全不知道是自己输入太长。
+ * 零售端（addressController）早就用 utils/dbInputError.js 的 respondDbError
+ * 做了这层翻译，合作方这边漏了 —— 现在补齐，口径一致。
+ */
+const PARTNER_ADDRESS_LIMITS = {
+  recipient_name: 100,
+  phone: 32,
+  province: 100,
+  city: 100,
+  district: 100,
+  postal_code: 10,
+  label: 64
+}
+
+/** 字段名 → 中文提示（给运营看，别甩英文列名） */
+const PARTNER_ADDRESS_FIELD_LABELS = {
+  recipient_name: '收货人',
+  phone: '电话',
+  province: '府',
+  city: '县',
+  district: '子区',
+  postal_code: '邮编',
+  label: '地址标签'
+}
+
+/**
+ * 校验合作方地址的字段长度。
+ * @param {Record<string, unknown>} fields
+ * @returns {string|null} 出错时返回一句人话；没问题返回 null
+ */
+function checkPartnerAddressLengths (fields) {
+  for (const [key, limit] of Object.entries(PARTNER_ADDRESS_LIMITS)) {
+    const value = fields?.[key]
+    if (value === null || value === undefined) continue
+    if (String(value).length > limit) {
+      const label = PARTNER_ADDRESS_FIELD_LABELS[key] || key
+      return `「${label}」超出长度上限（最多 ${limit} 个字符）`
+    }
+  }
+  return null
+}
 
 function genPartnerOrderNo () {
   const r = Math.floor(Math.random() * 9000) + 1000
@@ -915,6 +963,15 @@ class PartnerPortalController {
       const label = body.label != null ? String(body.label).trim() : ''
       const phone_country_code = normalizePartnerPhoneCc(body.phone_country_code)
 
+      // 长度校验：超长输入是**客户端问题**，要回 400 + 一句人话，
+      // 而不是撞数据库列宽后变成 500。
+      const lengthError = checkPartnerAddressLengths({
+        recipient_name, phone, province, city, district, postal_code, label
+      })
+      if (lengthError) {
+        return res.status(400).json({ success: false, message: lengthError })
+      }
+
       /**
        * count→清默认→create 多步写包进同一事务；
        * 先对合作方父行加 FOR UPDATE 锁：仅事务（READ COMMITTED）挡不住并发首建
@@ -946,8 +1003,12 @@ class PartnerPortalController {
       })
       return res.status(201).json({ success: true, data: row })
     } catch (e) {
-      logger.error('PartnerPortalController.createAddress', { err: e?.message, stack: e?.stack })
-      return res.status(500).json({ success: false, message: '保存地址失败' })
+      // 坏输入（超长/格式非法）→ 400 + 人话；其它 → 500（细节只进日志）
+      return respondDbError(res, e, {
+        logLabel: 'PartnerPortalController.createAddress',
+        fallbackMessage: '保存地址失败',
+        logger
+      })
     }
   }
 
@@ -990,6 +1051,20 @@ class PartnerPortalController {
           return { ok: false, status: 400, message: '收货人、电话与详细地址不能为空' }
         }
 
+        // 长度校验（同 createAddress）：超长是客户端问题，回 400 而不是 500
+        const lengthError = checkPartnerAddressLengths({
+          recipient_name: row.recipient_name,
+          phone: row.phone,
+          province: row.province,
+          city: row.city,
+          district: row.district,
+          postal_code: row.postal_code,
+          label: row.label
+        })
+        if (lengthError) {
+          return { ok: false, status: 400, message: lengthError }
+        }
+
         if (body.is_default === true || body.is_default === 'true') {
           await PartnerAddress.update({ is_default: false }, { where: { partner_id }, transaction })
           row.is_default = true
@@ -1004,8 +1079,12 @@ class PartnerPortalController {
       }
       return res.json({ success: true, data: result.row })
     } catch (e) {
-      logger.error('PartnerPortalController.updateAddress', { err: e?.message, stack: e?.stack })
-      return res.status(500).json({ success: false, message: '更新地址失败' })
+      // 坏输入（超长/格式非法）→ 400 + 人话；其它 → 500（细节只进日志）
+      return respondDbError(res, e, {
+        logLabel: 'PartnerPortalController.updateAddress',
+        fallbackMessage: '更新地址失败',
+        logger
+      })
     }
   }
 

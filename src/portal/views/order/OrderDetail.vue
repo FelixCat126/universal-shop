@@ -287,9 +287,16 @@
     <!-- 待支付在线单：再次扫码确认 -->
     <div v-if="onlinePayModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div class="fixed inset-0 bg-black bg-opacity-50" @click="closeOnlinePayDetail"></div>
-      <div class="bg-white p-6 rounded-lg shadow-xl z-10 w-full max-w-md">
+      <div
+        :ref="onlinePayPanelRef"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="order-pay-title"
+        tabindex="-1"
+        class="bg-white p-6 rounded-lg shadow-xl z-10 w-full max-w-md"
+      >
         <div class="text-center">
-          <h3 class="text-lg font-medium mb-4">{{ t('payment.scanToPay') }}</h3>
+          <h3 id="order-pay-title" class="text-lg font-medium mb-4">{{ t('payment.scanToPay') }}</h3>
           <div class="mb-4 p-4 bg-gray-50 rounded-lg">
             <div class="mb-3">
               <div class="text-sm text-gray-600">{{ t('order.amount') }}</div>
@@ -340,8 +347,15 @@
 
     <!-- 申请售后弹窗（第 45 轮） -->
     <div v-if="afterSaleVisible" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div class="w-full max-w-md bg-white rounded-lg shadow-xl p-6">
-        <h3 class="text-lg font-semibold text-gray-900 mb-4">{{ t('afterSale.applyTitle') }}</h3>
+      <div
+        :ref="afterSalePanelRef"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="order-after-sale-title"
+        tabindex="-1"
+        class="w-full max-w-md bg-white rounded-lg shadow-xl p-6"
+      >
+        <h3 id="order-after-sale-title" class="text-lg font-semibold text-gray-900 mb-4">{{ t('afterSale.applyTitle') }}</h3>
         <div class="space-y-4">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('afterSale.type') }}</label>
@@ -425,9 +439,9 @@ import {
   ExclamationCircleIcon,
   ExclamationTriangleIcon
 } from '@heroicons/vue/24/outline'
-import getCurrentLanguageValue from '../../utils/language.js'
 import config from '../../../config/index.js'
 import { formatRecordedOrderAmount, formatLineRecordedFromThb } from '../../utils/orderBillingDisplay.js'
+import { useModalDialog } from '../../composables/useModalDialog.js'
 import { usePortalCurrencyStore, loadPublicConfig } from '../../stores/portalCurrency.js'
 
 const router = useRouter()
@@ -482,6 +496,18 @@ const afterSaleVisible = ref(false)
 const afterSaleSubmitting = ref(false)
 const afterSaleError = ref('')
 const afterSaleForm = reactive({ type: 'refund', reason: '' })
+
+/**
+ * 两个自定义弹窗的无障碍行为（第 8 轮）
+ *
+ * 打开时聚焦第一个可聚焦元素、Esc 关闭、关闭后归还焦点。
+ */
+const { panelRef: onlinePayPanelRef } = useModalDialog(onlinePayModalOpen, () => {
+  onlinePayModalOpen.value = false
+})
+const { panelRef: afterSalePanelRef } = useModalDialog(afterSaleVisible, () => {
+  afterSaleVisible.value = false
+})
 
 /** 可申请售后的订单状态（与后端 afterSaleController 的 REQUESTABLE_STATUSES 一致） */
 const AFTER_SALE_REQUESTABLE = ['paid', 'shipping', 'shipped', 'delivered', 'completed']

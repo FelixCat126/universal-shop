@@ -19,6 +19,7 @@
  *      泰国手机号不能被污染的情况）。
  */
 import fsSync from 'fs'
+import { sanitizeCell } from './sanitizeCell.js'
 
 /**
  * CSV 字段转义。
@@ -29,30 +30,12 @@ export function csvCell (value) {
   if (value === null || value === undefined) return ''
   let s = String(value)
   // 公式注入防护（= + @ | 开头，以及控制字符/零宽字符绕过）
-  s = sanitizeCsvCell(s)
+  s = sanitizeCell(s)
   // 含分隔符/引号/换行 → 用引号包起来，内部引号翻倍
   if (/[",\r\n]/.test(s)) {
     return '"' + s.replace(/"/g, '""') + '"'
   }
   return s
-}
-
-/** 公式注入防护（与 utils/sanitizeCell.js 同一套规则） */
-function sanitizeCsvCell (value) {
-  if (typeof value !== 'string' || value.length === 0) return value
-  const FORMULA_START = /^\s*[=@|]/
-  const SIGN_FORMULA = /^\s*[+-](?![0-9]\s*$)/
-  // eslint-disable-next-line no-control-regex -- 目的就是检测控制字符（它们能被用来绕过前导字符判定）
-  const CONTROL_PREFIX = /^[\x00-\x1f\x7f]/
-  const ZERO_WIDTH = /^[\uFEFF\u200B-\u200D\u2060]/g
-  const probe = value.replace(ZERO_WIDTH, '')
-  if (FORMULA_START.test(probe) || CONTROL_PREFIX.test(probe)) {
-    return `'${value}`
-  }
-  if (/^\s*[+-]/.test(probe) && !/^\s*[+-]?\d+(\.\d+)?\s*$/.test(probe)) {
-    return `'${value}`
-  }
-  return value
 }
 
 /**

@@ -1,0 +1,42 @@
+# 生产每日备份（第 73 轮补进仓库）
+#
+# 为什么它必须进仓库：
+#   它是**每日 02:40 备份的入口** —— 文档（deploy/RUNTIME.md、docs/backup-and-restore.md）
+#   都在引用 universal-shop-backup.timer，但这两个单元文件**从来没进过仓库**：
+#   服务器上是手工写的，仓库里没有 → 换机器、重装、交接时全靠回忆，
+#   而且"巡检要检查它是否 active"也没有基准文件可对。
+#
+# 凭据（OSS AK / 桶名 / 异地目录）**走 EnvironmentFile**，不写进单元文件：
+#   EnvironmentFile=-/etc/universal-shop/backup.env
+#   前面的 "-" 表示"文件不存在也不报错" —— 没配凭据时备份照常跑（只是跳过上传）。
+#
+# 安装（服务器上，root）：
+#   mkdir -p /etc/universal-shop
+#   cp deploy/systemd/universal-shop-backup.{service,timer} /etc/systemd/system/
+#   # 凭据（可选）：
+#   #   printf 'OSS_ACCESS_KEY_ID=xxx\nOSS_ACCESS_KEY_SECRET=yyy\nOSS_BUCKET=my-bucket\n' \
+#   #     > /etc/universal-shop/backup.env && chmod 600 /etc/universal-shop/backup.env
+#   systemctl daemon-reload
+#   systemctl enable --now universal-shop-backup.timer
+#   systemctl list-timers universal-shop-backup.timer
+[Unit]
+Description=Universal Shop daily backup (PostgreSQL dump + uploads + offsite copy)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# 第 73 轮起代码在 releases/<版本>/ 里，current 软链指向当前版本
+# —— 单元必须从 current 跑，否则会拿到"上一次部署"的脚本。
+# ⚠️ 还没迁移到新结构的服务器：把这一行改回 /home/app/universal-shop-v1.2.0
+WorkingDirectory=/home/app/universal-shop-v1.2.0/current
+# 凭据走 EnvironmentFile（不存在也不报错）
+EnvironmentFile=-/etc/universal-shop/backup.env
+# PG 跑在容器里：宿主没有 pg_dump，必须显式告诉 pg-lib.sh 容器名
+# （否则它会去探测同名容器，探测失败就会跳过备份 —— 第 71 轮踩过）
+Environment=PG_CONTAINER=universal-shop-pg
+# 输出同时进 journal 和 logs/backup.log（人工排查用）
+ExecStart=/bin/bash -c 'mkdir -p logs && bash scripts/db/backup-prod.sh 2>&1 | tee logs/backup.log'
+User=root
+StandardOutput=journal
+StandardError=journal

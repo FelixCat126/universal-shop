@@ -19,6 +19,7 @@ export default {
   },
   login: {
     accountDisabled: '账号已被停用，请联系管理员',
+    sessionExpired: '登录状态已失效，请重新登录',
     title: '合作方登录',
 
   subtitle: '批发订货 · 专属价格与账期',

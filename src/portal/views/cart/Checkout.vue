@@ -228,9 +228,11 @@
                     type="text"
                     class="block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                     :class="{ 'border-red-500': errors.contact_name }"
+                    :aria-invalid="!!errors.contact_name"
+                    :aria-describedby="errors.contact_name ? 'checkout-name-error' : undefined"
                     :placeholder="t('order.contactNamePlaceholder')"
                   />
-                  <p v-if="errors.contact_name" class="text-red-500 text-xs mt-1">
+                  <p v-if="errors.contact_name" id="checkout-name-error" role="alert" class="text-red-500 text-xs mt-1">
                     {{ errors.contact_name }}
                   </p>
                 </div>
@@ -254,9 +256,11 @@
                         type="tel"
                         class="block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                         :class="{ 'border-red-500': errors.contact_phone }"
+                        :aria-invalid="!!errors.contact_phone"
+                        :aria-describedby="errors.contact_phone ? 'checkout-phone-error' : undefined"
                         :placeholder="t('common.phoneInputPlaceholder')"
                       />
-                      <p v-if="errors.contact_phone" class="text-red-500 text-xs mt-1">
+                      <p v-if="errors.contact_phone" id="checkout-phone-error" role="alert" class="text-red-500 text-xs mt-1">
                         {{ errors.contact_phone }}
                       </p>
                     </div>
@@ -289,9 +293,11 @@
                   rows="3"
                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   :class="{ 'border-red-500': errors.detail_address }"
+                  :aria-invalid="!!errors.detail_address"
+                  :aria-describedby="errors.detail_address ? 'checkout-address-error' : undefined"
                   :placeholder="t('order.detailAddressPlaceholder')"
                 ></textarea>
-                <p v-if="errors.detail_address" class="text-red-500 text-xs mt-1">
+                <p v-if="errors.detail_address" id="checkout-address-error" role="alert" class="text-red-500 text-xs mt-1">
                   {{ errors.detail_address }}
                 </p>
               </div>
@@ -655,9 +661,16 @@
     <!-- 支付二维码模态框 -->
     <div v-if="showPaymentModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div class="fixed inset-0 bg-black bg-opacity-50" @click="cancelOnlinePayment"></div>
-      <div class="bg-white p-6 rounded-lg shadow-xl z-10 w-full max-w-md">
+      <div
+        :ref="paymentPanelRef"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="checkout-pay-title"
+        tabindex="-1"
+        class="bg-white p-6 rounded-lg shadow-xl z-10 w-full max-w-md"
+      >
         <div class="text-center">
-          <h3 class="text-lg font-medium mb-4">{{ t('payment.scanToPay') }}</h3>
+          <h3 id="checkout-pay-title" class="text-lg font-medium mb-4">{{ t('payment.scanToPay') }}</h3>
           
           <!-- 订单金额 -->
           <div class="mb-4 p-4 bg-gray-50 rounded-lg">
@@ -804,6 +817,7 @@ import getCurrentLanguageValue from '../../utils/language.js'
 import CountrySelector from '../../components/CountrySelector.vue'
 import ThailandAddressSelector from '../../components/ThailandAddressSelector.vue'
 import { validatePhoneI18n } from '../../utils/phoneValidation.js'
+import { useModalDialog } from '../../composables/useModalDialog.js'
 import { extractListFromResponse } from '../../utils/responseData.js'
 
 // 国际化
@@ -1329,7 +1343,7 @@ const loadPointsBalance = async () => {
 }
 
 // 处理订单国家变更
-const handleOrderCountryChange = (country) => {
+const handleOrderCountryChange = () => {
   // 当国家变更时，清空手机号以避免格式错误
   orderForm.contact_phone = ''
 }
@@ -1487,30 +1501,17 @@ const handleSubmitOrder = async () => {
     return
   }
 
-  // 游客下单：检查手机号是否已注册
-  if (!userStore.isLoggedIn) {
-    try {
-      // 带上国家区号：唯一键是 (country_code, phone)，
-      // 只按号码查会把"同号不同区号"的另一个账号误判成已注册 → 白拦游客下单
-      const response = await api.get(
-        `/users/check-phone/${encodeURIComponent(orderForm.contact_phone.trim())}`,
-        { params: { country_code: orderForm.contact_country_code } }
-      )
-      if (response.data.success && response.data.data.exists) {
-        showMessage(t('user.phoneRegisteredLoginFirst'), 'error')
-        // 可以选择跳转到登录页面
-        trackTimer(setTimeout(() => {
-          if (router.currentRoute.value.name === 'Checkout') router.push('/login')
-        }, 2000))
-        return
-      }
-    } catch (error) {
-      console.error('检查手机号失败:', error)
-      // 如果检查失败，允许继续下单（可能是网络问题）
-      console.warn('手机号检查失败，允许继续下单')
-    }
-  }
-
+  //
+  // ⚠️ 这里原来还有一段「游客下单前查手机号是否已注册」的预检，**已删除**（第 8 轮）。
+  //
+  // 原因：后端为了堵住「公开手机号枚举 oracle」，把
+  // GET /api/users/check-phone/:phone 改成了**恒定形状**
+  // （{ exists: false, registered: null, ... }，不查库、不泄露是否注册过）
+  // → 那段预检**永远不会再触发**（exists 恒为 false），只是一次白跑的网络请求。
+  //
+  // 真正的拦截在服务端：POST /api/orders 时游客手机号已注册会被拒
+  // （「该手机号已被注册，无法自动注册」）→ 见 submitOrder 里的处理。
+  
   // 积分换购：直接提交订单（金额记为 0，后端扣积分）
   if (orderForm.payment_method === 'points') {
     if (pointsOptionDisabled.value) {
@@ -1522,6 +1523,46 @@ const handleSubmitOrder = async () => {
   }
 
   await submitOrder()
+}
+
+/**
+ * 服务端「这个手机号已经注册过了」的业务错误（第 8 轮）
+ *
+ * ## 背景
+ *
+ * 结算页原来有一段「游客下单前查手机号是否已注册」的预检
+ * （GET /api/users/check-phone/:phone）。后端为了堵住「公开手机号枚举 oracle」，
+ * 把那个接口改成了**恒定形状**（exists 恒为 false）→ 预检**永远不会触发**，
+ * 只是一次白跑的网络请求 → 已删除（第 8 轮）。
+ *
+ * 真正的拦截在服务端：POST /api/orders 时，游客手机号若已注册会被拒
+ * （userController.createUserForOrder 抛「该手机号已被注册，无法自动注册」）。
+ *
+ * ## 为什么还认得出来
+ *
+ * 服务端没给错误码，只有中文 message。界面不是中文时 serverMessageLocale 会把
+ * 那句中文**降级**（message 被删、原文挪进 messageRaw）——
+ * 原文**不丢**，所以内部判断仍然可靠；
+ * 但**上屏的永远是本地化文案**（不会给泰文/英文用户甩一句中文）。
+ */
+const PHONE_REGISTERED_PATTERN = /已被注册|无法自动注册/
+
+/** 这份响应是不是「手机号已注册」 */
+const isPhoneRegisteredError = (data) => {
+  if (!data || typeof data !== 'object') return false
+  // 第 84 轮：服务端给了结构化 code 就按 code 判（不再依赖中文原文）
+  if (data.code === 'PHONE_ALREADY_REGISTERED') return true
+  // 兼容老服务端 / 滚动发布窗口：仍认中文原文（降级后 messageRaw 里还在）
+  const raw = data.messageRaw || data.message || ''
+  return PHONE_REGISTERED_PATTERN.test(String(raw))
+}
+
+/** 「手机号已注册」→ 本地化提示 + 引导去登录（游客没法自动注册了） */
+const showPhoneRegisteredHint = () => {
+  showMessage(t('user.phoneRegisteredLoginFirst'), 'error')
+  trackTimer(setTimeout(() => {
+    if (router.currentRoute.value.name === 'Checkout') router.push('/login')
+  }, 2000))
 }
 
 // 实际提交订单
@@ -1650,6 +1691,13 @@ const submitOrder = async () => {
     } else {
       // 提交失败保持同一幂等键：用户点重试时被后端幂等去重，避免产生重复订单（设计意图）
       /**
+       * 游客手机号已注册 → 服务端拒绝自动注册（第 8 轮：预检已删，拦截挪到这里）
+       */
+      if (isPhoneRegisteredError(response.data)) {
+        showPhoneRegisteredHint()
+        return
+      }
+      /**
        * 第 48 轮：服务端返回字段级错误时，**标到对应表单项**，
        * 并且提示语说清楚是哪个字段（而不是笼统一句"提交失败"）。
        */
@@ -1663,6 +1711,13 @@ const submitOrder = async () => {
   } catch (error) {
     // 网络/服务器错误同样保持幂等键不变，重试才会被后端去重
     console.error('提交订单失败:', error)
+    /**
+     * 游客手机号已注册 → 服务端拒绝自动注册（第 8 轮：预检已删，拦截挪到这里）
+     */
+    if (isPhoneRegisteredError(error.response?.data)) {
+      showPhoneRegisteredHint()
+      return
+    }
     const serverMessage = error.response?.data?.message
     /**
      * 第 48 轮：不要把 axios 的原文（"Network Error" / "timeout of 10000ms exceeded"）
@@ -1711,8 +1766,18 @@ const cancelOnlinePayment = () => {
   router.push({ path: '/profile', query: { tab: 'orders' } })
 }
 
+/**
+ * 支付二维码弹窗的无障碍行为（第 8 轮）
+ *
+ * 打开时聚焦第一个可聚焦元素、Esc 关闭、关闭后归还焦点。
+ * Esc 只**关弹窗**（不触发取消付款的副作用 —— 那是点遮罩/取消按钮的事）。
+ */
+const { panelRef: paymentPanelRef } = useModalDialog(showPaymentModal, () => {
+  showPaymentModal.value = false
+})
+
 // 处理二维码加载错误
-const handleQRCodeError = (event) => {
+const handleQRCodeError = () => {
   console.warn('支付二维码加载失败，显示默认内容')
   paymentQRCode.value = null
 }

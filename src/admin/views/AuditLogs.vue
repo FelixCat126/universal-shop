@@ -81,6 +81,7 @@
       <el-table
         :data="logs"
         v-loading="loading"
+        :aria-busy="loading"
         border
         stripe
         style="width: 100%"
@@ -175,8 +176,21 @@ const formatTime = (dateString) => {
   return d.toLocaleString(locale.value)
 }
 
+/**
+ * 请求序号守卫（第 8 轮）
+ *
+ * 以前这里是 `if (loading.value) return` —— **在途就丢弃新请求**：
+ * 用户改了筛选条件、旧请求还在飞 → 新请求被整个丢掉 →
+ * 表格显示**旧筛选结果**，而筛选器上显示的是**新条件**（对不上）。
+ *
+ * 现在改成序号守卫：**丢弃过期响应**，而不是丢弃新请求。
+ * 与 admin Products.vue / Orders.vue 同一套模式。
+ */
+let auditLogLoadSeq = 0
+
 const loadLogs = async () => {
-  if (loading.value) return
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++auditLogLoadSeq
   loading.value = true
   try {
     const params = {
@@ -190,6 +204,7 @@ const loadLogs = async () => {
     }
     const res = await auditLogAPI.list(params)
     const data = res.data
+    if (seq !== auditLogLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     if (data.success) {
       logs.value = data.data.logs || []
       pagination.total = data.data.total || 0
@@ -200,7 +215,7 @@ const loadLogs = async () => {
     console.error('加载行为审计日志失败:', error)
     ElMessage.error(t('auditLogs.messages.loadFailed'))
   } finally {
-    loading.value = false
+    if (seq === auditLogLoadSeq) loading.value = false
   }
 }
 

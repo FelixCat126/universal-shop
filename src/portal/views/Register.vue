@@ -29,9 +29,11 @@
                 maxlength="50"
                 class="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                 :class="{ 'border-red-300': errors.nickname }"
+                :aria-invalid="!!errors.nickname"
+                :aria-describedby="errors.nickname ? 'register-nickname-error' : undefined"
                 :placeholder="t('user.nicknamePlaceholder')"
               >
-              <p v-if="errors.nickname" class="mt-1 text-xs text-red-600">{{ errors.nickname }}</p>
+              <p v-if="errors.nickname" id="register-nickname-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.nickname }}</p>
             </div>
           </div>
 
@@ -58,9 +60,11 @@
                   :maxlength="currentCountry?.phoneLengthMax || 11"
                   class="block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   :class="{ 'border-red-300': errors.phone }"
+                  :aria-invalid="!!errors.phone"
+                  :aria-describedby="errors.phone ? 'register-phone-error' : undefined"
                   :placeholder="t('user.phoneInputPlaceholder', { length: currentCountry?.phoneLengthText || '11' })"
                 >
-                <p v-if="errors.phone" class="mt-1 text-xs text-red-600">{{ errors.phone }}</p>
+                <p v-if="errors.phone" id="register-phone-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.phone }}</p>
               </div>
             </div>
             <p v-if="currentCountry" class="mt-1 text-xs text-gray-500">
@@ -80,9 +84,11 @@
                 type="email"
                 class="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                 :class="{ 'border-red-300': errors.email }"
+                :aria-invalid="!!errors.email"
+                :aria-describedby="errors.email ? 'register-email-error' : undefined"
                 :placeholder="t('user.emailPlaceholder')"
               >
-              <p v-if="errors.email" class="mt-1 text-xs text-red-600">{{ errors.email }}</p>
+              <p v-if="errors.email" id="register-email-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.email }}</p>
             </div>
           </div>
 
@@ -100,9 +106,11 @@
                 required
                 class="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                 :class="{ 'border-red-300': errors.password }"
+                :aria-invalid="!!errors.password"
+                :aria-describedby="errors.password ? 'register-password-error' : undefined"
                 :placeholder="t('user.passwordPlaceholder')"
               >
-              <p v-if="errors.password" class="mt-1 text-xs text-red-600">{{ errors.password }}</p>
+              <p v-if="errors.password" id="register-password-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.password }}</p>
             </div>
           </div>
 
@@ -119,9 +127,11 @@
                 required
                 class="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                 :class="{ 'border-red-300': errors.confirmPassword }"
+                :aria-invalid="!!errors.confirmPassword"
+                :aria-describedby="errors.confirmPassword ? 'register-confirm-error' : undefined"
                 :placeholder="t('user.confirmPasswordPlaceholder')"
               >
-              <p v-if="errors.confirmPassword" class="mt-1 text-xs text-red-600">{{ errors.confirmPassword }}</p>
+              <p v-if="errors.confirmPassword" id="register-confirm-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.confirmPassword }}</p>
             </div>
           </div>
 
@@ -267,7 +277,7 @@ const currentCountry = computed(() => {
 })
 
 // 处理国家变更
-const handleCountryChange = (country) => {
+const handleCountryChange = () => {
   // 当国家变更时，清空手机号以避免格式错误
   form.phone = ''
   // 清除手机号相关错误

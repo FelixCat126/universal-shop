@@ -21,6 +21,7 @@
       <el-table 
         :data="administrators" 
         v-loading="loading"
+        :aria-busy="loading"
         stripe
         border
         table-layout="fixed"
@@ -385,11 +386,17 @@ const isProtectedAdmin = (admin) => {
   return false
 }
 
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let operatorLoadSeq = 0
+
 const loadAdmins = async () => {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++operatorLoadSeq
   try {
     loading.value = true
     const res = await adminStore.apiRequest('/api/admin/administrators?limit=200')
     const data = await res.json()
+    if (seq !== operatorLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     if (data.success) {
       administrators.value = data.data.administrators
     } else {
@@ -399,7 +406,7 @@ const loadAdmins = async () => {
     console.error('加载管理员列表失败:', error)
     ElMessage.error(t('operators.messages.loadFailed'))
   } finally {
-    loading.value = false
+    if (seq === operatorLoadSeq) loading.value = false
   }
 }
 

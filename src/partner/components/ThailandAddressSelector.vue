@@ -52,12 +52,29 @@
       />
     </div>
 
-    <div v-if="loading" class="text-center text-gray-500 text-sm py-1">{{ t('common.loading') }}…</div>
+    <div v-if="loading" class="text-center text-gray-500 text-sm py-1" aria-busy="true">{{ t('common.loading') }}…</div>
+
+    <!--
+      加载失败（第 8 轮）
+
+      以前失败**只把数组清空**，没有任何提示 → 用户看到一个**空下拉**，
+      也不知道能不能重试（地址是下单必填项）。
+    -->
+    <div v-if="loadError" class="text-sm text-red-600 flex items-center gap-2" role="alert">
+      <span>{{ loadError }}</span>
+      <button
+        type="button"
+        class="underline underline-offset-2 hover:opacity-80 font-medium"
+        @click="retryLoad"
+      >
+        {{ t('common.retry') }}
+      </button>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import config from '../../config/index.js'
 
@@ -81,7 +98,25 @@ const selectedDistrict = ref(0)
 const selectedSubDistrict = ref(0)
 const postalCode = ref('')
 
-const loading = ref(false)
+/**
+ * 三层各自控制 loading（第 8 轮）
+ *
+ * 以前三层共用一个 `loading` ref → 先返回的请求把 loading 置 false，
+ * 后到的请求还在飞，界面却显示"加载完成"（下拉是空的）。
+ */
+const provincesLoading = ref(false)
+const districtsLoading = ref(false)
+const subDistrictsLoading = ref(false)
+
+/** 任一层在途 → 整个选择器禁用 */
+const loading = computed(() =>
+  provincesLoading.value || districtsLoading.value || subDistrictsLoading.value
+)
+
+/** 加载失败提示（空 = 没失败） */
+const loadError = ref('')
+/** 失败的是哪一层（重试时只重试那一层） */
+const failedLevel = ref('')
 
 async function fetchJsonPath (path) {
   const url = config.buildApiUrl(path.startsWith('/') ? path : `/${path}`)
@@ -90,13 +125,26 @@ async function fetchJsonPath (path) {
 }
 
 async function fetchProvinces () {
-  loading.value = true
+  provincesLoading.value = true
+  loadError.value = ''
+  failedLevel.value = ''
   try {
     const q = encodeURIComponent(locale.value || 'zh-CN')
     const json = await fetchJsonPath(`/administrative-regions/provinces?locale=${q}`)
-    if (json.success) provinces.value = json.data || []
+    if (json?.success) {
+      provinces.value = json.data || []
+    } else {
+      provinces.value = []
+      loadError.value = t('common.loadFailed')
+      failedLevel.value = 'provinces'
+    }
+  } catch (err) {
+    console.error('[partner-address] 加载省份失败:', err)
+    provinces.value = []
+    loadError.value = t('common.loadFailed')
+    failedLevel.value = 'provinces'
   } finally {
-    loading.value = false
+    provincesLoading.value = false
   }
 }
 
@@ -105,14 +153,26 @@ async function fetchDistricts (provinceId) {
     districts.value = []
     return
   }
-  loading.value = true
+  districtsLoading.value = true
+  loadError.value = ''
+  failedLevel.value = ''
   try {
     const q = encodeURIComponent(locale.value || 'zh-CN')
     const json = await fetchJsonPath(`/administrative-regions/provinces/${provinceId}/districts?locale=${q}`)
-    if (json.success) districts.value = json.data || []
-    else districts.value = []
+    if (json?.success) {
+      districts.value = json.data || []
+    } else {
+      districts.value = []
+      loadError.value = t('common.loadFailed')
+      failedLevel.value = 'districts'
+    }
+  } catch (err) {
+    console.error('[partner-address] 加载市区失败:', err)
+    districts.value = []
+    loadError.value = t('common.loadFailed')
+    failedLevel.value = 'districts'
   } finally {
-    loading.value = false
+    districtsLoading.value = false
   }
 }
 
@@ -121,15 +181,34 @@ async function fetchSubDistricts (districtId) {
     subDistricts.value = []
     return
   }
-  loading.value = true
+  subDistrictsLoading.value = true
+  loadError.value = ''
+  failedLevel.value = ''
   try {
     const q = encodeURIComponent(locale.value || 'zh-CN')
     const json = await fetchJsonPath(`/administrative-regions/districts/${districtId}/sub-districts?locale=${q}`)
-    if (json.success) subDistricts.value = json.data || []
-    else subDistricts.value = []
+    if (json?.success) {
+      subDistricts.value = json.data || []
+    } else {
+      subDistricts.value = []
+      loadError.value = t('common.loadFailed')
+      failedLevel.value = 'subDistricts'
+    }
+  } catch (err) {
+    console.error('[partner-address] 加载子区失败:', err)
+    subDistricts.value = []
+    loadError.value = t('common.loadFailed')
+    failedLevel.value = 'subDistricts'
   } finally {
-    loading.value = false
+    subDistrictsLoading.value = false
   }
+}
+
+/** 失败后重试：只重试失败的那一层（第 8 轮） */
+function retryLoad () {
+  if (failedLevel.value === 'districts') return fetchDistricts(selectedProvince.value)
+  if (failedLevel.value === 'subDistricts') return fetchSubDistricts(selectedDistrict.value)
+  return fetchProvinces()
 }
 
 function emitChange () {

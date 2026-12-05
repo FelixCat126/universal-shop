@@ -101,6 +101,36 @@
         <span class="content-chip__count">{{ contentSummary.missingDescription }}</span>
       </button>
       <!--
+        第 82 轮：多语言描述（第 79 轮加的 description_th / description_en）。
+
+        以前汇总口径只认 name_th / description → 运营在汇总条上**看不到**
+        "还差泰文描述 / 英文描述的商品"，补这两种内容在后台没有入口。
+        口径与接口的 CONTENT_CLAUSES 是同一张表，数字与筛出来的条数必然一致。
+
+        故意**不做**「无值 / 空串」拆分：这两列的四个写入路径都把空串归一成 NULL，
+        拆出来的"空串"那一档永远是 0 —— 摆两个恒为 0 的入口只会误导运营。
+      -->
+      <button
+        type="button"
+        class="content-chip"
+        :class="{ 'is-active': searchForm.content === 'missing_description_th' }"
+        :title="t('products.contentOptions.missingDescriptionTh')"
+        @click="toggleContentFilter('missing_description_th')"
+      >
+        <span class="content-chip__label">{{ t('products.contentOptions.missingDescriptionTh') }}</span>
+        <span class="content-chip__count">{{ contentSummary.missingDescriptionTh }}</span>
+      </button>
+      <button
+        type="button"
+        class="content-chip"
+        :class="{ 'is-active': searchForm.content === 'missing_description_en' }"
+        :title="t('products.contentOptions.missingDescriptionEn')"
+        @click="toggleContentFilter('missing_description_en')"
+      >
+        <span class="content-chip__label">{{ t('products.contentOptions.missingDescriptionEn') }}</span>
+        <span class="content-chip__count">{{ contentSummary.missingDescriptionEn }}</span>
+      </button>
+      <!--
         第 67 轮：把"缺"拆成两种 —— **连这一列都没有**（NULL）与
         **有这一列但是空的**（''）。两者的修法不一样：
         前者要补写，后者要么补写要么清掉（免得看着像填过）。
@@ -165,7 +195,7 @@
       subject-key="name"
       :hint="t('products.csvHint')"
       :valid-columns="productCsvColumns"
-      @imported="loadProducts"
+      @imported="reloadAfterWrite"
     />
 
     <div class="table-section">
@@ -195,49 +225,78 @@
           {{ t('common.delete') }}
         </el-button>
         <!--
-          批量补泰文名（第 69 轮）：
+          批量补内容（第 69 轮做泰文名；第 83 轮扩到四个字段）：
           生产上 17 个商品缺泰文名，一个一个开弹窗填就是 17 次进出。
           这里把选中的商品摆在一个对话框里逐行填，一次提交。
-          （描述那种长文本不适合在表格里填 —— 那个走 CSV 往返。）
+          描述的三种语言也在这里补 —— 以前只能走 CSV 往返。
         -->
-        <el-button size="small" type="primary" plain @click="openBulkNameTh">
-          {{ t('products.bulkFillNameTh') }}
+        <el-button size="small" type="primary" plain @click="openBulkContent">
+          {{ t('products.bulkFillContent') }}
         </el-button>
       </div>
 
       <!--
-        批量补泰文名的对话框（第 69 轮）
-        每个商品一行：左边是中文名（让运营对得上货），右边一个输入框。
+        批量补内容的对话框（第 69 轮 / 第 83 轮扩字段）
+        每个商品一块：中文名（让运营对得上货）+ 四个输入框。
+
+        data-testid 沿用旧名 bulk-name-th-row —— 第 69 轮的 e2e 依赖它，
+        改名要同步改那条 spec，收益只是"名字好看"，不值。
       -->
       <el-dialog
-        v-model="bulkNameThVisible"
-        :title="t('products.bulkFillNameTh')"
-        width="min(680px, 94vw)"
+        v-model="bulkContentVisible"
+        :title="t('products.bulkFillContent')"
+        width="min(760px, 94vw)"
         :close-on-click-modal="false"
       >
-        <p class="text-sm text-gray-500 mb-3">{{ t('products.bulkFillNameThHint') }}</p>
-        <div class="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
+        <p class="text-sm text-gray-500 mb-3">{{ t('products.bulkFillContentHint') }}</p>
+        <div class="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
           <div
-            v-for="row in bulkNameThRows"
+            v-for="row in bulkContentRows"
             :key="row.id"
             :data-testid="'bulk-name-th-row'"
             :data-id="row.id"
-            class="flex items-center gap-3"
+            class="border-b border-gray-100 pb-3 last:border-b-0"
           >
-            <span class="text-sm text-gray-700 w-40 shrink-0 truncate" :title="row.name">{{ row.name }}</span>
+            <div class="text-sm font-medium text-gray-700 mb-1 truncate" :title="row.name">{{ row.name }}</div>
             <el-input
               v-model="row.name_th"
               size="small"
-              :placeholder="t('products.bulkFillNameThPlaceholder')"
+              :placeholder="t('products.bulkFillContentNameTh')"
               maxlength="200"
-              class="flex-1"
+            />
+            <el-input
+              v-model="row.description"
+              type="textarea"
+              :rows="2"
+              size="small"
+              class="mt-1"
+              :placeholder="t('products.bulkFillContentDescription')"
+              maxlength="2000"
+            />
+            <el-input
+              v-model="row.description_th"
+              type="textarea"
+              :rows="2"
+              size="small"
+              class="mt-1"
+              :placeholder="t('products.bulkFillContentDescriptionTh')"
+              maxlength="2000"
+            />
+            <el-input
+              v-model="row.description_en"
+              type="textarea"
+              :rows="2"
+              size="small"
+              class="mt-1"
+              :placeholder="t('products.bulkFillContentDescriptionEn')"
+              maxlength="2000"
             />
           </div>
         </div>
         <template #footer>
-          <el-button @click="bulkNameThVisible = false">{{ t('common.cancel') }}</el-button>
-          <el-button type="primary" :loading="bulkContentSaving" @click="saveBulkNameTh">
-            {{ t('products.bulkFillNameThSave') }}
+          <el-button @click="bulkContentVisible = false">{{ t('common.cancel') }}</el-button>
+          <el-button type="primary" :loading="bulkContentSaving" @click="saveBulkContent">
+            {{ t('products.bulkFillContentSave') }}
           </el-button>
         </template>
       </el-dialog>
@@ -247,6 +306,7 @@
         :data="filteredProducts"
         style="width: 100%"
         v-loading="loading"
+        :aria-busy="loading"
         row-key="id"
         border
         stripe
@@ -774,6 +834,29 @@ export default {
     }
 
     /**
+     * 写操作之后刷新列表 **和** 内容完整度汇总（第 82 轮）。
+     *
+     * ## 为什么需要它
+     *
+     * 汇总条是**全量口径**（不受分页/筛选影响），单独一个接口。
+     * 以前只有「批量补泰文名」和进页面时会重新拉它 —— 单条保存、删除、恢复、
+     * CSV 导入之后**数字不动**：运营刚补完一个泰文描述，汇总条还写着
+     * 「缺泰文描述 17」，他会以为没保存上（或者再补一遍）。
+     *
+     * ## 为什么不是所有 loadProducts() 都带上
+     *
+     * 汇总只数"**未删除**的商品缺什么内容"：不看库存、也不看在售状态。
+     * 所以翻页 / 搜索 / 调库存**不影响**它，带上只是多一次请求；
+     * 而"商品集合或内容真的变了"的写路径才走这里 ——
+     * 单条保存 / 删除 / 恢复、批量操作（`action` 可以是 `delete` 软删）、
+     * 批量补内容、CSV 导入。
+     */
+    const reloadAfterWrite = async () => {
+      await loadProducts()
+      await loadContentSummary()
+    }
+
+    /**
      * 点汇总条上的数字 → 切到那个筛选（再点一次取消）。
      *
      * 用 searchForm 走**持久化筛选**：运营离开再回来，筛选还在
@@ -840,7 +923,6 @@ export default {
 
     // 产品数据
     const products = ref([])
-    const originalProducts = ref([]) // 用于存储完整的产品列表
 
     // 表单验证规则
     const productRules = {
@@ -1054,14 +1136,14 @@ export default {
           const response = await productAPI.updateProduct(productForm.id, productForm)
           if (response.data.success) {
             ElMessage.success(t('products.messages.updateSuccess'))
-            loadProducts() // 重新加载产品列表
+            reloadAfterWrite() // 列表 + 内容完整度汇总（第 82 轮）
           }
         } else {
           // 添加产品
           const response = await productAPI.createProduct(productForm)
           if (response.data.success) {
             ElMessage.success(t('products.messages.addSuccess'))
-            loadProducts() // 重新加载产品列表
+            reloadAfterWrite() // 列表 + 内容完整度汇总（第 82 轮）
           }
         }
 
@@ -1093,7 +1175,7 @@ export default {
         const response = await productAPI.deleteProduct(product.id)
         if (response.data.success) {
           ElMessage.success(t('products.messages.deleteSuccess'))
-          loadProducts() // 重新加载产品列表
+          reloadAfterWrite() // 软删会改变汇总的 total（第 82 轮）
         }
       } catch (error) {
         if (error === 'cancel') {
@@ -1123,7 +1205,7 @@ export default {
         const response = await productAPI.restoreProduct(product.id)
         if (response.data.success) {
           ElMessage.success(t('products.messages.restoreSuccess'))
-          loadProducts()
+          reloadAfterWrite() // 恢复会改变汇总的 total（第 82 轮）
         }
       } catch (error) {
         if (error === 'cancel') return
@@ -1210,7 +1292,7 @@ export default {
       loadProducts()
     }
 
-    const handleImageSuccess = (response, file) => {
+    const handleImageSuccess = (response) => {
       imageUploading.value = false
       imageProgress.value = 100
       if (response.success) {
@@ -1236,10 +1318,10 @@ export default {
       }
     }
 
-    const handleImageError = (error, file) => {
+    const handleImageError = (error) => {
       imageUploading.value = false
       console.error('图片上传失败:', error)
-      ElMessage.error(t('products.image.uploadFailed') + '，请重试')
+      ElMessage.error(t('products.image.uploadFailed') + '，' + t('common.pleaseRetry'))
     }
 
     const clearImage = () => {
@@ -1254,29 +1336,50 @@ export default {
     const selectedProductIds = ref([])
 
     /**
-     * 批量补泰文名（第 69 轮）
+     * 批量补内容（第 69 轮做泰文名；第 83 轮扩到四个字段）。
+     *
+     * 接口 `PATCH /products/bulk-content` 早就支持四个字段
+     * （name_th / description / description_th / description_en），
+     * 但这个弹窗以前**只填泰文名** → 补描述只能走 CSV 往返。
      */
-    const bulkNameThVisible = ref(false)
-    const bulkNameThRows = ref([])
+    const bulkContentVisible = ref(false)
+    const bulkContentRows = ref([])
     const bulkContentSaving = ref(false)
 
-    const openBulkNameTh = () => {
-      // 只带"确实缺泰文名"的行，已经填过的预填原值（运营能看见、改）
+    /** 弹窗里能填的字段（与接口口径一致：留空 = 不动它） */
+    const BULK_CONTENT_FIELDS = ['name_th', 'description', 'description_th', 'description_en']
+
+    const openBulkContent = () => {
+      // 只带选中的行，已经填过的预填原值（运营能看见、改）
       const rows = filteredProducts.value.filter(p => selectedProductIds.value.includes(p.id))
-      bulkNameThRows.value = rows.map(p => ({
+      bulkContentRows.value = rows.map(p => ({
         id: p.id,
         name: p.name,
-        name_th: p.name_th || ''
+        name_th: p.name_th || '',
+        description: p.description || '',
+        description_th: p.description_th || '',
+        description_en: p.description_en || ''
       }))
-      bulkNameThVisible.value = true
+      bulkContentVisible.value = true
     }
 
-    const saveBulkNameTh = async () => {
-      const items = bulkNameThRows.value
-        .filter(r => String(r.name_th || '').trim() !== '')
-        .map(r => ({ id: r.id, name_th: String(r.name_th).trim() }))
+    const saveBulkContent = async () => {
+      /**
+       * 只发**真正填了值**的字段：接口的口径是"留空 = 不动它"，
+       * 所以清空一个预填的框**不会**把库里的值清掉（与第 69 轮一致）。
+       */
+      const items = bulkContentRows.value
+        .map(r => {
+          const filled = {}
+          for (const field of BULK_CONTENT_FIELDS) {
+            const value = String(r[field] || '').trim()
+            if (value) filled[field] = value
+          }
+          return { id: r.id, ...filled }
+        })
+        .filter(item => Object.keys(item).length > 1)
       if (!items.length) {
-        ElMessage.warning(t('products.bulkFillNameThEmpty'))
+        ElMessage.warning(t('products.bulkFillContentEmpty'))
         return
       }
       bulkContentSaving.value = true
@@ -1286,13 +1389,12 @@ export default {
         const updated = data?.updated?.length || 0
         const failed = data?.failed?.length || 0
         if (failed) {
-          ElMessage.warning(t('products.bulkFillNameThPartial', { updated, failed }))
+          ElMessage.warning(t('products.bulkFillContentPartial', { updated, failed }))
         } else {
-          ElMessage.success(t('products.bulkFillNameThDone', { count: updated }))
+          ElMessage.success(t('products.bulkFillContentDone', { count: updated }))
         }
-        bulkNameThVisible.value = false
-        await loadProducts()
-        await loadContentSummary()
+        bulkContentVisible.value = false
+        await reloadAfterWrite()
       } catch (e) {
         ElMessage.error(e?.response?.data?.message || t('common.error'))
       } finally {
@@ -1306,7 +1408,14 @@ export default {
       selectedProductIds.value = rows.map(r => r.id)
     }
 
-    /** 批量上下架 */
+    /**
+     * 批量上下架 / 批量删除。
+     *
+     * ⚠️ 第 82 轮：这里必须刷汇总 —— 这个函数的 `action` 不只是上下架，
+     * `bulkDelete` 确认之后调的就是 `bulkUpdate('delete')`（软删）。
+     * 软删会改变汇总的 `total` 和每一个"缺 X"的计数
+     * （汇总只数未删除的商品），所以不能只刷列表。
+     */
     const bulkUpdate = async (action) => {
       const ids = [...selectedProductIds.value]
       if (!ids.length || bulkActing.value) return
@@ -1315,7 +1424,7 @@ export default {
         const res = await productAPI.bulkUpdate(ids, action)
         if (res?.data?.success) {
           ElMessage.success(res.data.message || t('common.success'))
-          await loadProducts()
+          await reloadAfterWrite()
         } else {
           ElMessage.error(res?.data?.message || t('common.error'))
         }
@@ -1545,6 +1654,30 @@ export default {
       categoryOptions,
       filteredProducts,
       contentSummary,        // 内容完整度汇总（第 62 轮）
+      reloadAfterWrite,      // 写操作后刷列表 + 汇总（第 82 轮）
+      /**
+       * 第 82 轮补：第 67 轮的四个"缺"明细计数**从来没从 setup() 返回**，
+       * 模板里 t('products.contentDetail.*', { count }) 拿到的是 undefined
+       * → 四个明细链接只渲染出「无泰文名」这类文字、**没有数字**。
+       * 第 67 轮"把缺拆成无值 / 空串"在界面上因此一直没生效（只有筛选能用）。
+       */
+      noNameThCount,
+      blankNameThCount,
+      noDescriptionCount,
+      blankDescriptionCount,
+      /**
+       * 第 82 轮补（第二个同类 bug）：「查看详情」模式的开关 `viewOnly`。
+       *
+       * 它在 setup() 里是 `ref(false)`、点「查看详情」时置 true，
+       * 模板里三处用到：弹窗标题、`:disabled="viewOnly"`（只读）、
+       * `v-if="viewOnly"`（只留「关闭」按钮）—— 却**从来没 return**，
+       * 于是模板里恒为 undefined（假）：
+       *   · 标题永远不是「查看详情」
+       *   · 表单**没有**被禁用（只读失效）
+       *   · 「保存」按钮**仍然在**（只读页底部本该只有「关闭」）
+       * → 运营点「查看详情」看到的是一个可编辑、可保存的弹窗，**可能误改商品**。
+       */
+      viewOnly,
       
       // 方法
       getCategoryLabel,
@@ -1586,11 +1719,11 @@ export default {
       // ⚠️ 这个文件是**普通 <script> + setup()**（不是 <script setup>），
       // 模板只能看到 return 里暴露的东西 —— 漏一个，模板里那个变量就是 undefined
       // （v-model 绑不上 → 对话框永远不打开）。
-      bulkNameThVisible,
-      bulkNameThRows,
+      bulkContentVisible,
+      bulkContentRows,
       bulkContentSaving,
-      openBulkNameTh,
-      saveBulkNameTh,
+      openBulkContent,
+      saveBulkContent,
       productTableRef,
       loadProducts,
       loadCategoryOptions,

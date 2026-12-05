@@ -19,6 +19,29 @@ export default {
     partnerOrders: 'Partner wholesale orders - Mall Management System'
   },
 
+  // Route titles
+  route: {
+    login: 'Administrator Login',
+    password: 'Change Password',
+    dashboard: 'Dashboard',
+    products: 'Product Management',
+    productCategories: 'Categories',
+    promotions: 'Promotions',
+    bundles: 'Bundles',
+    couponTemplates: 'Coupon Templates',
+    orders: 'Order Management',
+    afterSales: 'After-Sales',
+    paymentReconciliation: 'Payment Reconciliation',
+    users: 'User Management',
+    points: 'Points',
+    partners: 'Partner Accounts',
+    partnerOrders: 'Partner Orders',
+    operators: 'Operator Management',
+    auditLogs: 'Behaviour Audit',
+    operationLogs: 'Operation Logs',
+    systemConfig: 'System Configuration'
+  },
+
   // 修改本人密码（强制改密 / 常规改密共用）
   password: {
     changeTitle: "Change password",
@@ -74,7 +97,11 @@ export default {
     success: 'Operation Successful',
     error: 'Operation Failed',
     pleaseSelect: 'Please Select',
-    pleaseInput: 'Please Input'
+    pleaseInput: 'Please Input',
+    // Generic fallbacks
+    pleaseRetry: 'Please retry',
+    unknownError: 'Unknown error',
+    networkError: 'Network error, please try again later'
   },
 
   // Login
@@ -337,6 +364,8 @@ export default {
     healthHasIssue: '{count} issue(s)',
     healthNotRun: 'Health check not run yet',
     healthCheckedAt: 'Checked at: {time}',
+    healthStale: 'Health check is stale: the results below are not up to date. Check whether the server-side health-check timer is still running.',
+    healthStaleAge: '({hours} hours since the last check)',
     refreshData: 'Refresh Data',
     orderCount: 'Order Count',
     orderAmount: 'Order Amount',
@@ -358,6 +387,17 @@ export default {
 
   // System configuration
   systemConfig: {
+    // Descriptions stored with each system-config row (used to be hardcoded Chinese)
+    configDescriptions: {
+      exchangeRates: 'Multi-currency rates USD|CNY|MYR',
+      currencyUnit: 'Site currency code THB|USD|CNY',
+      pointsEarnRate: 'Points earning rate (points per 1 THB actually paid)',
+      partnerMoqUnit: 'Partner order minimum quantity (items per order)',
+      partnerMoqMultiplier: 'Partner order quantity step (increment per add)',
+      smsBusinessEnabled: 'Business SMS master switch (notify shipping / delivery / after-sale)',
+      smsBusinessEvents: 'Business SMS event whitelist (comma separated): order_shipped,order_delivered,order_cancelled,after_sale_reviewed',
+      businessTimezone: 'Business timezone: defines the "today / local calendar day" boundary (today revenue, trend buckets, date filters)'
+    },
     homeLongImageAlt: 'Home banner (long image)',
     paymentQrAlt: 'Payment QR code',
     smsNotify: 'SMS notifications',
@@ -942,13 +982,16 @@ export default {
     tip: 'Tip: export the CSV first to get your current data as a template, edit in Excel, then import it back.',
   },
   products: {
-    bulkFillNameTh: 'Fill Thai names',
-    bulkFillNameThHint: 'Fill in the Thai name for each selected product, then save once. Rows left empty keep their current value.',
-    bulkFillNameThPlaceholder: 'Thai name',
-    bulkFillNameThSave: 'Save Thai names',
-    bulkFillNameThEmpty: 'No Thai names entered',
-    bulkFillNameThPartial: '{updated} filled, {failed} failed',
-    bulkFillNameThDone: 'Filled Thai names for {count} products',
+    bulkFillContent: 'Fill content in bulk',
+    bulkFillContentHint: 'Fill in content for each selected product, then save once. Fields left empty keep their current value.',
+    bulkFillContentNameTh: 'Thai name',
+    bulkFillContentDescription: 'Description (Chinese)',
+    bulkFillContentDescriptionTh: 'Thai description',
+    bulkFillContentDescriptionEn: 'English description',
+    bulkFillContentSave: 'Save content',
+    bulkFillContentEmpty: 'No content entered',
+    bulkFillContentPartial: '{updated} filled, {failed} failed',
+    bulkFillContentDone: 'Filled content for {count} products',
     contentDetail: {
       noNameTh: 'no Thai name {count}',
       blankNameTh: 'blank Thai name {count}',
@@ -960,7 +1003,9 @@ export default {
     contentFilterPlaceholder: 'All content',
     contentOptions: {
       missingNameTh: 'Missing Thai name',
-      missingDescription: 'Missing description'
+      missingDescription: 'Missing description',
+      missingDescriptionTh: 'Missing Thai description',
+      missingDescriptionEn: 'Missing English description'
     },
     nameTh: 'Thai name',
     nameThHint: 'The name Thai customers see in the Thai interface. Leave empty to use the name above.',

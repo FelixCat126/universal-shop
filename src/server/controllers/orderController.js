@@ -601,12 +601,21 @@ class OrderController {
           guestUserCreated = newUser.__created === true
         } catch (error) {
           logger.error('创建用户失败', { err: error?.message, stack: error?.stack })
-          // 只透传业务语义错误（手机号已注册/账号禁用等），其余内部异常不外泄
-          const businessMessage = /已被注册|已被禁用|无法自动注册|无效|不符合/.test(error?.message || '')
-            ? error.message
-            : '账号创建失败，请稍后重试'
-          return res.status(businessMessage === error?.message ? 400 : 500).json({
+          /**
+           * 只透传业务语义错误（手机号已注册/账号禁用等），其余内部异常不外泄。
+           *
+           * 第 84 轮：优先用**结构化 code** 判定，不再靠匹配中文 message ——
+           * 前端在非中文界面会把中文 message 降级掉，靠文案分流会失明。
+           * code 缺失时（第三方库抛错等）才回退到中文正则。
+           */
+          const errCode = typeof error?.code === 'string' ? error.code : null
+          const isBusiness = errCode
+            ? true
+            : /已被注册|已被禁用|无法自动注册|无效|不符合/.test(error?.message || '')
+          const businessMessage = isBusiness ? error.message : '账号创建失败，请稍后重试'
+          return res.status(isBusiness ? 400 : 500).json({
             success: false,
+            code: errCode || (isBusiness ? 'GUEST_ACCOUNT_REJECTED' : 'INTERNAL_SERVER_ERROR'),
             message: businessMessage
           })
         }

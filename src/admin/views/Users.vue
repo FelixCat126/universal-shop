@@ -134,6 +134,7 @@
           <el-table
           :data="userList"
           v-loading="isLoading"
+          :aria-busy="isLoading"
           stripe
           border
           style="width: 100%"
@@ -459,7 +460,7 @@
 <script setup>
 import AppIcon from '../components/AppIcon.vue'
 import { useAdminStore } from '../stores/admin.js'
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
@@ -956,19 +957,6 @@ const handleSizeChange = (size) => {
 const handleCurrentChange = (page) => {
   currentPage.value = page
   loadUsers()
-}
-
-// 格式化日期
-const formatDate = (dateString) => {
-  if (!dateString) return ''
-  const date = new Date(dateString)
-  return date.toLocaleDateString(locale.value)
-}
-
-const formatTime = (dateString) => {
-  if (!dateString) return ''
-  const date = new Date(dateString)
-  return date.toLocaleTimeString(locale.value, { hour12: false })
 }
 
 const formatDateTime = (dateString) => {

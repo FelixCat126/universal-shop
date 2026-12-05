@@ -40,6 +40,23 @@
         <p v-if="healthCheck.checkedAt" class="health-time">
           {{ t('dashboard.healthCheckedAt', { time: healthCheck.checkedAt }) }}
         </p>
+        <!--
+          巡检过期（第 8 轮）
+
+          文件存在 ≠ 巡检在跑：服务器上的定时器挂掉时，文件还在，
+          内容还是**上一次**那份 —— 界面却显示"巡检正常"，
+          其实是几天前的结论。所以必须比对当前时间。
+
+          判据有两个来源（取或）：
+            · 服务端返回的 stale 字段（后端已按 36 小时阈值算好）
+            · 前端本地按 checkedAt 比对（服务端字段还没上线时的兜底）
+        -->
+        <p v-if="healthCheck.stale" class="health-stale" role="alert">
+          {{ t('dashboard.healthStale') }}
+          <span v-if="healthCheck.ageHours != null" class="health-stale-age">
+            {{ t('dashboard.healthStaleAge', { hours: healthCheck.ageHours }) }}
+          </span>
+        </p>
       </el-card>
     </section>
 
@@ -332,7 +349,17 @@ const loading = ref(false)
  * 生产巡检状态（第 72 轮）：读服务器上的 logs/health-check.json
  * （由 universal-shop-health-check.timer 每日 09:10 写）。
  */
-const healthCheck = ref({ available: false, ok: false, checks: [], failedCount: 0, reason: '' })
+const healthCheck = ref({
+  available: false,
+  ok: false,
+  checks: [],
+  failedCount: 0,
+  reason: '',
+  /** 巡检结果是否已过期（第 8 轮） */
+  stale: false,
+  /** 距上次巡检的小时数 */
+  ageHours: null
+})
 const chartsLoading = ref(false)
 
 // 统计数据
@@ -464,7 +491,12 @@ const userTrendOption = computed(() => ({
 }))
 
 // 加载统计数据
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let dashboardLoadSeq = 0
+
 const loadStatistics = async () => {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++dashboardLoadSeq
   try {
     loading.value = true
     chartsLoading.value = true
@@ -479,6 +511,7 @@ const loadStatistics = async () => {
     
     if (response.ok) {
       const data = await response.json()
+      if (seq !== dashboardLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
       if (data.success) {
         // 更新总览数据
         Object.assign(overviewStats, data.data.overview)
@@ -497,8 +530,10 @@ const loadStatistics = async () => {
     console.error('加载统计数据失败:', error)
     ElMessage.error(t('dashboard.loadDataFailed'))
   } finally {
-    loading.value = false
-    chartsLoading.value = false
+    if (seq === dashboardLoadSeq) {
+      loading.value = false
+      chartsLoading.value = false
+    }
   }
 }
 
@@ -514,6 +549,36 @@ const loadStatistics = async () => {
 useAutoRefresh(loadStatistics, { intervalMs: 60_000 })
 
 /**
+ * 巡检结果的过期阈值（小时）
+ *
+ * 与服务端 `healthCheckController.js` 的 STALE_AFTER_HOURS 保持一致：
+ * 定时器每日 09:10 跑一次 → 36 小时还没跑 = 至少漏了一次。
+ *
+ * 服务端一旦返回 stale 字段就以服务端为准（两边都算，取「或」）。
+ */
+const HEALTH_STALE_AFTER_HOURS = 36
+
+/** 距 checkedAt 过了多少小时（算不出返回 null） */
+const localAgeHours = (checkedAt) => {
+  if (!checkedAt) return null
+  const t = Date.parse(checkedAt)
+  if (!Number.isFinite(t)) return null
+  return Math.round((Date.now() - t) / (60 * 60 * 1000))
+}
+
+/**
+ * 巡检结果是不是已经过期
+ * @param {string|null} checkedAt 巡检完成时间（ISO）
+ * @param {boolean|undefined} serverStale 服务端算好的 stale
+ */
+const isHealthCheckStale = (checkedAt, serverStale) => {
+  if (serverStale === true) return true
+  const age = localAgeHours(checkedAt)
+  if (age == null) return false
+  return age > HEALTH_STALE_AFTER_HOURS
+}
+
+/**
  * 拉巡检状态。
  *
  * 失败**不影响仪表盘**（它只是个提示）→ 出错就显示"未运行"，不弹错误。
@@ -526,13 +591,17 @@ const loadHealthCheck = async () => {
     if (!res.ok) return
     const body = await res.json()
     if (body.success && body.data) {
+      const checkedAt = body.data.checkedAt || null
       healthCheck.value = {
         available: !!body.data.available,
         ok: !!body.data.ok,
         checks: body.data.checks || [],
         failedCount: body.data.failedCount || 0,
         reason: body.data.reason || '',
-        checkedAt: body.data.checkedAt || null
+        checkedAt,
+        // 过期判定（第 8 轮）：服务端字段 + 前端本地兜底，取或
+        stale: isHealthCheckStale(checkedAt, body.data.stale),
+        ageHours: body.data.ageHours ?? localAgeHours(checkedAt)
       }
     }
   } catch {
@@ -619,6 +688,13 @@ onMounted(() => {
 
 .health-reason { margin: 6px 0 0; font-size: 13px; color: #909399; }
 .health-time { margin: 8px 0 0; font-size: 12px; color: #a8abb2; }
+.health-stale {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e6a23c;
+}
+.health-stale-age { font-weight: 400; color: #a8abb2; margin-left: 6px; }
 
 /* 今日待办：比"累计数据"更重要，所以放在更上面 */
 .todo-section {

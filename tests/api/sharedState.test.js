@@ -18,6 +18,18 @@
  *   原来只判断 `process.env.REDIS_URL` 是否存在 —— CI/本地通常不设这个变量，
  *   于是 Redis 契约那 4 条护栏在常规回归里**从未执行过**，
  *   而它们守的正是"Redis 版与内存版契约不一致 → 生产 500"这个已发生过的缺陷。
+ *
+ * ⚠️ 探测不到 Redis 时**不再静默跳过**（第 73 轮改的）
+ *   以前是 `const maybe = hasRedis ? it : it.skip` + 一句 console.warn ——
+ *   结果是"Redis 那半被跳过"这件事**在任何报告里都看不见**：
+ *   绿灯、全绿、没人知道少测了一整个后端。
+ *   那条防线守的缺陷**真的发生过**（生产 500），所以"没测"必须等于"失败"。
+ *   现在：探测不到 Redis → 明确失败（SR-0），并告诉人怎么把 Redis 拉起来。
+ *
+ *   怎么准备 Redis：
+ *     docker compose --profile test up -d redis      # 本仓库自带的测试用 Redis
+ *     TEST_REDIS_URL=redis://127.0.0.1:6379/0 npm run test:api
+ *   端口被占用就改 TEST_REDIS_PORT（compose 侧）与 TEST_REDIS_URL（测试侧）保持一致。
  */
 import { describe, it, expect } from 'vitest'
 import net from 'node:net'
@@ -25,7 +37,7 @@ import { createMemoryStore, createRedisStore } from '@server/utils/sharedState.j
 
 const REDIS_URL = process.env.TEST_REDIS_URL || process.env.REDIS_URL || 'redis://127.0.0.1:6379/0'
 
-/** 探测 Redis 是否真的可达（连不上就跳过 Redis 那半，别让回归红） */
+/** 探测 Redis 是否真的可达（连不上 → 下面的 SR-0 会判失败，不再静默跳过） */
 function probeRedis (url) {
   let u
   try {
@@ -54,7 +66,8 @@ const backends = [
 if (hasRedis) {
   backends.push({ label: 'Redis 后端', create: (ns) => createRedisStore(ns, REDIS_URL) })
 } else {
-  console.warn('[sharedState] 未探测到可用的 Redis，Redis 后端的契约用例将跳过')
+  // 不再"跳过 + 一句 warn"（见文件头）：下面会有一条**失败的**用例把这件事变成红灯。
+  console.warn(`[sharedState] 未探测到可用的 Redis（${REDIS_URL}）—— Redis 那半契约用例会判失败`)
 }
 
 for (const backend of backends) {
@@ -138,6 +151,24 @@ for (const backend of backends) {
  * 而常规测试只跑内存版，永远发现不了。
  */
 describe('SharedState.redisContract', () => {
+  /**
+   * SR-0（第 73 轮加）：**Redis 必须可达**。
+   *
+   * 这一条不是"测 Redis 能不能用"，而是"守住'不许悄悄跳过 Redis 那半'"这件事。
+   * 以前是 `it.skip` —— 跳过在报告里长得跟通过差不多，
+   * 于是"少测了一整个后端"这件事永远没人知道。
+   */
+  it('SR-0 Redis 必须可达 —— 否则 Redis 那半契约用例被跳过 = 假绿', () => {
+    expect(
+      hasRedis,
+      `探测不到 Redis（${REDIS_URL}）。` +
+      'Redis 契约用例守的是"内存版与 Redis 版类型契约不一致 → 生产 500"这个**已经发生过**的缺陷，' +
+      '跳过它等于把这条防线悄悄撤掉。\n' +
+      '  准备 Redis：docker compose --profile test up -d redis\n' +
+      '  指定地址：TEST_REDIS_URL=redis://127.0.0.1:6379/0 npm run test:api'
+    ).toBe(true)
+  })
+
   const maybe = hasRedis ? it : it.skip
 
   maybe('SR-1 Redis 后端：字符串往返仍是字符串', async () => {

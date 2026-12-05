@@ -60,15 +60,6 @@ function releaseExportSlot () {
   }
 }
 
-// 截断时在表格末尾追加一行说明（origin:-1 追加到最后一行之后）
-const appendTruncationNote = (worksheet) => {
-  XLSX.utils.sheet_add_aoa(
-    worksheet,
-    [[`数据量超过上限，仅导出前 ${EXPORT_ROW_LIMIT} 行（按创建时间倒序）`]],
-    { origin: -1 }
-  )
-}
-
 /** 订单导出列（与 mapOrderToRow 的键一一对应，顺序即列顺序） */
 const ORDER_EXPORT_HEADERS = [
   'หมายเลขคำสั่งซื้อ（电商订单号、Order Number）',
@@ -355,31 +346,6 @@ class ExportController {
         return { province, city, district, detail }
       }
 
-      // 三语言表头字段定义：泰文（中文、英文）
-      const getTrilingualHeaders = () => {
-        return {
-          'หมายเลขคำสั่งซื้อ（电商订单号、Order Number）': '电商订单号',
-          'น้ำหนักสินค้า（货物重量(kg)、Weight(kg)）': '货物重量(kg)',
-          'ชื่อผู้รับ（收件人姓名、Recipient Name）': '收件人姓名',
-          'เบอร์โทรผู้รับ（收件人手机、Recipient Mobile）': '收件人手机',
-          'เบอร์โทรศัพท์ผู้รับ（收件人电话、Recipient Phone）': '收件人电话',
-          'จังหวัด（目的府、Province）': '目的府',
-          'อำเภอ/เขต（目的区县、District）': '目的区县',
-          'ตำบล/แขวง（目的镇、Sub-district）': '目的镇',
-          'รหัสไปรษณีย์（目的邮编、Postal Code）': '目的邮编',
-          'ที่อยู่ผู้รับ（收件地址、Delivery Address）': '收件地址',
-          'ชื่อสินค้า（物品名称、Product Name）': '物品名称',
-          'มูลค่าสินค้า（物品价值、Product Value）': '物品价值',
-          'หมายเหตุ（备注、Remarks）': '备注',
-          'เก็บเงินปลายทาง（代收货款、Cash on Delivery）': '代收货款',
-          'สถานะคำสั่งซื้อ（订单状态、Order Status）': '订单状态',
-          'ยาว（长(cm)、Length(cm)）': '长(cm)',
-          'กว้าง（宽(cm)、Width(cm)）': '宽(cm)',
-          'สูง（高(cm)、Height(cm)）': '高(cm)',
-          'ค่าบรรจุภัณฑ์（包装费、Packaging Fee）': '包装费'
-        }
-      }
-      
       // 准备Excel数据 - 按照模板字段格式（单行映射，供分批写出复用）
       const mapOrderToRow = (order) => {
         // 合并所有商品名称，优先使用别名

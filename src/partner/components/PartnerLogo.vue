@@ -64,7 +64,7 @@
  * 底色与文字色由使用方通过 boxClass / iconClass 决定，
  * 组件本身只负责图形 —— 同一份图形能用在深色登录页与白色顶栏上。
  */
-const props = defineProps({
+defineProps({
   /** 方块尺寸类（Tailwind） */
   boxClass: { type: String, default: 'h-10 w-10 rounded-xl bg-white text-primary-700' },
   /** 图标尺寸类（Tailwind） */

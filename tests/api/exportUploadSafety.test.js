@@ -114,8 +114,15 @@ describe('Upload.limits', () => {
 describe('OperationLog.noBulkDetail', () => {
   it('ES-11 批量响应不落明细到操作日志', async () => {
     const fs = await import('fs')
-    const src = fs.readFileSync('src/server/middlewares/adminAuthMiddleware.js', 'utf8')
-    expect(src).toMatch(/truncated:\s*true/)
-    expect(src).toMatch(/isBulk/)
+    /**
+     * 第 84 轮：截断逻辑从中间件挪进了 `utils/auditData.js`（summarizeForAudit），
+     * 中间件只负责走统一出口 `prepareAuditData`。
+     * **行为级**断言在 `tests/api/auditCredentialLeak.test.js` 的 AC-5（真的打一个批量响应，
+     * 断言 new_data.truncated === true）；这里只钉住"两个文件必须还是这套分工"。
+     */
+    const mw = fs.readFileSync('src/server/middlewares/adminAuthMiddleware.js', 'utf8')
+    const util = fs.readFileSync('src/server/utils/auditData.js', 'utf8')
+    expect(mw, '中间件必须走统一的审计数据出口').toMatch(/prepareAuditData/)
+    expect(util, '截断摘要必须带 truncated: true').toMatch(/truncated:\s*true/)
   })
 })

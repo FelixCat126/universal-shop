@@ -24,6 +24,35 @@ import { resolvePagination } from '../utils/pagination.js'
 import { likeContains } from '../utils/likeSearch.js'
 import { getBusinessTimezone, startOfBusinessDay, businessDayStartDaysAgo } from '../utils/businessTimezone.js'
 
+/**
+ * 带**机器可读 code** 的业务错误（第 84 轮）。
+ *
+ * 为什么：以前只有中文 message，调用方只能靠**正则匹配中文**来分流
+ * （`orderController.js` 就是这么做的），而前端在非中文界面会把那句中文
+ * 降级掉（`serverMessageLocale` 会删掉 message、原文挪进 messageRaw）——
+ * 一旦服务端也按文案分流，判断就会失明。code 让分流不再依赖文案。
+ */
+const businessError = (message, code) => {
+  const err = new Error(message)
+  err.code = code
+  return err
+}
+
+/**
+ * 用户名掩码（ab***yz）。
+ *
+ * 为什么：推荐码校验是**公开**接口，拿到码的人不该顺便看到推荐人的
+ * 完整用户名（昵称/手机号拼接的用户名常含个人信息）。
+ * 保留首尾各两个字符，是为了让本人还能认出"这是我推荐的"。
+ */
+function maskUsername (name) {
+  const s = String(name == null ? '' : name)
+  if (!s) return ''
+  if (s.length <= 2) return s[0] + '***'
+  if (s.length <= 4) return s[0] + '***' + s[s.length - 1]
+  return s.slice(0, 2) + '***' + s.slice(-2)
+}
+
 class UserController {
   // 用户注册
   static async register(req, res) {
@@ -692,7 +721,9 @@ class UserController {
           message: '推荐码有效',
           data: {
             referrer: {
-              username: user.username,
+              // 用户名做掩码：这是**公开**端点，拿到推荐码的人
+              // 不该顺便看到推荐人的完整用户名（PII）。
+              username: maskUsername(user.username),
               referral_code: user.referral_code
             }
           }
@@ -971,14 +1002,14 @@ class UserController {
     // 验证手机号格式 - 使用统一的验证逻辑
     const phoneValidation = UserController._validatePhoneNumber(phone, country_code)
     if (!phoneValidation.isValid) {
-      throw new Error(phoneValidation.message)
+      throw businessError(phoneValidation.message, 'PHONE_INVALID')
     }
 
     // 自助注册／后台创建：校验密码复杂度；订单自动注册等口令由系统生成，不套用此规则
     if (!isAutoRegister) {
       const pol = assertPasswordPolicy(password)
       if (!pol.ok) {
-        throw new Error(pol.message)
+        throw businessError(pol.message, 'PASSWORD_POLICY_FAILED')
       }
     }
 
@@ -991,7 +1022,7 @@ class UserController {
     })
     if (existingPhone) {
       if (!existingPhone.is_active) {
-        throw new Error(isAutoRegister ? '该手机号关联的账户已被禁用，无法下单' : '该手机号关联的账户已被禁用，请联系管理员')
+        throw businessError(isAutoRegister ? '该手机号关联的账户已被禁用，无法下单' : '该手机号关联的账户已被禁用，请联系管理员', 'ACCOUNT_DISABLED')
       }
       /**
        * 游客下单自动注册：该账号若是此前游客单自动创建的（must_reset_password=true，
@@ -1004,7 +1035,7 @@ class UserController {
         existingPhone.__created = false
         return existingPhone
       }
-      throw new Error(isAutoRegister ? '该手机号已被注册，无法自动注册' : '该手机号已被注册')
+      throw businessError(isAutoRegister ? '该手机号已被注册，无法自动注册' : '该手机号已被注册', 'PHONE_ALREADY_REGISTERED')
     }
 
     // 如果提供了邮箱，检查邮箱是否已存在
@@ -1018,7 +1049,7 @@ class UserController {
         }
       })
       if (existingEmail) {
-        throw new Error('该邮箱已被注册')
+        throw businessError('该邮箱已被注册', 'EMAIL_ALREADY_REGISTERED')
       }
     }
 
@@ -1076,7 +1107,7 @@ class UserController {
       })
       if (racedUser) {
         if (!racedUser.is_active) {
-          throw new Error('该手机号关联的账户已被禁用，无法下单')
+          throw businessError('该手机号关联的账户已被禁用，无法下单', 'ACCOUNT_DISABLED')
         }
         if (racedUser.must_reset_password === true) {
           // 并发下由胜方创建的账号：不是本次新建，不发注册赠券
@@ -1084,7 +1115,7 @@ class UserController {
           return racedUser
         }
       }
-      throw new Error('该手机号已被注册，无法自动注册')
+      throw businessError('该手机号已被注册，无法自动注册', 'PHONE_ALREADY_REGISTERED')
     }
 
     /**
@@ -1101,7 +1132,24 @@ class UserController {
     return user
   }
 
-  // 检查手机号是否已注册
+  /**
+   * 检查手机号是否已注册（**公开端点**）
+   *
+   * ## 为什么不再返回"是/否"
+   *
+   * 原来这里查库后返回 `exists: !!user` —— 那是一个**确定性判定器**：
+   * 任何人拿一个号码来问一次，就知道这个号有没有账号。
+   * 限流（30 次/分/IP）挡不住批量枚举：换 IP、慢慢问，一天就能摸清一批号码。
+   *
+   * 现在返回**恒定形状**：无论号码注册与否，响应完全一样（也不查库）。
+   * 需要精确结论的地方本来就有更合适的入口：
+   *   - 注册：POST /api/users/register —— 手机号重复会明确报错
+   *   - 游客下单：POST /api/orders —— 已被注册的号会被服务端拒绝
+   *
+   * 字段口径：
+   *   - `exists` 恒为 false（**兼容旧调用点的字段名**，但不含任何信息量）
+   *   - `registered` 恒为 null（显式的"未判定"标记，给新调用方看）
+   */
   static async checkPhoneExists(req, res) {
     try {
       const { phone } = req.params
@@ -1113,24 +1161,13 @@ class UserController {
         })
       }
 
-      /**
-       * 唯一键是 **(country_code, phone)** —— 同一个号码在不同国家/区号下
-       * 是**不同的人**（+66 812345678 与 +86 812345678 毫不相干）。
-       *
-       * 之前这里只按 phone 查 → **同号不同区号互相误判"已注册"**：
-       * 游客用 +86 的号码下单，被一个用 +66 注册的账号挡住（白拦一单）。
-       *
-       * 带 country_code 时按 (country_code, phone) 精确匹配；
-       * 不带时保持旧行为（只按 phone 查），兼容旧调用方。
-       */
       const countryCode = req.query.country_code ? String(req.query.country_code).trim() : ''
-      const where = countryCode ? { phone, country_code: countryCode } : { phone }
-      const user = await User.findOne({ where })
 
       res.json({
         success: true,
         data: {
-          exists: !!user,
+          exists: false,
+          registered: null,
           phone,
           country_code: countryCode || null
         }

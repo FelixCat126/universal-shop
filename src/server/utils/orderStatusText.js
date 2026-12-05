@@ -6,7 +6,7 @@
  *
  * 后端的消息里直接写内部枚举值：
  *
- *   订单状态不允许从「pending」变更为「cancelled」
+ *   订单状态不允许从「pending」变更为「shipped」
  *   不允许从「shipping」变更为「paid」
  *
  * 「pending / shipping / cancelled」是**数据库里的值**，不是人话；

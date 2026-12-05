@@ -87,7 +87,14 @@ for (const route of routes) {
   const requestBody = registered?.request
     ? {
         required: true,
-        content: registered?.requestContent || { 'application/json': { schema: registered.request } }
+        /**
+         * content-type 可按接口指定（`requestContentType`）—— 文件上传类接口是
+         * multipart/form-data，写成 application/json 会让契约说谎（客户端照着生成
+         * 代码就会发错 Content-Type）。
+         */
+        content: registered?.requestContent || {
+          [registered?.requestContentType || 'application/json']: { schema: registered.request }
+        }
       }
     : undefined
 

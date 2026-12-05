@@ -94,4 +94,77 @@ describe('商品内容完整度筛选', () => {
     const names = res.body.data.products.map(p => p.name)
     expect(names.length, '公开接口不该按内容完整度筛选（那是运营视角）').toBe(2)
   })
+
+  /**
+   * 第 82 轮：多语言描述也能筛（与汇总条上新增的两个数字配套）。
+   */
+  it('CF-4 多语言描述筛选（missing_description_th / missing_description_en）', async () => {
+    const { Product } = models()
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CF-4 缺泰文描述', description_th: null, description_en: 'EN', status: 'active'
+    }))
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CF-4 泰文描述空串', description_th: '', description_en: 'EN', status: 'active'
+    }))
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CF-4 齐全', description_th: 'คำอธิบาย', description_en: 'EN', status: 'active'
+    }))
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CF-4 缺英文描述', description_th: 'คำอธิบาย', description_en: null, status: 'active'
+    }))
+
+    const names = async (content) => {
+      const res = await request(app)
+        .get(`/api/products?content=${content}&page=1&pageSize=50`)
+        .set('Authorization', `Bearer ${adminToken}`)
+      expect(res.status).toBe(200)
+      return res.body.data.products.map(p => p.name).sort()
+    }
+
+    expect(await names('missing_description_th'), '缺泰文描述 = 没有值 + 空串').toEqual([
+      'CF-4 泰文描述空串',
+      'CF-4 缺泰文描述'
+    ])
+    expect(await names('missing_description_en')).toEqual(['CF-4 缺英文描述'])
+  })
+
+  /**
+   * 第 82 轮修的 bug：关键词搜索与内容完整度筛选**都**往 `where[Op.or]` 赋值，
+   * 后写的把先写的整个替换掉 → 运营搜了关键词再点「缺泰文名」，
+   * 关键词被**静默吞掉**（不报错、不提示，列表变成"所有缺泰文名的商品"）。
+   *
+   * 两个条件语义上是"且"：搜这个词 **且** 缺这项内容。
+   */
+  it('CF-5 关键词 + 内容筛选同时生效（两者是"且"）', async () => {
+    const { Product } = models()
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CF-5 MBAR 缺泰文名', name_th: null, alias: 'cf5-a', status: 'active'
+    }))
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CF-5 MBAR 有泰文名', name_th: 'มีชื่อ', alias: 'cf5-b', status: 'active'
+    }))
+    await Product.create(TestDataFactory.createProduct({
+      name: 'CF-5 别的词 缺泰文名', name_th: null, alias: 'cf5-c', status: 'active'
+    }))
+
+    const res = await request(app)
+      .get('/api/products?content=missing_name_th&name=MBAR&page=1&pageSize=50')
+      .set('Authorization', `Bearer ${adminToken}`)
+    expect(res.status).toBe(200)
+
+    const names = res.body.data.products.map(p => p.name)
+    expect(names, '只应留下「MBAR 且缺泰文名」的那一条').toEqual(['CF-5 MBAR 缺泰文名'])
+  })
+
+  it('CF-6 不认识的内容筛选取值被忽略（不拼出查不到东西的条件）', async () => {
+    const { Product } = models()
+    await Product.create(TestDataFactory.createProduct({ name: 'CF-6 甲', status: 'active' }))
+    await Product.create(TestDataFactory.createProduct({ name: 'CF-6 乙', status: 'active' }))
+
+    const res = await request(app)
+      .get('/api/products?content=not_a_real_filter&page=1&pageSize=50')
+      .set('Authorization', `Bearer ${adminToken}`)
+    expect(res.status).toBe(200)
+    expect(res.body.data.products.length, '乱敲的值不该把结果筛成空').toBe(2)
+  })
 })

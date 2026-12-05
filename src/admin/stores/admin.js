@@ -1,6 +1,53 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import config from '../../config/index.js'
+import { demoteServerMessage } from '../../utils/serverMessageLocale.js'
+import i18n from '../i18n/index.js'
+
+/**
+ * 当前界面语言（服务端消息降级的判据）
+ *
+ * 口径与 `src/admin/api/index.js` 里 `installServerMessageLocale` 保持一致：
+ * 都以 localStorage 的 'admin-language' 为准（界面切语言时两处一起写）。
+ */
+const currentLocale = () => {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('admin-language') : ''
+    if (raw) return raw
+  } catch (e) { /* localStorage 不可用（SSR/隐私模式）→ 落到 i18n 的当前语言 */ }
+  return i18n.global.locale.value || 'zh-CN'
+}
+
+/**
+ * 给 fetch 的 Response 打补丁：json() 解析后按当前界面语言**降级服务端中文消息**。
+ *
+ * ## 为什么需要
+ *
+ * 管理端大部分请求走 `adminStore.apiRequest()`（原生 fetch），
+ * **不经过**装了 `installServerMessageLocale` 的 axios 实例 →
+ * 界面切到泰文/英文时，服务端那句**中文** message 会原样上屏。
+ *
+ * 调用点仍然拿到 `{ ok, status, json() }`，**不用改任何调用点**。
+ */
+const patchServerMessageLocale = (response) => {
+  if (!response || typeof response.json !== 'function') return response
+  const locale = currentLocale()
+  const originalJson = response.json.bind(response)
+  let cached = null
+  let parsed = false
+  response.json = async () => {
+    if (!parsed) {
+      cached = await originalJson()
+      parsed = true
+      // 与 axios 拦截器同一口径：只降级**错误**响应
+      if (Number(response.status || 0) >= 400 || cached?.success === false) {
+        demoteServerMessage(cached, locale)
+      }
+    }
+    return cached
+  }
+  return response
+}
 
 export const useAdminStore = defineStore('admin', () => {
   // 状态
@@ -68,6 +115,8 @@ export const useAdminStore = defineStore('admin', () => {
       })
 
       const data = await response.json()
+      // 服务端消息降级：界面不是中文时，把中文 message 挪到 messageRaw（第 8 轮）
+      demoteServerMessage(data, currentLocale())
 
       if (data.success) {
         token.value = data.data.token
@@ -83,11 +132,17 @@ export const useAdminStore = defineStore('admin', () => {
         return { success: true, message: data.message, mustResetPassword: mustResetPassword.value }
       } else {
         // 透传 HTTP 状态码与业务 code（如 428 CAPTCHA_REQUIRED / CAPTCHA_INVALID），供登录页做验证码分流
-        return { success: false, message: data.message, status: response.status, code: data.code }
+        return {
+          success: false,
+          message: data.message || i18n.global.t('common.networkError'),
+          status: response.status,
+          code: data.code
+        }
       }
     } catch (error) {
       console.error('登录失败:', error)
-      return { success: false, message: '网络错误，请稍后重试' }
+      // 兜底文案走 i18n（原来写死中文 → 泰文/英文界面下会甩一句中文）
+      return { success: false, message: i18n.global.t('common.networkError') }
     }
   }
 
@@ -127,6 +182,9 @@ export const useAdminStore = defineStore('admin', () => {
       headers
     })
 
+    // 服务端消息降级（第 8 轮）：fetch 这条路原来绕过了 axios 拦截器
+    patchServerMessageLocale(response)
+
     // 如果token过期，自动登出并跳转到登录页
     if (response.status === 401) {
       logout()
@@ -161,6 +219,7 @@ export const useAdminStore = defineStore('admin', () => {
       }
 
       const data = await response.json()
+      demoteServerMessage(data, currentLocale())
       return data.success
     } catch (error) {
       console.error('Token验证失败:', error)

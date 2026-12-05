@@ -406,7 +406,8 @@ export const useCartStore = defineStore('cart', () => {
         // 游客用户：直接从localStorage移除
         items.value.splice(itemIndex, 1)
         saveGuestCart()
-        return { success: true, message: '商品已移除' }
+        // 消息用 i18n key（不是中文原文）—— 调用点负责翻译
+        return { success: true, message: 'removeSuccess' }
       }
     } catch (error) {
       console.error('Remove from cart error:', error)
@@ -480,23 +481,28 @@ export const useCartStore = defineStore('cart', () => {
       if (productIds.length) {
         const response = await api.post('/products/check-stock', { productIds })
 
-        if (response.data.success) {
-          const stockInfo = response.data.data
-
-          // 更新购物车中商品的库存信息
-          items.value.forEach(item => {
-            if (!item.product) return // 失效项与组合包行无商品数据，跳过库存更新
-            const stock = stockInfo.find(s => s.id === item.product_id)
-            if (stock) {
-              item.product.stock = stock.stock
-              // 如果库存不足，调整数量
-              if (item.quantity > stock.stock) {
-                item.quantity = stock.stock
-                changed = true
-              }
-            }
-          })
+        if (!response.data?.success) {
+          // 服务端明确说失败 → 不能当成功返回：
+          // 否则页面会继续显示**过期的库存**，用户下单才被拦。
+          console.error('Check stock failed:', response.data?.message)
+          return { success: false, message: 'stockCheckFailed' }
         }
+
+        const stockInfo = response.data.data || []
+
+        // 更新购物车中商品的库存信息
+        items.value.forEach(item => {
+          if (!item.product) return // 失效项与组合包行无商品数据，跳过库存更新
+          const stock = stockInfo.find(s => s.id === item.product_id)
+          if (stock) {
+            item.product.stock = stock.stock
+            // 如果库存不足，调整数量
+            if (item.quantity > stock.stock) {
+              item.quantity = stock.stock
+              changed = true
+            }
+          }
+        })
       }
 
       // 组合包：拉取公开套餐列表刷新可售套数（接口不可用时静默跳过，不影响商品库存检查）
@@ -544,7 +550,7 @@ export const useCartStore = defineStore('cart', () => {
       return { success: true }
     } catch (error) {
       console.error('Check stock error:', error)
-      return { success: false, message: '库存检查失败' }
+      return { success: false, message: 'stockCheckFailed' }
     }
   }
 
@@ -573,92 +579,110 @@ export const useCartStore = defineStore('cart', () => {
     localStorage.removeItem('guest_cart')
   }
 
+  /**
+   * 正在进行的合并（并发调用共享同一个 Promise）
+   *
+   * 以前这里靠共享的 `isLoading` 防并发：
+   *   if (isLoading.value) return { success: true }   ← 伪装成功
+   * 后果：登录后立刻触发合并时，只要购物车正好在加载，**合并被整个跳过**，
+   * 游客购物车还留在 localStorage 里，用户却以为已经合并成功了。
+   *
+   * 现在改成「有合并在途就**排队等它**」—— 既不丢请求，也不重复合并。
+   */
+  let mergePromise = null
+
   // 登录时合并游客购物车到用户购物车
   const mergeGuestCartOnLogin = async () => {
-    // 防止并发合并
-    if (isLoading.value) {
-      console.log('⏸️ 购物车正在处理中，跳过合并')
-      return { success: true }
-    }
+    // 已有合并在途 → 等它跑完（复用同一个 Promise），不丢弃新请求
+    if (mergePromise) return mergePromise
+
+    mergePromise = (async () => {
+      try {
+        isLoading.value = true
+
+        
+        // 获取游客购物车数据
+                    const guestCart = localStorage.getItem('guest_cart')
+              if (!guestCart) {
+                return { success: true }
+              }
+
+        let guestItems = []
+        try {
+          guestItems = JSON.parse(guestCart)
+        } catch (e) {
+          console.error('❌ 解析游客购物车失败:', e)
+          localStorage.removeItem('guest_cart')
+          return { success: false, message: 'guestCartInvalid' }
+        }
+
+        if (guestItems.length === 0) {
+          localStorage.removeItem('guest_cart')
+          return { success: true }
+        }
+
+
+
+        // 逐个添加游客购物车的商品到用户购物车，逐项记录实际失败的商品
+        const failedItems = []
+
+        for (const guestItem of guestItems) {
+          try {
+            // 组合包行与商品行分别按 bundle_id / product_id 提交
+            const payload = guestItem.bundle_id
+              ? { bundle_id: guestItem.bundle_id, quantity: guestItem.quantity }
+              : { product_id: guestItem.product_id, quantity: guestItem.quantity }
+            const response = await api.post('/cart', payload)
+
+            if (!response.data?.success) {
+              failedItems.push(guestItem)
+            }
+          } catch (error) {
+            console.error(`❌ 合并商品出错: ${guestItem.bundle_id || guestItem.product_id}`, error)
+            failedItems.push(guestItem)
+            // 继续处理其他商品，不中断整个合并过程
+          }
+        }
+
+        const successCount = guestItems.length - failedItems.length
+        const failureCount = failedItems.length
+
+        // 根据成功情况决定是否清理localStorage
+        if (failureCount === 0) {
+          // 全部成功，清空游客购物车
+          localStorage.removeItem('guest_cart')
+
+        } else {
+          // 部分或全部失败：只保留真正失败的商品，避免已成功项被重复合并
+          localStorage.setItem('guest_cart', JSON.stringify(failedItems))
+          if (successCount === 0) {
+            console.error(`❌ 购物车合并失败，保留游客购物车数据`)
+          }
+        }
+        
+        // 重新加载购物车数据，确保前端状态同步
+        await loadCart()
+
+        // message 是 **i18n key**（不是中文原文）—— 调用点负责翻译
+        return { 
+          success: successCount > 0, 
+          message: failureCount > 0 ? 'mergePartial' : 'mergeSuccess',
+          messageParams: { count: failureCount },
+          failedCount: failureCount 
+        }
+        
+      } catch (error) {
+        console.error('❌ 合并游客购物车失败:', error)
+        return { success: false, message: 'mergeFailed' }
+      } finally {
+        isLoading.value = false
+      }
+    })()
 
     try {
-      isLoading.value = true
-
-      
-      // 获取游客购物车数据
-                  const guestCart = localStorage.getItem('guest_cart')
-            if (!guestCart) {
-              return { success: true }
-            }
-
-      let guestItems = []
-      try {
-        guestItems = JSON.parse(guestCart)
-      } catch (e) {
-        console.error('❌ 解析游客购物车失败:', e)
-        localStorage.removeItem('guest_cart')
-        return { success: false, message: '游客购物车数据错误' }
-      }
-
-      if (guestItems.length === 0) {
-        localStorage.removeItem('guest_cart')
-        return { success: true }
-      }
-
-
-
-      // 逐个添加游客购物车的商品到用户购物车，逐项记录实际失败的商品
-      const failedItems = []
-
-      for (const guestItem of guestItems) {
-        try {
-          // 组合包行与商品行分别按 bundle_id / product_id 提交
-          const payload = guestItem.bundle_id
-            ? { bundle_id: guestItem.bundle_id, quantity: guestItem.quantity }
-            : { product_id: guestItem.product_id, quantity: guestItem.quantity }
-          const response = await api.post('/cart', payload)
-
-          if (!response.data.success) {
-            failedItems.push(guestItem)
-          }
-        } catch (error) {
-          console.error(`❌ 合并商品出错: ${guestItem.bundle_id || guestItem.product_id}`, error)
-          failedItems.push(guestItem)
-          // 继续处理其他商品，不中断整个合并过程
-        }
-      }
-
-      const successCount = guestItems.length - failedItems.length
-      const failureCount = failedItems.length
-
-      // 根据成功情况决定是否清理localStorage
-      if (failureCount === 0) {
-        // 全部成功，清空游客购物车
-        localStorage.removeItem('guest_cart')
-
-      } else {
-        // 部分或全部失败：只保留真正失败的商品，避免已成功项被重复合并
-        localStorage.setItem('guest_cart', JSON.stringify(failedItems))
-        if (successCount === 0) {
-          console.error(`❌ 购物车合并失败，保留游客购物车数据`)
-        }
-      }
-      
-      // 重新加载购物车数据，确保前端状态同步
-      await loadCart()
-
-      return { 
-        success: successCount > 0, 
-        message: failureCount > 0 ? 
-          `购物车已部分合并，${failureCount}个商品合并失败` : 
-          '购物车已合并' 
-      }
-      
-    } catch (error) {
-      console.error('❌ 合并游客购物车失败:', error)
-      return { success: false, message: '合并购物车失败' }
+      return await mergePromise
     } finally {
-      isLoading.value = false
+      mergePromise = null
     }
   }
 

@@ -44,6 +44,7 @@
             :data="rows"
             style="width: 100%; min-width: 1100px"
             v-loading="loading"
+            :aria-busy="loading"
             row-key="id"
             border
             stripe
@@ -196,15 +197,21 @@ const formatTime = (v) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
+/** 请求序号守卫（第 8 轮）：丢弃过期响应，而不是丢弃新请求 */
+let afterSaleLoadSeq = 0
+
 async function load () {
+  // seq 必须在 try 外声明：finally 块会访问它
+  const seq = ++afterSaleLoadSeq
   loading.value = true
   try {
     const res = await afterSaleAPI.list(searchForm.status ? { status: searchForm.status } : {})
+    if (seq !== afterSaleLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     rows.value = Array.isArray(res.data?.data) ? res.data.data : []
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || t('afterSales.loadFailed'))
   } finally {
-    loading.value = false
+    if (seq === afterSaleLoadSeq) loading.value = false
   }
 }
 

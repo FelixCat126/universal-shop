@@ -123,7 +123,12 @@ router.post(
   ProductCsvController.uploadCsv,
   ProductCsvController.importProducts
 )
-router.post('/:id/stock', authenticateAdmin, requirePermission('products'), ProductController.adjustStock)
-router.post('/:id/restore', authenticateAdmin, requirePermission('products'), ProductController.restoreProduct)
+/**
+ * 库存调整 / 恢复也要留痕：它们**改的是数据**（stock），
+ * 但之前没挂 logOperation —— 结果"谁把库存从 10 改成 100"在操作日志里查不到，
+ * 而建/改/删商品都有记录（同文件上面那三条）。
+ */
+router.post('/:id/stock', authenticateAdmin, requirePermission('products'), logOperation('adjust_product_stock', 'product'), ProductController.adjustStock)
+router.post('/:id/restore', authenticateAdmin, requirePermission('products'), logOperation('restore_product', 'product'), ProductController.restoreProduct)
 
 export default router
