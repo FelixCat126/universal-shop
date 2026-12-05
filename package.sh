@@ -224,7 +224,12 @@ module.exports = {
      * 日志（out_file/error_file）是相对路径 → 落在本版本的 logs/ 下，
      * 而 logs/ 是指向共享目录的软链 → 日志仍然集中在一处，轮转规则只需要一份。
      */
-    cwd: __dirname,
+    // ⚠️ cwd 用 **<部署根>/current**（第 86 轮）：
+    //   写 __dirname（= 本版本目录）的话，每部署一次 script/cwd 都变，
+    //   而 PM2 的 reload **不会**改已存在 app 的 script/cwd → 只能 delete + start。
+    //   用 current 这个软链，路径跨版本稳定，reload 就能换到新代码。
+    //   本文件在 <部署根>/releases/<版本>/ 下，所以 ../.. 就是部署根。
+    cwd: require('path').join(require('path').resolve(__dirname, '../..'), 'current'),
     /**
      * interpreter：Node 可执行文件的**绝对路径**。
      *

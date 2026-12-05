@@ -59,6 +59,16 @@ export async function withSchemaLock (sequelize, fn) {
   try {
     await connection.query(`SELECT pg_advisory_lock(${ADVISORY_LOCK_ID})`)
     locked = true
+    /**
+     * DDL 阶段**不能**沿用业务连接的 15s statement_timeout（第 86 轮在生产上踩过）：
+     * `ALTER TABLE` 要拿 AccessExclusiveLock，线上有流量时等几秒很常见；
+     * 15s 一到就被 cancel（57014）→ 部署的数据库步骤直接失败。
+     *
+     * 这里在**专属连接**上临时放宽到 300s，结束前 `RESET`（见下方），
+     * 免得把放宽后的超时带回池子、影响业务查询。
+     * （数据不变量的每条检查会自己 `SET LOCAL statement_timeout`，不受影响。）
+     */
+    await connection.query("SET statement_timeout = '300s'")
     bindSchemaExecutor(facade)
     try {
       result = await fn(facade)
@@ -91,6 +101,12 @@ export async function withSchemaLock (sequelize, fn) {
     } catch (err) {
       unlockError = err
     }
+  }
+  // 复位超时：这条连接要还给池子，不能把放宽后的 300s 带给业务查询
+  try {
+    await connection.query('RESET statement_timeout')
+  } catch {
+    /* 连接已坏，release 时会被丢弃 */
   }
   sequelize.connectionManager.releaseConnection(connection)
 

@@ -240,7 +240,9 @@ probe_health () {
     HEALTH_CODE="$(printf '%s' "$RESP" | tail -n 1)"
     HEALTH_BODY="$(printf '%s' "$RESP" | sed '$d')"
     HEALTH_PROBE="/readyz"
-    if [[ "$HEALTH_CODE" == "404" ]]; then
+    # 旧版本没有 /readyz：未知路径会被 SPA 兜底**重定向（302）**而不是 404 ——
+    # 只认 404 的话回退永远不触发，健康门禁会一直判失败（第 86 轮在生产上就是这么卡住的）。
+    if [[ "$HEALTH_CODE" == "404" || "$HEALTH_CODE" =~ ^3[0-9][0-9]$ ]]; then
       RESP="$(curl -s --max-time 5 -w '\n%{http_code}' "http://127.0.0.1:${PORT_TO_CHECK}/api/health" 2>/dev/null || true)"
       HEALTH_CODE="$(printf '%s' "$RESP" | tail -n 1)"
       HEALTH_BODY="$(printf '%s' "$RESP" | sed '$d')"
@@ -901,7 +903,18 @@ if command -v pm2 >/dev/null 2>&1; then
     # .js 会被 Node 当 ESM，PM2 用 require() 加载会 ERR_REQUIRE_ESM →
     # reload 失败 → 老进程已停、新进程没起 → 服务 502。
     if [[ -f ecosystem.config.cjs ]]; then
-      pm2 reload ecosystem.config.cjs --update-env
+      # ⚠️ PM2 的 reload **不会**改已存在 app 的 script/cwd（第 86 轮在生产上踩过）：
+      #   首次从扁平结构迁到 releases/current 时，PM2 里记的还是
+      #   `<DEPLOY_PATH>/src/server/index.js`，reload 之后**仍然跑旧代码** ——
+      #   于是 /readyz 404/302、健康门禁永远不过。路径不一致时必须 delete + start。
+      PM2_SCRIPT_PATH="$(pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s);const p=a.find(x=>x.name==="universal-shop");console.log((p&&p.pm2_env&&p.pm2_env.pm_exec_path)||"")}catch(e){console.log("")}})')"
+      if [[ -n "$PM2_SCRIPT_PATH" && "$PM2_SCRIPT_PATH" != "${DEPLOY_PATH}/current/src/server/index.js" ]]; then
+        echo "   🔁 PM2 里记的还是旧路径（${PM2_SCRIPT_PATH}）→ delete + start 才能换 script/cwd"
+        pm2 delete universal-shop >/dev/null 2>&1 || true
+        pm2 start ecosystem.config.cjs
+      else
+        pm2 reload ecosystem.config.cjs --update-env
+      fi
     else
       pm2 reload universal-shop --update-env
     fi
