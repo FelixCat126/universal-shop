@@ -285,6 +285,7 @@ echo "📤 2/4 上传压缩包..."
 "${RSYNC_SSH[@]}" "$TARBALL" "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/${PKG_DIR}.tar.gz"
 
 echo "🔧 3/4 在服务器解压并执行 deploy-on-server.sh..."
+REMOTE_RC=0
 "${SSH_BASE[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
   env \
     DEPLOY_PATH="$DEPLOY_PATH" \
@@ -305,7 +306,7 @@ echo "🔧 3/4 在服务器解压并执行 deploy-on-server.sh..."
     OSS_BUCKET="${OSS_BUCKET:-}" \
     OSS_ENDPOINT="${OSS_ENDPOINT:-}" \
     OSS_PREFIX="${OSS_PREFIX:-}" \
-  bash -s <<'REMOTE'
+  bash -s <<'REMOTE' || REMOTE_RC=$?
 set -euo pipefail
 TS=$(date +%Y%m%d%H%M%S)
 TARBALL="/tmp/${PKG_DIR}.tar.gz"
@@ -332,7 +333,11 @@ if [[ ! -d "${SRC}" ]]; then
 fi
 # 部署本身（失败也要往下走：下面还有一步只读的 dry-run 要跑）
 DEPLOY_RC=0
-bash "${SRC}/scripts/deploy-on-server.sh" --deploy-path "${DEPLOY_PATH}" --source "${SRC}" || DEPLOY_RC=$?
+# ⚠️ `< /dev/null`（第 86 轮修）：远端脚本是用 `bash -s` 从 **stdin** 读的，
+#   而 deploy-on-server.sh 的子进程（npm ci / pm2 / node）会继承同一个 stdin ——
+#   一旦有谁读了 stdin，就把**远端脚本剩下的部分吃掉**，远端提前结束、ssh 返回 0，
+#   本机于是把失败当成功（这次部署就是这么变成「4/4 完成」的）。
+bash "${SRC}/scripts/deploy-on-server.sh" --deploy-path "${DEPLOY_PATH}" --source "${SRC}" < /dev/null || DEPLOY_RC=$?
 
 # ---------------------------------------------------------------------------
 # 历史凭据清理：**只跑 dry-run**（第 85 轮加）
@@ -356,7 +361,7 @@ REDACT_SCRIPT="${DEPLOY_PATH}/current/scripts/db/redact-operation-log-credential
 if [[ -f "$REDACT_SCRIPT" ]]; then
   REDACT_OUT=""
   REDACT_RC=0
-  REDACT_OUT="$(cd "${DEPLOY_PATH}/current" && "$NODE_BIN" "$REDACT_SCRIPT" 2>&1)" || REDACT_RC=$?
+  REDACT_OUT="$(cd "${DEPLOY_PATH}/current" && "$NODE_BIN" "$REDACT_SCRIPT" < /dev/null 2>&1)" || REDACT_RC=$?
   if [[ "$REDACT_RC" == "0" ]]; then
     echo "$REDACT_OUT"
     echo "   ↑ 上面是 dry-run 结果（只打印命中行数与动作名，不打印任何值）"
@@ -375,6 +380,14 @@ if [[ "$DEPLOY_RC" != "0" ]]; then
   exit "${DEPLOY_RC}"
 fi
 REMOTE
+
+# ⚠️ 远端失败必须让本机也失败（第 86 轮修）：以前这里不看 ssh 的退出码，
+#   远端被闸门中止了也照样打印「4/4 完成」并返回 0 —— 失败被当成成功。
+if [[ "${REMOTE_RC:-0}" != "0" ]]; then
+  echo ""
+  echo "❌ 服务器端部署失败（退出码 ${REMOTE_RC}）—— 本机流程到此为止"
+  exit "${REMOTE_RC}"
+fi
 
 echo ""
 echo "4/4 完成。"

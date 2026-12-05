@@ -136,6 +136,10 @@ const listFiles = (dir) => {
 const appliedSet = await (async () => {
   try {
     const root = path.resolve(newDir, "../../..")
+    // ⚠️ 必须先 chdir 到版本根目录（第 86 轮修）：config/database.js 里的 dotenv 是按 **cwd**
+    //   找 .env 的 —— 不切目录就拿不到 DATABASE_URL → 连不上库 → appliedSet=null
+    //   → 保守地把**所有**迁移都当成新增 → 早已上线的 014 也会把部署拦下来。
+    try { process.chdir(root) } catch {}
     const dbPath = path.join(root, "src/server/config/database.js")
     const { default: sequelize } = await import(pathToFileURL(dbPath).href)
     try {
@@ -150,17 +154,20 @@ const appliedSet = await (async () => {
   }
 })()
 
-const prevFiles = new Set(listFiles(prevDir))
+// prevDir 现在只用于兼容旧调用签名；「新增」不再看文件层面（见下）
 const out = []
 for (const f of listFiles(newDir)) {
   let mod
   try { mod = await import(pathToFileURL(path.join(newDir, f)).href) } catch { continue }
   const m = mod.default || {}
   const migName = m.name || f.replace(/\.js$/, "")
-  // 新增 = 文件层面新增 **或** 数据库层面还没应用
-  const newByFile = !prevFiles.has(f)
+  // 「新增」只看**数据库里有没有应用过**（第 86 轮修）：
+  //   文件层面新增**不能**作为依据 —— 首次迁到 releases/ 结构时 prevDir 为空，
+  //   所有文件都算「文件新增」，早已应用的 014 于是被误判成新增，**部署被拦**。
+  //   而已经应用过的迁移这次不会再动结构，回滚它没有风险。
+  //   读不到库（appliedSet === null）→ 保守：全算新增。
   const newByDb = appliedSet === null ? true : !appliedSet.has(migName)
-  if (!(newByFile || newByDb)) continue
+  if (!newByDb) continue
   let reason = ""
   if (typeof m.down !== "function") reason = "没有 down()"
   else if (isNoop(m.down) && !isNoop(m.up)) reason = "down() 是空壳"

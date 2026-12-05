@@ -22,7 +22,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 /** 允许用环境变量指向别处的脚本副本（反向验证时用 /tmp 里的副本） */
@@ -61,6 +61,27 @@ function detect (newDir, prevDir = '') {
     cwd: ROOT,
     encoding: 'utf8',
     env: { ...process.env, ...FAST_FAIL_DB, DEPLOY_POLICY_ONLY: '1', DEPLOY_SCRIPT }
+  })
+  return {
+    output: String(res.stdout || '').trim(),
+    lines: String(res.stdout || '').trim().split('\n').filter(Boolean),
+    stderr: String(res.stderr || ''),
+    status: res.status
+  }
+}
+
+/**
+ * 用**可用的测试库**跑探测器（不注入 FAST_FAIL_DB）—— 用来验证「已应用的不算新增」。
+ *
+ * 为什么需要一条不注入 FAST_FAIL_DB 的：上面的 detect() 故意让数据库连不上，
+ * 那样探测器走「读不到库 → 保守：全算新增」分支，**测不到**「新增」判定本身。
+ */
+function detectWithDb (newDir, prevDir = '') {
+  const cmd = 'source "$DEPLOY_SCRIPT"; detect_new_irreversible_migrations "$1" "$2"'
+  const res = spawnSync('bash', ['-c', cmd, '_', newDir, prevDir], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    env: { ...process.env, NODE_ENV: 'test', DEPLOY_POLICY_ONLY: '1', DEPLOY_SCRIPT }
   })
   return {
     output: String(res.stdout || '').trim(),
@@ -216,6 +237,42 @@ describe('IR 口径漂移门禁：两处实现必须给出同一份清单', () =
       d.output,
       '两份实现的判定口径已经分叉了：\npackage.sh：\n' + cliOut + '\n部署脚本：\n' + d.output
     ).toBe(cliOut)
+  })
+
+  it('IR-10 真实迁移在**已应用**的测试库上不得被报成新增（014 早已上线）', () => {
+    const d = detectWithDb(REAL_MIGRATIONS)
+    expect(d.status, d.stderr).toBe(0)
+    expect(
+      d.output,
+      '014 已在 schema_migrations 里，不该被当成新增 —— 首次迁到 releases/ 结构时 prevDir 为空，' +
+      '旧口径（文件层面新增）会把它误判成新增并**中止部署**（第 86 轮在生产上就是这么被拦的）'
+    ).not.toMatch(/014_orders_shipped_at_timestamptz/)
+  })
+
+  it('IR-11 库里没有记录的不可逆迁移仍然要报（读到了库不等于全放行）', () => {
+    const appRoot = path.join(TMP, 'releases', 'withdb')
+    const dir = path.join(appRoot, 'src/server/migrations')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.mkdirSync(path.join(appRoot, 'src/server/config'), { recursive: true })
+    fs.writeFileSync(path.join(appRoot, 'package.json'), JSON.stringify({ type: 'module' }), 'utf8')
+    // 让探测器真的能连上库：转出去用仓库自己的 database.js
+    fs.writeFileSync(
+      path.join(appRoot, 'src/server/config/database.js'),
+      'export { default } from ' + JSON.stringify(pathToFileURL(path.join(ROOT, 'src/server/config/database.js')).href) + '\n',
+      'utf8'
+    )
+    fs.writeFileSync(path.join(dir, '900_no_down.js'), [
+      'export default {',
+      "  name: '900_no_down',",
+      '  async up (queryInterface) {',
+      "    await queryInterface.sequelize.query('ALTER TABLE demo ADD COLUMN a INT')",
+      '  }',
+      '}',
+      ''
+    ].join('\n'), 'utf8')
+
+    const d = detectWithDb(dir)
+    expect(d.lines, d.stderr).toContain('900_no_down|没有 down()')
   })
 
   it('IR-9 口径的**文字**也不能各说各话（原因短语必须一致）', () => {
