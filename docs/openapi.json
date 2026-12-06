@@ -2355,14 +2355,8 @@
       },
       "ForgotPasswordRequest": {
         "type": "object",
-        "description": "发起密码重置",
+        "description": "发起密码重置（必须带滑块验证码）",
         "properties": {
-          "email": {
-            "type": "string"
-          },
-          "phone": {
-            "type": "string"
-          },
           "country_code": {
             "type": "string",
             "enum": [
@@ -2370,25 +2364,53 @@
               "+66",
               "+60"
             ]
-          }
-        }
-      },
-      "ResetPasswordRequest": {
-        "type": "object",
-        "description": "用重置令牌设置新密码",
-        "properties": {
-          "token": {
-            "type": "string",
-            "description": "重置令牌"
           },
-          "password": {
+          "phone": {
+            "type": "string"
+          },
+          "captcha_token": {
             "type": "string",
-            "description": "新密码"
+            "description": "GET /api/security/captcha 换来的 token"
+          },
+          "captcha_answer": {
+            "type": "number",
+            "description": "滑块 x 坐标（像素）"
           }
         },
         "required": [
-          "token",
-          "password"
+          "phone",
+          "captcha_token",
+          "captcha_answer"
+        ]
+      },
+      "ResetPasswordRequest": {
+        "type": "object",
+        "description": "用短信验证码设置新密码",
+        "properties": {
+          "country_code": {
+            "type": "string",
+            "enum": [
+              "+86",
+              "+66",
+              "+60"
+            ]
+          },
+          "phone": {
+            "type": "string"
+          },
+          "otp": {
+            "type": "string",
+            "description": "短信验证码（10 分钟内有效）"
+          },
+          "new_password": {
+            "type": "string",
+            "description": "新密码（≥8 位，含字母与数字）"
+          }
+        },
+        "required": [
+          "phone",
+          "otp",
+          "new_password"
         ]
       },
       "AuthTokenEnvelope": {
@@ -3408,7 +3430,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -4004,7 +4026,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -4174,6 +4196,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "username": {
+                    "type": "string"
+                  },
                   "email": {
                     "type": "string"
                   },
@@ -4221,7 +4246,21 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Administrator"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Administrator"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "old_data": {
+                              "$ref": "#/components/schemas/Administrator",
+                              "description": "修改前的快照（控制器把它塞进响应体，供路由层的操作日志中间件存档）"
+                            }
+                          }
+                        }
+                      ],
+                      "description": "管理员（含修改前快照）"
                     }
                   },
                   "required": [
@@ -4300,13 +4339,13 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "newPassword": {
+                  "password": {
                     "type": "string",
-                    "description": "新密码"
+                    "description": "新密码（≥8 位，含字母与数字）"
                   }
                 },
                 "required": [
-                  "newPassword"
+                  "password"
                 ]
               }
             }
@@ -4951,35 +4990,22 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "新建组合包（口径同 bundlePayloadSchema）",
                 "properties": {
                   "name": {
+                    "type": "string"
+                  },
+                  "name_th": {
                     "type": "string"
                   },
                   "description": {
                     "type": "string"
                   },
+                  "price": {
+                    "type": "number"
+                  },
                   "image": {
                     "type": "string"
-                  },
-                  "items": {
-                    "type": "array",
-                    "description": "组件商品及配比数量",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "product_id": {
-                          "type": "integer"
-                        },
-                        "quantity": {
-                          "type": "integer",
-                          "minimum": 1
-                        }
-                      },
-                      "required": [
-                        "product_id",
-                        "quantity"
-                      ]
-                    }
                   },
                   "status": {
                     "type": "string",
@@ -4987,10 +5013,29 @@
                       "active",
                       "inactive"
                     ]
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "product_id": {
+                          "type": "integer"
+                        },
+                        "quantity": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "product_id",
+                        "quantity"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "name",
+                  "price",
                   "items"
                 ]
               }
@@ -4998,7 +5043,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -5019,7 +5064,24 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Bundle"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Bundle"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "description": "组件明细（元素结构见 GET /api/admin/bundles 的 data[].items）",
+                              "items": {
+                                "type": "object"
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "组合包（含组件明细）"
                     }
                   },
                   "required": [
@@ -5167,21 +5229,22 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "全量替换组合包",
                 "properties": {
                   "name": {
+                    "type": "string"
+                  },
+                  "name_th": {
                     "type": "string"
                   },
                   "description": {
                     "type": "string"
                   },
+                  "price": {
+                    "type": "number"
+                  },
                   "image": {
                     "type": "string"
-                  },
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
                   },
                   "status": {
                     "type": "string",
@@ -5189,8 +5252,31 @@
                       "active",
                       "inactive"
                     ]
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "product_id": {
+                          "type": "integer"
+                        },
+                        "quantity": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "product_id",
+                        "quantity"
+                      ]
+                    }
                   }
-                }
+                },
+                "required": [
+                  "name",
+                  "price",
+                  "items"
+                ]
               }
             }
           }
@@ -5217,7 +5303,24 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Bundle"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Bundle"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "description": "组件明细（元素结构见 GET /api/admin/bundles 的 data[].items）",
+                              "items": {
+                                "type": "object"
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "组合包（含组件明细）"
                     }
                   },
                   "required": [
@@ -5527,29 +5630,24 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "新建券模板（口径同 couponTemplatePayloadSchema）",
                 "properties": {
                   "name": {
                     "type": "string"
                   },
                   "amount": {
                     "type": "number",
-                    "description": "抵扣金额"
+                    "description": "面额（须 ≤ min_spend）"
                   },
                   "min_spend": {
-                    "type": "number",
-                    "description": "最低消费"
+                    "type": "number"
                   },
                   "total": {
                     "type": "integer",
-                    "description": "发放总量（null = 不限）"
+                    "nullable": true
                   },
                   "per_user": {
-                    "type": "integer",
-                    "description": "每人限领"
-                  },
-                  "scope": {
-                    "type": "string",
-                    "description": "适用范围"
+                    "type": "integer"
                   },
                   "valid_from": {
                     "type": "string",
@@ -5558,6 +5656,13 @@
                   "valid_to": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "scope": {
+                    "type": "object",
+                    "description": "{ type: all|category|product, ids?: number[] }"
+                  },
+                  "register_gift": {
+                    "type": "boolean"
                   },
                   "status": {
                     "type": "string",
@@ -5576,7 +5681,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -5745,6 +5850,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "全量替换券模板",
                 "properties": {
                   "name": {
                     "type": "string"
@@ -5756,13 +5862,25 @@
                     "type": "number"
                   },
                   "total": {
-                    "type": "integer"
+                    "type": "integer",
+                    "nullable": true
                   },
                   "per_user": {
                     "type": "integer"
                   },
+                  "valid_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "valid_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
                   "scope": {
-                    "type": "string"
+                    "type": "object"
+                  },
+                  "register_gift": {
+                    "type": "boolean"
                   },
                   "status": {
                     "type": "string",
@@ -5771,7 +5889,11 @@
                       "inactive"
                     ]
                   }
-                }
+                },
+                "required": [
+                  "name",
+                  "amount"
+                ]
               }
             }
           }
@@ -5798,7 +5920,25 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/CouponTemplate"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/CouponTemplate"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "number",
+                              "description": "面额（本接口回数字）"
+                            },
+                            "min_spend": {
+                              "type": "number",
+                              "description": "使用门槛（本接口回数字）"
+                            }
+                          }
+                        }
+                      ],
+                      "description": "抵扣券模板（金额为数字）"
                     }
                   },
                   "required": [
@@ -6548,7 +6688,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -7190,22 +7330,12 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "初始化超级管理员（需 INIT_SECRET）",
                 "properties": {
-                  "username": {
-                    "type": "string"
-                  },
-                  "password": {
-                    "type": "string"
-                  },
                   "initSecret": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "初始化口令（也可用请求头 x-init-secret）"
                   }
-                },
-                "required": [
-                  "username",
-                  "password"
-                ]
+                }
               }
             }
           }
@@ -7232,7 +7362,26 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Administrator"
+                      "type": "object",
+                      "description": "初始化超级管理员的结果（忽略请求体里的用户名与密码，固定创建 admin）",
+                      "properties": {
+                        "username": {
+                          "type": "string",
+                          "description": "固定为 admin"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "提示语"
+                        },
+                        "password": {
+                          "type": "string",
+                          "description": "初始口令：仅当没有配置 INIT_ADMIN_PASSWORD 时回带（生产必须配置，此时不会出现）"
+                        }
+                      },
+                      "required": [
+                        "username",
+                        "message"
+                      ]
                     }
                   },
                   "required": [
@@ -8637,7 +8786,7 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Order"
+                      "$ref": "#/components/schemas/OrderWithItems"
                     }
                   },
                   "required": [
@@ -9412,22 +9561,20 @@
                 "type": "object",
                 "properties": {
                   "login": {
-                    "type": "string",
-                    "description": "登录名"
+                    "type": "string"
                   },
                   "password": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "初始口令（合作方首登必须改密）"
                   },
                   "display_name": {
                     "type": "string"
                   },
                   "discount_percent": {
-                    "type": "number",
-                    "description": "合作方折扣（百分比）"
+                    "type": "number"
                   },
                   "account_kind": {
-                    "type": "string",
-                    "description": "账号类型"
+                    "type": "string"
                   },
                   "is_active": {
                     "type": "boolean"
@@ -9442,7 +9589,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -9651,7 +9798,21 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Partner"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Partner"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "discount_percent": {
+                              "type": "number",
+                              "description": "折扣百分比（本接口回数字，其它接口回字符串）"
+                            }
+                          }
+                        }
+                      ],
+                      "description": "合作方（discount_percent 为数字）"
                     }
                   },
                   "required": [
@@ -9730,12 +9891,13 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "newPassword": {
-                    "type": "string"
+                  "password": {
+                    "type": "string",
+                    "description": "临时口令（≥8 位，含字母与数字；合作方首登必须改密）"
                   }
                 },
                 "required": [
-                  "newPassword"
+                  "password"
                 ]
               }
             }
@@ -9874,33 +10036,17 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
-                "description": "multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）",
                 "properties": {
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "CSV 文件（第一行是表头）"
-                  },
-                  "dry_run": {
-                    "type": "string",
-                    "enum": [
-                      "1",
-                      "false"
-                    ],
-                    "description": "1 = 只校验预览，false = 真正导入"
+                    "description": "CSV 文件"
                   },
                   "mode": {
                     "type": "string",
-                    "enum": [
-                      "strict",
-                      "skip"
-                    ],
-                    "description": "strict = 有问题整批不落库（默认）；skip = 跳过有问题的行并逐条回报"
+                    "description": "strict / skip"
                   }
-                },
-                "required": [
-                  "file"
-                ]
+                }
               }
             }
           }
@@ -9912,7 +10058,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "导入预览 / 导入结果",
+                  "description": "统一响应信封",
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -9928,86 +10074,66 @@
                     },
                     "data": {
                       "type": "object",
+                      "description": "CSV 导入预览 / 结果",
                       "properties": {
                         "totalRows": {
                           "type": "integer",
-                          "description": "CSV 数据行数"
+                          "description": "总行数"
                         },
                         "validCount": {
                           "type": "integer",
-                          "description": "可导入的行数"
+                          "description": "可导入行数"
                         },
                         "invalidCount": {
                           "type": "integer",
-                          "description": "有问题的行数"
+                          "description": "有问题行数"
                         },
                         "createCount": {
                           "type": "integer",
-                          "description": "将新建的行数"
+                          "description": "新建行数"
                         },
                         "updateCount": {
                           "type": "integer",
-                          "description": "将更新的行数"
+                          "description": "更新行数"
+                        },
+                        "headers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "识别到的表头"
+                        },
+                        "unknownHeaders": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "无法识别的表头"
                         },
                         "invalid": {
                           "type": "array",
-                          "description": "有问题的行（逐行给出原因）",
                           "items": {
-                            "type": "object",
-                            "properties": {
-                              "rowNumber": {
-                                "type": "integer",
-                                "description": "CSV 里的行号（含表头，从 2 开始）"
-                              },
-                              "login": {
-                                "type": "string"
-                              },
-                              "errors": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                },
-                                "description": "问题原因"
-                              }
-                            }
-                          }
+                            "type": "object"
+                          },
+                          "description": "有问题的行（元素结构随导入类型而变）"
                         },
                         "valid": {
                           "type": "array",
-                          "description": "可导入的行",
                           "items": {
-                            "type": "object",
-                            "properties": {
-                              "rowNumber": {
-                                "type": "integer"
-                              },
-                              "action": {
-                                "type": "string",
-                                "enum": [
-                                  "create",
-                                  "update"
-                                ]
-                              },
-                              "login": {
-                                "type": "string"
-                              },
-                              "display_name": {
-                                "type": "string"
-                              },
-                              "account_kind": {
-                                "type": "string",
-                                "enum": [
-                                  "dealer",
-                                  "agent"
-                                ]
-                              },
-                              "discount_percent": {
-                                "type": "number"
-                              }
-                            }
-                          }
+                            "type": "object"
+                          },
+                          "description": "可导入的行（元素结构随导入类型而变）"
                         }
-                      }
+                      },
+                      "required": [
+                        "totalRows",
+                        "validCount",
+                        "invalidCount",
+                        "headers",
+                        "unknownHeaders",
+                        "invalid",
+                        "valid"
+                      ]
                     }
                   },
                   "required": [
@@ -10676,7 +10802,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -11055,43 +11181,55 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "description": "新建促销（口径同 promotionPayloadSchema）",
                 "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "threshold",
+                      "buy_x_get_y"
+                    ]
+                  },
                   "name": {
                     "type": "string"
                   },
-                  "type": {
-                    "type": "string",
-                    "description": "促销类型（threshold = 满减）"
+                  "rules": {
+                    "type": "object",
+                    "description": "threshold: { tiers: [{ min, off }] }；buy_x_get_y: { buy, get, gift_product_id? }"
                   },
-                  "threshold_amount": {
-                    "type": "number",
-                    "description": "满减门槛"
+                  "scope": {
+                    "type": "object",
+                    "description": "{ type: all|category|product, ids?: number[] }"
                   },
-                  "discount_amount": {
-                    "type": "number",
-                    "description": "减免金额"
-                  },
-                  "start_date": {
+                  "start_at": {
                     "type": "string",
                     "format": "date-time"
                   },
-                  "end_date": {
+                  "end_at": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "priority": {
+                    "type": "integer"
                   },
                   "status": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "inactive"
+                    ]
                   }
                 },
                 "required": [
-                  "name"
+                  "name",
+                  "rules"
                 ]
               }
             }
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -11799,7 +11937,20 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/PaymentReconciliationRecord"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/PaymentReconciliationRecord"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "received_amount": {
+                              "type": "number",
+                              "description": "实收金额（本接口回数字，GET 回字符串）"
+                            }
+                          }
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -12911,13 +13062,13 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "status": {
-                    "type": "string",
-                    "description": "active / inactive"
+                  "is_active": {
+                    "type": "boolean",
+                    "description": "true = 启用，false = 禁用"
                   }
                 },
                 "required": [
-                  "status"
+                  "is_active"
                 ]
               }
             }
@@ -12945,7 +13096,24 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/User"
+                      "type": "object",
+                      "description": "启用 / 禁用用户的结果（只回三个字段，不是完整 User）",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "nickname": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "is_active": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "is_active"
+                      ]
                     }
                   },
                   "required": [
@@ -13175,33 +13343,17 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
-                "description": "multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）",
                 "properties": {
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "CSV 文件（第一行是表头；**不要写密码**）"
+                    "description": "CSV 文件"
                   },
                   "dry_run": {
                     "type": "string",
-                    "enum": [
-                      "1",
-                      "false"
-                    ],
-                    "description": "1 = 只校验预览，false = 真正导入"
-                  },
-                  "mode": {
-                    "type": "string",
-                    "enum": [
-                      "strict",
-                      "skip"
-                    ],
-                    "description": "strict = 有问题整批不落库（默认）；skip = 跳过有问题的行并逐条回报"
+                    "description": "1/true = 只预览（默认）"
                   }
-                },
-                "required": [
-                  "file"
-                ]
+                }
               }
             }
           }
@@ -13213,7 +13365,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "导入预览 / 导入结果",
+                  "description": "统一响应信封",
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -13229,71 +13381,66 @@
                     },
                     "data": {
                       "type": "object",
+                      "description": "CSV 导入预览 / 结果",
                       "properties": {
                         "totalRows": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "总行数"
                         },
                         "validCount": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "可导入行数"
                         },
                         "invalidCount": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "有问题行数"
                         },
                         "createCount": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "新建行数"
                         },
                         "updateCount": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "更新行数"
+                        },
+                        "headers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "识别到的表头"
+                        },
+                        "unknownHeaders": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "无法识别的表头"
                         },
                         "invalid": {
                           "type": "array",
-                          "description": "有问题的行（逐行给出原因）",
                           "items": {
-                            "type": "object",
-                            "properties": {
-                              "rowNumber": {
-                                "type": "integer"
-                              },
-                              "nickname": {
-                                "type": "string"
-                              },
-                              "errors": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
-                              }
-                            }
-                          }
+                            "type": "object"
+                          },
+                          "description": "有问题的行（元素结构随导入类型而变）"
                         },
                         "valid": {
                           "type": "array",
                           "items": {
-                            "type": "object",
-                            "properties": {
-                              "rowNumber": {
-                                "type": "integer"
-                              },
-                              "action": {
-                                "type": "string",
-                                "enum": [
-                                  "create",
-                                  "update"
-                                ]
-                              },
-                              "nickname": {
-                                "type": "string"
-                              },
-                              "phone": {
-                                "type": "string"
-                              },
-                              "email": {
-                                "type": "string"
-                              }
-                            }
-                          }
+                            "type": "object"
+                          },
+                          "description": "可导入的行（元素结构随导入类型而变）"
                         }
-                      }
+                      },
+                      "required": [
+                        "totalRows",
+                        "validCount",
+                        "invalidCount",
+                        "headers",
+                        "unknownHeaders",
+                        "invalid",
+                        "valid"
+                      ]
                     }
                   },
                   "required": [
@@ -15161,42 +15308,26 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "统一响应信封",
+                  "description": "注册成功",
                   "properties": {
                     "success": {
-                      "type": "boolean",
-                      "description": "是否成功"
+                      "type": "boolean"
                     },
                     "message": {
-                      "type": "string",
-                      "description": "提示信息"
+                      "type": "string"
                     },
                     "code": {
-                      "type": "string",
-                      "description": "错误码（失败时可选）"
+                      "type": "string"
                     },
                     "data": {
                       "type": "object",
-                      "description": "注册成功",
-                      "properties": {
-                        "user": {
-                          "$ref": "#/components/schemas/User"
-                        },
-                        "token": {
-                          "type": "string",
-                          "description": "JWT 令牌"
-                        }
-                      },
-                      "required": [
-                        "user",
-                        "token"
-                      ]
+                      "description": "新用户与令牌"
                     }
                   },
                   "required": [
@@ -16177,7 +16308,7 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Cart"
+                      "$ref": "#/components/schemas/CartRow"
                     }
                   },
                   "required": [
@@ -16398,8 +16529,7 @@
                 "type": "object",
                 "properties": {
                   "template_id": {
-                    "type": "integer",
-                    "description": "券模板 id"
+                    "type": "integer"
                   }
                 },
                 "required": [
@@ -16410,84 +16540,26 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "统一响应信封",
+                  "description": "领券成功",
                   "properties": {
                     "success": {
-                      "type": "boolean",
-                      "description": "是否成功"
+                      "type": "boolean"
                     },
                     "message": {
-                      "type": "string",
-                      "description": "提示信息"
+                      "type": "string"
                     },
                     "code": {
-                      "type": "string",
-                      "description": "错误码（失败时可选）"
+                      "type": "string"
                     },
                     "data": {
                       "type": "object",
-                      "description": "我的抵扣券（券实例 + 模板字段拍平）",
-                      "properties": {
-                        "id": {
-                          "type": "integer"
-                        },
-                        "template_id": {
-                          "type": "integer"
-                        },
-                        "code": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "string",
-                          "description": "unused / used / expired / void"
-                        },
-                        "expire_at": {
-                          "type": "string",
-                          "format": "date-time",
-                          "nullable": true
-                        },
-                        "used_at": {
-                          "type": "string",
-                          "format": "date-time",
-                          "nullable": true
-                        },
-                        "used_by_order_id": {
-                          "type": "integer",
-                          "nullable": true
-                        },
-                        "name": {
-                          "type": "string",
-                          "nullable": true,
-                          "description": "券模板名称"
-                        },
-                        "amount": {
-                          "type": "number",
-                          "nullable": true,
-                          "description": "券模板抵扣金额"
-                        },
-                        "min_spend": {
-                          "type": "number",
-                          "nullable": true,
-                          "description": "券模板最低消费"
-                        },
-                        "scope": {
-                          "type": "object",
-                          "nullable": true,
-                          "description": "券模板适用范围"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "template_id",
-                        "code",
-                        "status"
-                      ]
+                      "description": "领到的券实例"
                     }
                   },
                   "required": [
@@ -17343,7 +17415,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -17538,12 +17610,10 @@
                 "type": "object",
                 "properties": {
                   "type": {
-                    "type": "string",
-                    "description": "售后类型"
+                    "type": "string"
                   },
                   "reason": {
-                    "type": "string",
-                    "description": "申请理由"
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -17555,7 +17625,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -17750,8 +17820,7 @@
                 "type": "object",
                 "properties": {
                   "client_order_key": {
-                    "type": "string",
-                    "description": "幂等键"
+                    "type": "string"
                   }
                 }
               }
@@ -17780,7 +17849,7 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Order"
+                      "$ref": "#/components/schemas/OrderWithItems"
                     }
                   },
                   "required": [
@@ -18277,12 +18346,7 @@
                     "type": "string"
                   },
                   "phone_country_code": {
-                    "type": "string",
-                    "enum": [
-                      "+86",
-                      "+66",
-                      "+60"
-                    ]
+                    "type": "string"
                   },
                   "province": {
                     "type": "string"
@@ -18316,7 +18380,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -19220,16 +19284,16 @@
                 "type": "object",
                 "properties": {
                   "partner_address_id": {
-                    "type": "integer",
-                    "description": "收货地址 id"
+                    "type": "integer"
                   },
                   "client_order_key": {
-                    "type": "string",
-                    "description": "幂等键（同一 key 只成一单）"
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
                   },
                   "items": {
                     "type": "array",
-                    "description": "订货明细",
                     "items": {
                       "type": "object",
                       "properties": {
@@ -19238,8 +19302,7 @@
                         },
                         "quantity": {
                           "type": "integer",
-                          "minimum": 1,
-                          "description": "数量（受 MOQ 约束）"
+                          "description": "须满足商品起订量（MOQ）"
                         }
                       },
                       "required": [
@@ -19258,7 +19321,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -20034,7 +20097,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
@@ -20055,7 +20118,30 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Product"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Product"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "category": {
+                              "type": "object",
+                              "nullable": true,
+                              "description": "所属分类（新建/编辑商品时一并回带）",
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "商品（含分类快照）"
                     }
                   },
                   "required": [
@@ -20353,7 +20439,30 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Product"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Product"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "category": {
+                              "type": "object",
+                              "nullable": true,
+                              "description": "所属分类（新建/编辑商品时一并回带）",
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "商品（含分类快照）"
                     }
                   },
                   "required": [
@@ -20537,8 +20646,7 @@
                   },
                   "quantity": {
                     "type": "integer",
-                    "minimum": 0,
-                    "maximum": 1000000
+                    "description": "数量（0-1000000）"
                   }
                 },
                 "required": [
@@ -20571,7 +20679,26 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Product"
+                      "type": "object",
+                      "description": "库存调整结果（不是 Product 本身）",
+                      "properties": {
+                        "oldStock": {
+                          "type": "integer",
+                          "description": "调整前库存"
+                        },
+                        "newStock": {
+                          "type": "integer",
+                          "description": "调整后库存"
+                        },
+                        "product": {
+                          "$ref": "#/components/schemas/Product"
+                        }
+                      },
+                      "required": [
+                        "oldStock",
+                        "newStock",
+                        "product"
+                      ]
                     }
                   },
                   "required": [
@@ -20651,7 +20778,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "批量操作结果",
+                  "description": "统一响应信封",
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -20667,20 +20794,16 @@
                     },
                     "data": {
                       "type": "object",
+                      "description": "批量上下架 / 删除的结果",
                       "properties": {
-                        "changed": {
-                          "type": "array",
-                          "items": {
-                            "type": "integer"
-                          }
-                        },
-                        "skipped": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
+                        "affected": {
+                          "type": "integer",
+                          "description": "受影响的商品行数"
                         }
-                      }
+                      },
+                      "required": [
+                        "affected"
+                      ]
                     }
                   },
                   "required": [
@@ -21184,33 +21307,17 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
-                "description": "multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）",
                 "properties": {
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "CSV 文件（第一行是表头）"
+                    "description": "CSV 文件"
                   },
                   "dry_run": {
                     "type": "string",
-                    "enum": [
-                      "1",
-                      "false"
-                    ],
-                    "description": "1 = 只校验预览，false = 真正导入"
-                  },
-                  "mode": {
-                    "type": "string",
-                    "enum": [
-                      "strict",
-                      "skip"
-                    ],
-                    "description": "strict = 有问题整批不落库（默认）；skip = 跳过有问题的行并逐条回报"
+                    "description": "1/true = 只预览（默认）"
                   }
-                },
-                "required": [
-                  "file"
-                ]
+                }
               }
             }
           }
@@ -21222,7 +21329,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "导入预览 / 导入结果",
+                  "description": "统一响应信封",
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -21238,79 +21345,66 @@
                     },
                     "data": {
                       "type": "object",
+                      "description": "CSV 导入预览 / 结果",
                       "properties": {
                         "totalRows": {
                           "type": "integer",
-                          "description": "CSV 数据行数"
+                          "description": "总行数"
                         },
                         "validCount": {
                           "type": "integer",
-                          "description": "可导入的行数"
+                          "description": "可导入行数"
                         },
                         "invalidCount": {
                           "type": "integer",
-                          "description": "有问题的行数"
+                          "description": "有问题行数"
                         },
                         "createCount": {
                           "type": "integer",
-                          "description": "将新建的行数"
+                          "description": "新建行数"
                         },
                         "updateCount": {
                           "type": "integer",
-                          "description": "将更新的行数"
+                          "description": "更新行数"
+                        },
+                        "headers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "识别到的表头"
+                        },
+                        "unknownHeaders": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "无法识别的表头"
                         },
                         "invalid": {
                           "type": "array",
-                          "description": "有问题的行（逐行给出原因）",
                           "items": {
-                            "type": "object",
-                            "properties": {
-                              "rowNumber": {
-                                "type": "integer",
-                                "description": "CSV 里的行号（含表头，从 2 开始）"
-                              },
-                              "name": {
-                                "type": "string"
-                              },
-                              "errors": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                },
-                                "description": "问题原因"
-                              }
-                            }
-                          }
+                            "type": "object"
+                          },
+                          "description": "有问题的行（元素结构随导入类型而变）"
                         },
                         "valid": {
                           "type": "array",
-                          "description": "可导入的行",
                           "items": {
-                            "type": "object",
-                            "properties": {
-                              "rowNumber": {
-                                "type": "integer"
-                              },
-                              "action": {
-                                "type": "string",
-                                "enum": [
-                                  "create",
-                                  "update"
-                                ]
-                              },
-                              "name": {
-                                "type": "string"
-                              },
-                              "price": {
-                                "type": "number"
-                              },
-                              "stock": {
-                                "type": "integer"
-                              }
-                            }
-                          }
+                            "type": "object"
+                          },
+                          "description": "可导入的行（元素结构随导入类型而变）"
                         }
-                      }
+                      },
+                      "required": [
+                        "totalRows",
+                        "validCount",
+                        "invalidCount",
+                        "headers",
+                        "unknownHeaders",
+                        "invalid",
+                        "valid"
+                      ]
                     }
                   },
                   "required": [
@@ -22398,11 +22492,11 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
-                "description": "multipart/form-data：avatar（图片文件）",
                 "properties": {
                   "avatar": {
                     "type": "string",
-                    "format": "binary"
+                    "format": "binary",
+                    "description": "头像图片"
                   }
                 },
                 "required": [
@@ -22419,7 +22513,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "上传成功",
+                  "description": "统一响应信封",
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -22435,12 +22529,31 @@
                     },
                     "data": {
                       "type": "object",
+                      "description": "头像上传结果",
                       "properties": {
+                        "filename": {
+                          "type": "string",
+                          "description": "落盘文件名"
+                        },
+                        "originalName": {
+                          "type": "string",
+                          "description": "上传时的原始文件名"
+                        },
                         "url": {
                           "type": "string",
-                          "description": "头像地址"
+                          "description": "站内相对路径"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "description": "字节数"
                         }
-                      }
+                      },
+                      "required": [
+                        "filename",
+                        "originalName",
+                        "url",
+                        "size"
+                      ]
                     }
                   },
                   "required": [
@@ -22509,11 +22622,11 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
-                "description": "multipart/form-data：image（图片文件）",
                 "properties": {
                   "image": {
                     "type": "string",
-                    "format": "binary"
+                    "format": "binary",
+                    "description": "商品图片"
                   }
                 },
                 "required": [
@@ -22530,7 +22643,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "上传成功",
+                  "description": "统一响应信封",
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -22546,16 +22659,55 @@
                     },
                     "data": {
                       "type": "object",
+                      "description": "商品图上传结果（含压缩与缩略图尺寸）",
                       "properties": {
+                        "filename": {
+                          "type": "string",
+                          "description": "落盘文件名（webp）"
+                        },
+                        "originalName": {
+                          "type": "string",
+                          "description": "上传时的原始文件名"
+                        },
                         "url": {
                           "type": "string",
-                          "description": "图片地址"
+                          "description": "站内相对路径"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "description": "字节数"
+                        },
+                        "originalSize": {
+                          "type": "integer",
+                          "description": "原图字节数"
+                        },
+                        "optimizedSize": {
+                          "type": "integer",
+                          "description": "压缩后字节数"
+                        },
+                        "thumbSize": {
+                          "type": "integer",
+                          "description": "缩略图字节数"
                         },
                         "variants": {
                           "type": "object",
-                          "description": "派生尺寸（thumb / mid）"
+                          "description": "派生图",
+                          "properties": {
+                            "thumb": {
+                              "type": "string"
+                            },
+                            "mid": {
+                              "type": "string"
+                            }
+                          }
                         }
-                      }
+                      },
+                      "required": [
+                        "filename",
+                        "originalName",
+                        "url",
+                        "size"
+                      ]
                     }
                   },
                   "required": [
@@ -23755,42 +23907,26 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "统一响应信封",
+                  "description": "注册成功",
                   "properties": {
                     "success": {
-                      "type": "boolean",
-                      "description": "是否成功"
+                      "type": "boolean"
                     },
                     "message": {
-                      "type": "string",
-                      "description": "提示信息"
+                      "type": "string"
                     },
                     "code": {
-                      "type": "string",
-                      "description": "错误码（失败时可选）"
+                      "type": "string"
                     },
                     "data": {
                       "type": "object",
-                      "description": "注册成功",
-                      "properties": {
-                        "user": {
-                          "$ref": "#/components/schemas/User"
-                        },
-                        "token": {
-                          "type": "string",
-                          "description": "JWT 令牌"
-                        }
-                      },
-                      "required": [
-                        "user",
-                        "token"
-                      ]
+                      "description": "新用户与令牌"
                     }
                   },
                   "required": [

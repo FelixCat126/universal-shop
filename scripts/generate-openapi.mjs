@@ -126,7 +126,9 @@ for (const route of routes) {
     parameters: [...params, ...queryParams],
     ...(requestBody ? { requestBody } : {}),
     responses: {
-      200: okResponse,
+      // 成功状态码可按接口登记（successStatus）：不少创建类接口返回的是 201，
+      // 文档只写 200 会让「按文档写客户端」的人把 201 当成异常。
+      [registered?.successStatus || 200]: okResponse,
       400: {
         description: '参数错误',
         content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }

@@ -264,7 +264,13 @@ const CREDENTIAL_PATTERNS = [
  *   must_reset_password —— 布尔标记："首次登录必须改密"
  *   token_version        —— 单调计数器："改密后旧 JWT 失效"靠它自增
  */
-const NOT_CREDENTIAL_FIELDS = new Set(['must_reset_password', 'token_version'])
+const NOT_CREDENTIAL_FIELDS = new Set([
+  'must_reset_password',
+  'token_version',
+  // 滑块验证码的挑战令牌：任何人都能从 GET /api/security/captcha 领到，
+  // 不是凭证（不携带任何身份），只是「这道题我答过了」的凭据。
+  'captcha_token'
+])
 
 /**
  * 例外：这些 schema 里的同名字段是**刻意**存在的凭证：
@@ -377,6 +383,121 @@ function collectPropertyNamesDeep (schema, schemas, seen = new Set()) {
   return names
 }
 
+/**
+ * 递归收集内联 schema（跳过 $ref）里的属性名。
+ *
+ * 为什么需要：CT-2 原来只扫 components.schemas —— 但很多接口的请求体与响应体是
+ * 在 routeSchemas.js 里就地写死的（不注册成组件），那些内联 schema 里的凭证字段
+ * 以前完全不在门禁范围内。第 87 轮写接口门禁补了一批内联 schema，顺手把口径补上。
+ *
+ * 跳过 $ref：指向组件的字段由组件那一轮负责（组件有白名单），
+ * 这里只看内联写的部分，避免把白名单里的组件重复报一遍。
+ */
+function collectInlinePropertyNames (schema, seen = new Set()) {
+  if (!schema || typeof schema !== 'object') return []
+  if (schema.$ref) return []
+  if (seen.has(schema)) return []
+  seen.add(schema)
+  const names = []
+  if (schema.properties) {
+    for (const [prop, sub] of Object.entries(schema.properties)) {
+      names.push(prop)
+      names.push(...collectInlinePropertyNames(sub, seen))
+    }
+  }
+  if (Array.isArray(schema.allOf)) {
+    for (const part of schema.allOf) names.push(...collectInlinePropertyNames(part, seen))
+  }
+  if (schema.items) names.push(...collectInlinePropertyNames(schema.items, seen))
+  return names
+}
+
+/**
+ * 内联 schema 里刻意存在的凭证字段（按操作登记，带理由与复查期限）。
+ */
+const OP_CREDENTIAL_ALLOWLIST = [
+  {
+    op: 'PUT /api/admin/administrators/:id/reset-password',
+    where: 'request',
+    reason: '管理员给另一个管理员设的新口令（明文，调用方自己提供）',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'PUT /api/admin/partners/:id/password',
+    where: 'request',
+    reason: '管理员给合作方设的临时口令（明文，调用方自己提供）',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'GET /api/security/captcha',
+    where: 'response',
+    reason: '滑块验证码的挑战令牌：任何人都能领到，不是凭证',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'POST /api/admin/administrators',
+    where: 'request',
+    reason: '创建管理员时设的初始密码（明文，调用方自己提供）',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'POST /api/admin/login',
+    where: 'request',
+    reason: '管理员登录时填的密码',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'POST /api/admin/login',
+    where: 'response',
+    reason: '登录成功后下发的管理端 JWT',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'PUT /api/admin/me/password',
+    where: 'request',
+    reason: '管理员改自己的密码：旧密码 + 新密码',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'POST /api/admin/partners',
+    where: 'request',
+    reason: '创建合作方时设的初始口令（明文，调用方自己提供）',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'POST /api/partner/login',
+    where: 'request',
+    reason: '合作方登录时填的密码',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'POST /api/partner/login',
+    where: 'response',
+    reason: '登录成功后下发的合作方 JWT',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'PUT /api/partner/me/password',
+    where: 'request',
+    reason: '合作方改自己的密码：当前密码 + 新密码',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'PUT /api/partner/me/password',
+    where: 'response',
+    reason: '改密成功后换发的新令牌（避免自己被踢下线）',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'POST /api/admin/init',
+    where: 'response',
+    reason: '非生产环境初始化超级管理员时回带初始口令；生产必须配置 INIT_ADMIN_PASSWORD（此时不回带）',
+    reviewBy: '2027-06-30'
+  },
+]
+
+const OP_CREDENTIAL_ALLOWLIST_KEYS = new Set(OP_CREDENTIAL_ALLOWLIST.map(e => e.op + ' ' + e.where))
+
 /** 这个属性名是不是凭证字段 */
 function isCredentialField (name) {
   if (NOT_CREDENTIAL_FIELDS.has(name)) return false
@@ -394,6 +515,39 @@ describe('OpenAPI 契约自检（文档 ↔ 代码）', () => {
     const schemas = doc.components?.schemas || {}
 
     const leaks = []
+
+    // 内联 schema（请求体 / 响应体里就地写的）也要扫 —— 组件那一轮看不见它们
+    for (const [p, item] of Object.entries(doc.paths || {})) {
+      for (const [method, op] of Object.entries(item)) {
+        if (!['get', 'post', 'put', 'patch', 'delete'].includes(method)) continue
+        const key = method.toUpperCase() + ' ' + toExpressPath(p)
+        const reqSchema = Object.values(op.requestBody?.content || {})[0]?.schema
+        if (!OP_CREDENTIAL_ALLOWLIST_KEYS.has(key + ' request')) {
+          for (const prop of collectInlinePropertyNames(reqSchema)) {
+            if (isCredentialField(prop)) leaks.push(key + ' 请求体.' + prop + '（内联 schema）')
+          }
+        }
+        if (!OP_CREDENTIAL_ALLOWLIST_KEYS.has(key + ' response')) {
+          for (const r of Object.values(op.responses || {})) {
+            const schema = Object.values(r.content || {})[0]?.schema
+            for (const prop of collectInlinePropertyNames(schema)) {
+              if (isCredentialField(prop)) leaks.push(key + ' 响应体.' + prop + '（内联 schema）')
+            }
+          }
+        }
+      }
+    }
+
+    // 内联白名单也必须带理由与复查期限，且没过期
+    const badAllow = []
+    for (const e of OP_CREDENTIAL_ALLOWLIST) {
+      if (!e.reason) badAllow.push(e.op + ' 没写 reason')
+      const t = new Date(e.reviewBy).getTime()
+      if (!e.reviewBy || Number.isNaN(t)) badAllow.push(e.op + ' 的 reviewBy 缺失或不是合法日期')
+      else if (t < Date.now()) badAllow.push(e.op + ' 的复查期限已过（' + e.reviewBy + '）')
+    }
+    expect(badAllow, '内联凭证白名单有问题：' + String.fromCharCode(10) + badAllow.join(String.fromCharCode(10))).toEqual([])
+
     for (const [name, schema] of Object.entries(schemas)) {
       if (CREDENTIAL_ALLOWLIST_NAMES.has(name)) continue
       for (const prop of collectPropertyNames(schema, schemas)) {

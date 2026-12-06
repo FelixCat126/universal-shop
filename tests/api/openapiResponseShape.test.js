@@ -36,22 +36,14 @@ import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 import { seedSystemConfigBaseline, seedRegionsBaseline } from '../setup/test-baseline.js'
+import { ENVELOPE_FIELDS, toOpenApiPath, resolveSchema, makeShapeChecker } from './helpers/responseShapeCompare.js'
 
 const ROOT = path.resolve(__dirname, '../..')
 
 /** 反向验证开关：注入一个后端根本不返回的字段，本文件必须转红 */
 const INJECT = process.env.OPENAPI_SHAPE_INJECT === '1'
 
-/**
- * 信封层字段：success / message / code。
- *
- * 为什么单独拎出来：成功响应**不一定**带 message / code（只有出错时才有），
- * 而信封 schema 把它们都列成了属性。把它们算进"文档声明 ⊆ 真实响应"，
- * 就会让每一个成功接口都变成假的。
- * 口径与 tests/api/helpers/frontendContractScanner.js 的 ENVELOPE_FIELDS 一致。
- */
-const ENVELOPE_FIELDS = new Set(['success', 'message', 'code'])
-
+/* 信封层字段、路径转换、schema 解引用与比对口径统一在 helpers/responseShapeCompare.js */
 /**
  * 形状例外白名单：**每条都要写复查期限（reviewBy）**，到期即测试失败。
  *
@@ -121,112 +113,17 @@ const SHAPE_EXCEPTIONS = [
   }
 ]
 
+/**
+ * 比对器：口径（顶层 + data 层的键集合与标量类型）统一在
+ * helpers/responseShapeCompare.js —— 与写接口门禁（openapiWriteResponseShape.test.js）
+ * 共用同一份实现，避免两边漂移成"一边严一边松"。
+ */
+const checker = makeShapeChecker(SHAPE_EXCEPTIONS)
+const { isExcepted, compareLevel, compareTypes } = checker
+
 /** 读一次生成好的契约文档 */
 function readOpenApi () {
   return JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/openapi.json'), 'utf8'))
-}
-
-/** Express 路径 :id → OpenAPI 路径 {id}（文档里的键是 OpenAPI 写法） */
-function toOpenApiPath (p) {
-  return p.replace(/:([A-Za-z_]\w*)/g, '{$1}')
-}
-
-/**
- * 解 $ref / allOf，拿到"平铺后"的 schema。
- *
- * @param {object} schema
- * @param {object} schemas 全部组件 schema
- * @param {Set<string>} seen 防环
- * @returns {object|null}
- */
-function resolveSchema (schema, schemas, seen) {
-  seen = seen || new Set()
-  if (!schema || typeof schema !== 'object') return null
-  if (schema.$ref) {
-    const name = schema.$ref.split('/').pop()
-    if (seen.has(name)) return null
-    seen.add(name)
-    return resolveSchema(schemas[name], schemas, new Set(seen))
-  }
-  if (Array.isArray(schema.allOf)) {
-    const merged = { type: 'object', properties: {}, required: [] }
-    for (const part of schema.allOf) {
-      const r = resolveSchema(part, schemas, new Set(seen))
-      if (!r) continue
-      if (r.properties) Object.assign(merged.properties, r.properties)
-      if (r.required) merged.required.push(...r.required)
-    }
-    return merged
-  }
-  return schema
-}
-
-/** 这个键在当前上下文里是否命中白名单 */
-function isExcepted (ctx, key, kind) {
-  return SHAPE_EXCEPTIONS.some(e =>
-    e.op === ctx.op &&
-    e.level === ctx.level &&
-    e.kind === kind &&
-    (e.key === key || e.key === '*')
-  )
-}
-
-/**
- * 比对一层字段集合。
- *
- * @param {object} declaredProps 文档声明的属性
- * @param {object} realObj 真实响应对象
- * @param {object} ctx { op, level, label }
- * @returns {string[]} 不一致说明
- */
-/**
- * 标量字段的**类型**也要核对（第 86 轮）：以前只比键集合，
- * 于是「文档说 number、运行时其实是字符串」这类错误完全看不见 ——
- * Sequelize 的 DECIMAL 在 JSON 里是**字符串**，routeSchemas 里却有不少金额字段写成 number。
- *
- * 只比标量（string / number / integer / boolean）；null / undefined 跳过（可空或未返回）；
- * 数组与对象不比（深层结构不在本门禁范围）。
- */
-function compareTypes (declaredProps, realObj, ctx) {
-  const problems = []
-  if (!declaredProps || !realObj || typeof realObj !== 'object') return problems
-  for (const [key, rawSchema] of Object.entries(declaredProps)) {
-    const schema = resolveSchema(rawSchema, ctx.schemas)
-    const declared = schema && schema.type
-    if (!['string', 'number', 'integer', 'boolean'].includes(declared)) continue
-    if (!(key in realObj)) continue
-    const value = realObj[key]
-    if (value === null || value === undefined) continue
-    const actual = typeof value
-    const expected = declared === 'integer' ? 'number' : declared
-    if (actual === expected) continue
-    if (isExcepted(ctx, key, 'type')) continue
-    problems.push(
-      ctx.label + ' ' + key + ' 文档声明 ' + declared + '，真实响应是 ' + actual +
-      '（' + JSON.stringify(value).slice(0, 40) + '）'
-    )
-  }
-  return problems
-}
-
-function compareLevel (declaredProps, realObj, ctx) {
-  const problems = []
-  const declaredKeys = Object.keys(declaredProps || {})
-  const realKeys = Object.keys(realObj || {})
-
-  for (const key of declaredKeys) {
-    if (isExcepted(ctx, key, 'conditional')) continue
-    if (!realKeys.includes(key)) {
-      problems.push(ctx.label + '.' + key + ' 文档声明了，但真实响应里没有')
-    }
-  }
-  for (const key of realKeys) {
-    if (isExcepted(ctx, key, 'extra')) continue
-    if (!declaredKeys.includes(key)) {
-      problems.push(ctx.label + '.' + key + ' 真实响应里有，但文档没声明')
-    }
-  }
-  return problems
 }
 
 /* ------------------------------------------------------------------ */

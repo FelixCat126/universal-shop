@@ -8654,3 +8654,67 @@ PN-6 为什么必要：单元测试跑在**没有 PORT** 的环境里，PN-5 永
 - 本轮类型验证（`/tmp/prod-verify-types.mjs`）：**6/6 全部通过** —— `/api/health` 的 `port` 现在是 number；`/api/products/:id` 的 `price`、`/api/admin/partners` 的 `discount_percent`、`/api/admin/orders/:id` 的 `total_amount` / `discount_amount` 都是 string。
 - 已发布的 `docs/openapi.json`（在服务器上直接读）：`Product.price=string`、`Order.total_amount=string`、`Partner.discount_percent=string`、`health.port=number` —— 文档与生产运行时一致。
 - PM2：`universal-shop` `exec_interpreter=/usr/local/bin/node`、`pm_exec_path` 在 `current` 下、`online`；`/tmp` 里本轮用过的令牌脚本已清理。
+
+### 84.13 写接口的文档形状也纳入门禁（105 个）
+
+**起点**：84.11 / 84.12 的「仍未修」里写着一条 —— 「105 个写接口的响应形状与类型未逐条核对」。本轮把它做完。
+
+#### 84.13.1 新门禁 `tests/api/openapiWriteResponseShape.test.js`
+
+| 用例 | 内容 |
+|---|---|
+| WS-1 | 按依赖顺序**真打** 105 个写接口，断言：① 真实状态码在文档登记的 codes 里；② 顶层 / data 层的键集合与标量类型与文档一致（口径与 OS-1 共用 `tests/api/helpers/responseShapeCompare.js`） |
+| WS-2 | 形状例外白名单必须带 reason + reviewBy，且没过期 |
+| WS-3 | **覆盖门禁**：openapi.json 里每个非 GET 操作，要么在步骤表里被真打，要么登记在 `UNCHECKABLE`（带理由与期限） |
+
+命门：`核对到的写接口 ≥ 100`（实际 **105 / 105**，无一条进 UNCHECKABLE）。
+
+反向验证：`OPENAPI_WRITE_SHAPE_INJECT=1` 往 `PUT /api/admin/users/:id/status` 的文档 data 里注入一个后端不返回的字段 → WS-1 红。
+
+#### 84.13.2 为了让 105 个接口都拿到成功响应，编排上踩的坑
+
+- 写接口有**副作用与依赖**：建 → 改 → 删必须按顺序；改密 / 登出 / 重置密码会让令牌失效（`token_version + 1`）→ 这些步骤各自用**独立账号**（多建了 8 个用户）。
+- 合作方下单有**起订量**（默认 50）—— 数量给 2 会被 400 拒。
+- 被禁用的账号**不能**生成改密链接、也不能重置密码 → 这两步要换启用中的账号。
+- 状态机是硬的：`pending_payment → submitted → processing`；已经取消的订单不能再取消；新建的合作方订单是 `submitted`，不能再「确认支付」。
+- 找回密码必须带**滑块验证码**（`captcha_token` + `captcha_answer`）—— 测试里用 `_getCaptchaAnswerForTests`（需 `ENABLE_CAPTCHA_TEST_API=1`）解出答案；测试环境会回带 `dev_otp`，正好用来跑「重置密码」。
+- `POST /api/admin/init` 只在**一个管理员都没有**时可用 → 必须排在建管理员之前。
+
+#### 84.13.3 门禁抓到的真实文档错误（130 条 → 0）
+
+**状态码**：16 个创建类接口真实返回 **201**，文档只登记了 200 —— `addresses / administrators / bundles / coupon-templates / export jobs / partners / product-categories / promotions / register（users + auth）/ coupons claim / orders / after-sales / partner addresses / partner orders / products`。生成器新增 `successStatus` 支持。
+
+**响应形状写错**
+
+| 接口 | 文档写的 | 真实返回 |
+|---|---|---|
+| `POST /api/products/:id/stock` | `Product` | `{ oldStock, newStock, product }` |
+| `POST /api/products/bulk` | `{ changed, skipped }` | `{ affected }` |
+| `POST /api/upload/avatar` / `product-image` | `data: object` | 文件名 / 原始名 / url / 尺寸 / 派生图 |
+| 三个 CSV 导入接口 | 没登记 data | `{ totalRows, validCount, invalidCount, createCount, updateCount, headers, unknownHeaders, invalid, valid }` |
+| `PUT /api/admin/users/:id/status` | 完整 `User` | `{ id, nickname, is_active }` |
+| `PUT /api/admin/administrators/:id` | `Administrator` | `Administrator` + `old_data`（修改前快照，供操作日志中间件存档） |
+| `POST`/`PUT /api/products` | `Product` | `Product` + `category` |
+| `POST`/`PUT /api/admin/bundles` | `Bundle` | `Bundle` + `items` |
+| `PUT /api/admin/orders/:id/status`、`POST /api/orders/:id/confirm-online-payment` | `Order` | `Order` + `items` |
+| `PUT /api/cart/:id` | `Cart` | `Cart` + `product` 快照 |
+| `POST /api/admin/init` | `Administrator` | `{ username, message, password? }`，而且**忽略请求体里的用户名/密码**、固定创建 `admin` |
+
+**类型写错**：`PUT /api/admin/partners/:id` 的 `discount_percent` 是数字（文档 string）；`PUT /api/admin/coupon-templates/:id` 的 `amount` / `min_spend` 是数字；`PUT /api/admin/reconciliation/:id` 的 `received_amount` 是数字 —— 都是控制器存成数字再回吐，模型推导是 DECIMAL → 字符串。
+
+**请求体写错**：`reset-password` 要 `{ country_code, phone, otp, new_password }`（文档写 `token` / `password`）；`forgot-password` 必须带滑块验证码；管理员重置密码字段是 `password`（文档写 `newPassword`）；启用/禁用用户字段是 `is_active`（文档写 `status`）。
+
+#### 84.13.4 顺带补上的门禁缺口
+
+- **CT-2 原来只扫 `components.schemas`** —— 很多接口的请求体/响应体是就地写的内联 schema，完全不在范围内。扩到内联（请求体 + 响应体，跳过 `$ref`），并把 12 处**合法**用途逐条登记（带 reason + reviewBy）：调用方自填的明文口令、登录/改密后下发的 JWT、滑块验证码的挑战令牌等。反向验证：去掉一条白名单 → 立刻红。
+- `captcha_token` 不是凭证（任何人都能从 `GET /api/security/captcha` 领到）→ 加进 `NOT_CREDENTIAL_FIELDS`。
+- 比对器新增「**裸 data 可选**」规则：文档只写了「data 是个对象」、没写里面有什么（`SuccessEnvelope` 之类）时，真实响应不带 data 也算一致；只要文档登记了 data 的 properties / items，就仍然必须出现。
+- `docs/openapi.json`（159 路径 / 193 操作）与 `src/types/api.d.ts`（56 类型）已重新生成。
+
+#### 84.13.5 回归
+
+- api：**223 文件 / 1624 例**全绿（含新增 `WS-1~WS-3`）。
+- integration：**13 文件 / 105 例**全绿。
+- vue：**57 文件 / 335 例**全绿。
+- e2e：**261 通过 / 1 skipped**（262 例，14.1 分钟）。
+

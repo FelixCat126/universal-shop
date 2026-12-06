@@ -1237,24 +1237,8 @@ export const COMPONENT_SCHEMAS = {
     properties: { password: { type: 'string' } },
     required: ['password']
   },
-  ForgotPasswordRequest: {
-    type: 'object',
-    description: '发起密码重置',
-    properties: {
-      email: { type: 'string' },
-      phone: { type: 'string' },
-      country_code: { type: 'string', enum: ['+86', '+66', '+60'] }
-    }
-  },
-  ResetPasswordRequest: {
-    type: 'object',
-    description: '用重置令牌设置新密码',
-    properties: {
-      token: { type: 'string', description: '重置令牌' },
-      password: { type: 'string', description: '新密码' }
-    },
-    required: ['token', 'password']
-  },
+  ForgotPasswordRequest: { type: 'object', description: '发起密码重置（必须带滑块验证码）', properties: { country_code: { type: 'string', enum: ['+86', '+66', '+60'] }, phone: { type: 'string' }, captcha_token: { type: 'string', description: 'GET /api/security/captcha 换来的 token' }, captcha_answer: { type: 'number', description: '滑块 x 坐标（像素）' } }, required: ['phone', 'captcha_token', 'captcha_answer'] },
+  ResetPasswordRequest: { type: 'object', description: '用短信验证码设置新密码', properties: { country_code: { type: 'string', enum: ['+86', '+66', '+60'] }, phone: { type: 'string' }, otp: { type: 'string', description: '短信验证码（10 分钟内有效）' }, new_password: { type: 'string', description: '新密码（≥8 位，含字母与数字）' } }, required: ['phone', 'otp', 'new_password'] },
   AuthTokenEnvelope: envelopeSchema({
     type: 'object',
     properties: {
@@ -1542,6 +1526,194 @@ export const COMPONENT_SCHEMAS = {
 /* 路由登记：'METHOD /path' → { request?, response? }                  */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* 第 87 轮：写接口门禁（WS-1）据真实响应补的形状                     */
+/* ------------------------------------------------------------------ */
+/*
+ * 为什么需要：写接口的响应形状与模型推导出来的常常不一样。
+ * 「调整库存」返回的是 {oldStock,newStock,product} 而不是 Product；
+ * 「批量上下架」返回的是 {affected}；上传返回的是文件名与尺寸。
+ * 这些形状以前从没被真实响应核对过（OS-1 只核 GET），
+ * 由 tests/api/openapiWriteResponseShape.test.js 逐条真打之后补齐。
+ *
+ * 为什么不进 components.schemas：那里每一项都会导成一个 TS 类型，
+ * 而 typeUsage 的 TU-4 要求「没被前端用到的类型」不超过总数的一半。
+ */
+const ProductWithCategory = {
+  allOf: [
+    ref('Product'),
+    {
+      type: 'object',
+      properties: {
+        category: {
+          type: 'object',
+          nullable: true,
+          description: '所属分类（新建/编辑商品时一并回带）',
+          properties: { id: { type: 'integer' }, name: { type: 'string' } }
+        }
+      }
+    }
+  ],
+  description: '商品（含分类快照）'
+}
+
+const ProductStockResult = {
+  type: 'object',
+  description: '库存调整结果（不是 Product 本身）',
+  properties: {
+    oldStock: { type: 'integer', description: '调整前库存' },
+    newStock: { type: 'integer', description: '调整后库存' },
+    product: ref('Product')
+  },
+  required: ['oldStock', 'newStock', 'product']
+}
+
+const ProductBulkResult = {
+  type: 'object',
+  description: '批量上下架 / 删除的结果',
+  properties: { affected: { type: 'integer', description: '受影响的商品行数' } },
+  required: ['affected']
+}
+
+const UploadAvatarResult = {
+  type: 'object',
+  description: '头像上传结果',
+  properties: {
+    filename: { type: 'string', description: '落盘文件名' },
+    originalName: { type: 'string', description: '上传时的原始文件名' },
+    url: { type: 'string', description: '站内相对路径' },
+    size: { type: 'integer', description: '字节数' }
+  },
+  required: ['filename', 'originalName', 'url', 'size']
+}
+
+const UploadProductImageResult = {
+  type: 'object',
+  description: '商品图上传结果（含压缩与缩略图尺寸）',
+  properties: {
+    filename: { type: 'string', description: '落盘文件名（webp）' },
+    originalName: { type: 'string', description: '上传时的原始文件名' },
+    url: { type: 'string', description: '站内相对路径' },
+    size: { type: 'integer', description: '字节数' },
+    originalSize: { type: 'integer', description: '原图字节数' },
+    optimizedSize: { type: 'integer', description: '压缩后字节数' },
+    thumbSize: { type: 'integer', description: '缩略图字节数' },
+    variants: {
+      type: 'object',
+      description: '派生图',
+      properties: { thumb: { type: 'string' }, mid: { type: 'string' } }
+    }
+  },
+  required: ['filename', 'originalName', 'url', 'size']
+}
+
+/* CSV 导入（默认 dry_run 预览）：三个导入接口同形状 */
+const CsvImportPreview = {
+  type: 'object',
+  description: 'CSV 导入预览 / 结果',
+  properties: {
+    totalRows: { type: 'integer', description: '总行数' },
+    validCount: { type: 'integer', description: '可导入行数' },
+    invalidCount: { type: 'integer', description: '有问题行数' },
+    createCount: { type: 'integer', description: '新建行数' },
+    updateCount: { type: 'integer', description: '更新行数' },
+    headers: { type: 'array', items: { type: 'string' }, description: '识别到的表头' },
+    unknownHeaders: { type: 'array', items: { type: 'string' }, description: '无法识别的表头' },
+    invalid: { type: 'array', items: { type: 'object' }, description: '有问题的行（元素结构随导入类型而变）' },
+    valid: { type: 'array', items: { type: 'object' }, description: '可导入的行（元素结构随导入类型而变）' }
+  },
+  required: ['totalRows', 'validCount', 'invalidCount', 'headers', 'unknownHeaders', 'invalid', 'valid']
+}
+
+const AdminInitResult = {
+  type: 'object',
+  description: '初始化超级管理员的结果（忽略请求体里的用户名与密码，固定创建 admin）',
+  properties: {
+    username: { type: 'string', description: '固定为 admin' },
+    message: { type: 'string', description: '提示语' },
+    password: {
+      type: 'string',
+      description: '初始口令：仅当没有配置 INIT_ADMIN_PASSWORD 时回带（生产必须配置，此时不会出现）'
+    }
+  },
+  required: ['username', 'message']
+}
+
+const AdminWithOldData = {
+  allOf: [
+    ref('Administrator'),
+    {
+      type: 'object',
+      properties: {
+        old_data: {
+          ...ref('Administrator'),
+          description: '修改前的快照（控制器把它塞进响应体，供路由层的操作日志中间件存档）'
+        }
+      }
+    }
+  ],
+  description: '管理员（含修改前快照）'
+}
+
+const UserStatusResult = {
+  type: 'object',
+  description: '启用 / 禁用用户的结果（只回三个字段，不是完整 User）',
+  properties: {
+    id: { type: 'integer' },
+    nickname: { type: 'string', nullable: true },
+    is_active: { type: 'boolean' }
+  },
+  required: ['id', 'is_active']
+}
+
+/* 更新合作方：控制器把 discount_percent 存成数字再回吐（模型推导是字符串） */
+const PartnerWithNumericDiscount = {
+  allOf: [
+    ref('Partner'),
+    {
+      type: 'object',
+      properties: {
+        discount_percent: { type: 'number', description: '折扣百分比（本接口回数字，其它接口回字符串）' }
+      }
+    }
+  ],
+  description: '合作方（discount_percent 为数字）'
+}
+
+/* 更新券模板：控制器把金额存成数字再回吐 */
+const CouponTemplateWithNumbers = {
+  allOf: [
+    ref('CouponTemplate'),
+    {
+      type: 'object',
+      properties: {
+        amount: { type: 'number', description: '面额（本接口回数字）' },
+        min_spend: { type: 'number', description: '使用门槛（本接口回数字）' }
+      }
+    }
+  ],
+  description: '抵扣券模板（金额为数字）'
+}
+
+/* 组合包（含组件明细）：创建/编辑接口会回带 items */
+const BundleWithItemsResult = {
+  allOf: [
+    ref('Bundle'),
+    {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          description: '组件明细（元素结构见 GET /api/admin/bundles 的 data[].items）',
+          items: { type: 'object' }
+        }
+      }
+    }
+  ],
+  description: '组合包（含组件明细）'
+}
+
+
 const env = name => envelopeSchema(ref(name))
 /** 数组信封 */
 const envArray = name => envelopeSchema(arrayOf(name))
@@ -1609,8 +1781,8 @@ export const ROUTE_SCHEMAS = {
       }
     }, '内容完整度汇总')
   },
-  'POST /api/products': { request: ref('ProductCreateRequest'), response: env('Product') },
-  'PUT /api/products/:id': { request: ref('ProductCreateRequest'), response: env('Product') },
+  'POST /api/products': { request: ref('ProductCreateRequest'), response: envelopeSchema(ProductWithCategory), successStatus: 201 },
+  'PUT /api/products/:id': { request: ref('ProductCreateRequest'), response: envelopeSchema(ProductWithCategory) },
   'DELETE /api/products/:id': { response: ref('SuccessEnvelope') },
   // 批量补商品文案（一次最多 100 个；留空 = 不覆盖原有内容）
   'PATCH /api/products/bulk-content': {
@@ -1637,16 +1809,7 @@ export const ROUTE_SCHEMAS = {
       }
     }, '批量补内容结果')
   },
-  'POST /api/products/bulk': {
-    request: ref('ProductBulkRequest'),
-    response: envelopeSchema({
-      type: 'object',
-      properties: {
-        changed: { type: 'array', items: { type: 'integer' } },
-        skipped: { type: 'array', items: { type: 'object' } }
-      }
-    }, '批量操作结果')
-  },
+  'POST /api/products/bulk': { request: ref('ProductBulkRequest'), response: envelopeSchema(ProductBulkResult) },
   'GET /api/product-categories': { response: envArray('ProductCategory') },
   'GET /api/admin/product-categories': { response: envelopeSchema(AdminProductCategoryList) },
   'GET /api/products/export.csv': {
@@ -1661,78 +1824,19 @@ export const ROUTE_SCHEMAS = {
     responseDescription: 'CSV 文件内容（含 BOM，Excel 打开中文不乱码）',
     response: { type: 'string', description: 'CSV 文件内容' }
   },
-  'POST /api/products/import': {
-    requestContentType: 'multipart/form-data',
-    request: {
-      type: 'object',
-      description: 'multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）',
-      properties: {
-        file: { type: 'string', format: 'binary', description: 'CSV 文件（第一行是表头）' },
-        dry_run: { type: 'string', enum: ['1', 'false'], description: '1 = 只校验预览，false = 真正导入' },
-        mode: {
-          type: 'string',
-          enum: ['strict', 'skip'],
-          description: 'strict = 有问题整批不落库（默认）；skip = 跳过有问题的行并逐条回报'
-        }
-      },
-      required: ['file']
-    },
-    response: envelopeSchema({
-      type: 'object',
-      properties: {
-        totalRows: { type: 'integer', description: 'CSV 数据行数' },
-        validCount: { type: 'integer', description: '可导入的行数' },
-        invalidCount: { type: 'integer', description: '有问题的行数' },
-        createCount: { type: 'integer', description: '将新建的行数' },
-        updateCount: { type: 'integer', description: '将更新的行数' },
-        invalid: {
-          type: 'array',
-          description: '有问题的行（逐行给出原因）',
-          items: {
-            type: 'object',
-            properties: {
-              rowNumber: { type: 'integer', description: 'CSV 里的行号（含表头，从 2 开始）' },
-              name: { type: 'string' },
-              errors: { type: 'array', items: { type: 'string' }, description: '问题原因' }
-            }
-          }
-        },
-        valid: {
-          type: 'array',
-          description: '可导入的行',
-          items: {
-            type: 'object',
-            properties: {
-              rowNumber: { type: 'integer' },
-              action: { type: 'string', enum: ['create', 'update'] },
-              name: { type: 'string' },
-              price: { type: 'number' },
-              stock: { type: 'integer' }
-            }
-          }
-        }
-      }
-    }, '导入预览 / 导入结果')
-  },
+  'POST /api/products/import': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { file: { type: 'string', format: 'binary', description: 'CSV 文件' }, dry_run: { type: 'string', description: '1/true = 只预览（默认）' } } }, response: envelopeSchema(CsvImportPreview) },
 
   /* ---------------- 订单 ---------------- */
   'GET /api/orders': { response: envelopeSchema(UserOrderList) },
   'GET /api/orders/:id': { response: env('OrderDetail') },
-  'POST /api/orders': {
-    request: ref('OrderCreateRequest'),
-    // data 是 { order, deduplicated?, user?, token?, autoRegistered?, accountReused? }
-    response: env('OrderCreateResponse')
-  },
+  'POST /api/orders': { request: ref('OrderCreateRequest'), response: envelopeSchema(ref('OrderCreateResponse')), successStatus: 201 },
   'POST /api/orders/quote': {
     request: ref('OrderQuoteRequest'),
     response: envelopeSchema({ type: 'object' }, '下单试算结果')
   },
   'GET /api/admin/orders': { response: envelopeSchema(AdminOrderList) },
   'GET /api/admin/orders/:id': { response: envelopeSchema(AdminOrderDetail) },
-  'PUT /api/admin/orders/:id/status': {
-    request: ref('OrderStatusRequest'),
-    response: env('Order')
-  },
+  'PUT /api/admin/orders/:id/status': { request: ref('OrderStatusRequest'), response: envelopeSchema(ref('OrderWithItems')) },
   'POST /api/admin/orders/bulk/status': {
     request: ref('OrderBulkStatusRequest'),
     response: envelopeSchema({
@@ -1803,14 +1907,14 @@ export const ROUTE_SCHEMAS = {
     response: env('AdminPointAdjustResult')
   },
   'GET /api/addresses': { response: envArray('Address') },
-  'POST /api/addresses': { request: ref('AddressUpsertRequest'), response: env('Address') },
+  'POST /api/addresses': { request: ref('AddressUpsertRequest'), response: env('Address'), successStatus: 201 },
   'PUT /api/addresses/:id': { request: ref('AddressUpsertRequest'), response: env('Address') },
   'DELETE /api/addresses/:id': { response: ref('SuccessEnvelope') },
 
   /* ---------------- 购物车 ---------------- */
   'GET /api/cart': { response: envArray('CartRow') },
   'POST /api/cart': { request: ref('CartAddRequest'), response: env('Cart') },
-  'PUT /api/cart/:id': { request: ref('CartAddRequest'), response: env('Cart') },
+  'PUT /api/cart/:id': { request: ref('CartAddRequest'), response: env('CartRow') },
   'DELETE /api/cart/:id': { response: ref('SuccessEnvelope') },
 
   /* ---------------- 站内通知 ---------------- */
@@ -1909,43 +2013,10 @@ export const ROUTE_SCHEMAS = {
 
   /* ---------------- 管理员账号 ---------------- */
   'GET /api/admin/administrators': { response: envelopeSchema(AdminAdministratorList) },
-  'POST /api/admin/administrators': {
-    request: {
-      type: 'object',
-      properties: {
-        username: { type: 'string', description: '登录名' },
-        password: { type: 'string', description: '初始密码' },
-        email: { type: 'string' },
-        role: { type: 'string', enum: ['super_admin', 'admin', 'operator'] },
-        real_name: { type: 'string' },
-        phone: { type: 'string' }
-      },
-      required: ['username', 'password']
-    },
-    response: env('Administrator')
-  },
-  'PUT /api/admin/administrators/:id': {
-    request: {
-      type: 'object',
-      properties: {
-        email: { type: 'string' },
-        role: { type: 'string', enum: ['super_admin', 'admin', 'operator'] },
-        real_name: { type: 'string' },
-        phone: { type: 'string' },
-        is_active: { type: 'boolean' }
-      }
-    },
-    response: env('Administrator')
-  },
+  'POST /api/admin/administrators': { request: { type: 'object', properties: { username: { type: 'string', description: '登录名' }, password: { type: 'string', description: '初始密码' }, email: { type: 'string' }, role: { type: 'string', enum: ['super_admin', 'admin', 'operator'] }, real_name: { type: 'string' }, phone: { type: 'string' } }, required: ['username', 'password'] }, response: env('Administrator'), successStatus: 201 },
+  'PUT /api/admin/administrators/:id': { request: { type: 'object', properties: { username: { type: 'string' }, email: { type: 'string' }, role: { type: 'string', enum: ['super_admin', 'admin', 'operator'] }, real_name: { type: 'string' }, phone: { type: 'string' }, is_active: { type: 'boolean' } } }, response: envelopeSchema(AdminWithOldData) },
   'DELETE /api/admin/administrators/:id': { response: ref('SuccessEnvelope') },
-  'PUT /api/admin/administrators/:id/reset-password': {
-    request: {
-      type: 'object',
-      properties: { newPassword: { type: 'string', description: '新密码' } },
-      required: ['newPassword']
-    },
-    response: ref('SuccessEnvelope')
-  },
+  'PUT /api/admin/administrators/:id/reset-password': { request: { type: 'object', properties: { password: { type: 'string', description: '新密码（≥8 位，含字母与数字）' } }, required: ['password'] }, response: ref('SuccessEnvelope') },
   'POST /api/admin/login': {
     request: {
       type: 'object',
@@ -2013,39 +2084,8 @@ export const ROUTE_SCHEMAS = {
   },
 
   /* ---------------- 营销：券模板 / 促销 / 组合包 ---------------- */
-  'POST /api/admin/coupon-templates': {
-    request: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        amount: { type: 'number', description: '抵扣金额' },
-        min_spend: { type: 'number', description: '最低消费' },
-        total: { type: 'integer', description: '发放总量（null = 不限）' },
-        per_user: { type: 'integer', description: '每人限领' },
-        scope: { type: 'string', description: '适用范围' },
-        valid_from: { type: 'string', format: 'date-time' },
-        valid_to: { type: 'string', format: 'date-time' },
-        status: { type: 'string', enum: ['active', 'inactive'] }
-      },
-      required: ['name', 'amount']
-    },
-    response: env('CouponTemplate')
-  },
-  'PUT /api/admin/coupon-templates/:id': {
-    request: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        amount: { type: 'number' },
-        min_spend: { type: 'number' },
-        total: { type: 'integer' },
-        per_user: { type: 'integer' },
-        scope: { type: 'string' },
-        status: { type: 'string', enum: ['active', 'inactive'] }
-      }
-    },
-    response: env('CouponTemplate')
-  },
+  'POST /api/admin/coupon-templates': { request: { type: 'object', description: '新建券模板（口径同 couponTemplatePayloadSchema）', properties: { name: { type: 'string' }, amount: { type: 'number', description: '面额（须 ≤ min_spend）' }, min_spend: { type: 'number' }, total: { type: 'integer', nullable: true }, per_user: { type: 'integer' }, valid_from: { type: 'string', format: 'date-time' }, valid_to: { type: 'string', format: 'date-time' }, scope: { type: 'object', description: '{ type: all|category|product, ids?: number[] }' }, register_gift: { type: 'boolean' }, status: { type: 'string', enum: ['active', 'inactive'] } }, required: ['name', 'amount'] }, response: env('CouponTemplate'), successStatus: 201 },
+  'PUT /api/admin/coupon-templates/:id': { request: { type: 'object', description: '全量替换券模板', properties: { name: { type: 'string' }, amount: { type: 'number' }, min_spend: { type: 'number' }, total: { type: 'integer', nullable: true }, per_user: { type: 'integer' }, valid_from: { type: 'string', format: 'date-time' }, valid_to: { type: 'string', format: 'date-time' }, scope: { type: 'object' }, register_gift: { type: 'boolean' }, status: { type: 'string', enum: ['active', 'inactive'] } }, required: ['name', 'amount'] }, response: envelopeSchema(CouponTemplateWithNumbers) },
   'DELETE /api/admin/coupon-templates/:id': { response: ref('SuccessEnvelope') },
   'PUT /api/admin/coupon-templates/:id/status': {
     request: {
@@ -2129,22 +2169,7 @@ export const ROUTE_SCHEMAS = {
       }
     }, '作废结果')
   },
-  'POST /api/admin/promotions': {
-    request: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        type: { type: 'string', description: '促销类型（threshold = 满减）' },
-        threshold_amount: { type: 'number', description: '满减门槛' },
-        discount_amount: { type: 'number', description: '减免金额' },
-        start_date: { type: 'string', format: 'date-time' },
-        end_date: { type: 'string', format: 'date-time' },
-        status: { type: 'string' }
-      },
-      required: ['name']
-    },
-    response: env('Promotion')
-  },
+  'POST /api/admin/promotions': { request: { type: 'object', description: '新建促销（口径同 promotionPayloadSchema）', properties: { type: { type: 'string', enum: ['threshold', 'buy_x_get_y'] }, name: { type: 'string' }, rules: { type: 'object', description: 'threshold: { tiers: [{ min, off }] }；buy_x_get_y: { buy, get, gift_product_id? }' }, scope: { type: 'object', description: '{ type: all|category|product, ids?: number[] }' }, start_at: { type: 'string', format: 'date-time' }, end_at: { type: 'string', format: 'date-time' }, priority: { type: 'integer' }, status: { type: 'string', enum: ['active', 'inactive'] } }, required: ['name', 'rules'] }, response: env('Promotion'), successStatus: 201 },
   'PUT /api/admin/promotions/:id': {
     request: {
       type: 'object',
@@ -2166,44 +2191,8 @@ export const ROUTE_SCHEMAS = {
     },
     response: env('Promotion')
   },
-  'POST /api/admin/bundles': {
-    request: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        description: { type: 'string' },
-        image: { type: 'string' },
-        items: {
-          type: 'array',
-          description: '组件商品及配比数量',
-          items: {
-            type: 'object',
-            properties: {
-              product_id: { type: 'integer' },
-              quantity: { type: 'integer', minimum: 1 }
-            },
-            required: ['product_id', 'quantity']
-          }
-        },
-        status: { type: 'string', enum: ['active', 'inactive'] }
-      },
-      required: ['name', 'items']
-    },
-    response: env('Bundle')
-  },
-  'PUT /api/admin/bundles/:id': {
-    request: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        description: { type: 'string' },
-        image: { type: 'string' },
-        items: { type: 'array', items: { type: 'object' } },
-        status: { type: 'string', enum: ['active', 'inactive'] }
-      }
-    },
-    response: env('Bundle')
-  },
+  'POST /api/admin/bundles': { request: { type: 'object', description: '新建组合包（口径同 bundlePayloadSchema）', properties: { name: { type: 'string' }, name_th: { type: 'string' }, description: { type: 'string' }, price: { type: 'number' }, image: { type: 'string' }, status: { type: 'string', enum: ['active', 'inactive'] }, items: { type: 'array', items: { type: 'object', properties: { product_id: { type: 'integer' }, quantity: { type: 'integer' } }, required: ['product_id', 'quantity'] } } }, required: ['name', 'price', 'items'] }, response: envelopeSchema(BundleWithItemsResult), successStatus: 201 },
+  'PUT /api/admin/bundles/:id': { request: { type: 'object', description: '全量替换组合包', properties: { name: { type: 'string' }, name_th: { type: 'string' }, description: { type: 'string' }, price: { type: 'number' }, image: { type: 'string' }, status: { type: 'string', enum: ['active', 'inactive'] }, items: { type: 'array', items: { type: 'object', properties: { product_id: { type: 'integer' }, quantity: { type: 'integer' } }, required: ['product_id', 'quantity'] } } }, required: ['name', 'price', 'items'] }, response: envelopeSchema(BundleWithItemsResult) },
   'DELETE /api/admin/bundles/:id': { response: ref('SuccessEnvelope') },
   'PUT /api/admin/bundles/:id/status': {
     request: {
@@ -2215,17 +2204,7 @@ export const ROUTE_SCHEMAS = {
   },
 
   /* ---------------- 商品分类 ---------------- */
-  'POST /api/admin/product-categories': {
-    request: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        sort_order: { type: 'integer' }
-      },
-      required: ['name']
-    },
-    response: env('ProductCategory')
-  },
+  'POST /api/admin/product-categories': { request: { type: 'object', properties: { name: { type: 'string' }, sort_order: { type: 'integer' } }, required: ['name'] }, response: env('ProductCategory'), successStatus: 201 },
   'PUT /api/admin/product-categories/:id': {
     request: {
       type: 'object',
@@ -2244,98 +2223,13 @@ export const ROUTE_SCHEMAS = {
     responseDescription: '合作方名单 CSV（含 BOM）',
     response: { type: 'string', description: '合作方名单 CSV' }
   },
-  'POST /api/admin/partners/import': {
-    requestContentType: 'multipart/form-data',
-    request: {
-      type: 'object',
-      description: 'multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）',
-      properties: {
-        file: { type: 'string', format: 'binary', description: 'CSV 文件（第一行是表头）' },
-        dry_run: { type: 'string', enum: ['1', 'false'], description: '1 = 只校验预览，false = 真正导入' },
-        mode: {
-          type: 'string',
-          enum: ['strict', 'skip'],
-          description: 'strict = 有问题整批不落库（默认）；skip = 跳过有问题的行并逐条回报'
-        }
-      },
-      required: ['file']
-    },
-    response: envelopeSchema({
-      type: 'object',
-      properties: {
-        totalRows: { type: 'integer', description: 'CSV 数据行数' },
-        validCount: { type: 'integer', description: '可导入的行数' },
-        invalidCount: { type: 'integer', description: '有问题的行数' },
-        createCount: { type: 'integer', description: '将新建的行数' },
-        updateCount: { type: 'integer', description: '将更新的行数' },
-        invalid: {
-          type: 'array',
-          description: '有问题的行（逐行给出原因）',
-          items: {
-            type: 'object',
-            properties: {
-              rowNumber: { type: 'integer', description: 'CSV 里的行号（含表头，从 2 开始）' },
-              login: { type: 'string' },
-              errors: { type: 'array', items: { type: 'string' }, description: '问题原因' }
-            }
-          }
-        },
-        valid: {
-          type: 'array',
-          description: '可导入的行',
-          items: {
-            type: 'object',
-            properties: {
-              rowNumber: { type: 'integer' },
-              action: { type: 'string', enum: ['create', 'update'] },
-              login: { type: 'string' },
-              display_name: { type: 'string' },
-              account_kind: { type: 'string', enum: ['dealer', 'agent'] },
-              discount_percent: { type: 'number' }
-            }
-          }
-        }
-      }
-    }, '导入预览 / 导入结果')
-  },
+  'POST /api/admin/partners/import': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { file: { type: 'string', format: 'binary', description: 'CSV 文件' }, mode: { type: 'string', description: 'strict / skip' } } }, response: envelopeSchema(CsvImportPreview) },
 
   /* ---------------- 合作方管理 ---------------- */
-  'POST /api/admin/partners': {
-    request: {
-      type: 'object',
-      properties: {
-        login: { type: 'string', description: '登录名' },
-        password: { type: 'string' },
-        display_name: { type: 'string' },
-        discount_percent: { type: 'number', description: '合作方折扣（百分比）' },
-        account_kind: { type: 'string', description: '账号类型' },
-        is_active: { type: 'boolean' }
-      },
-      required: ['login', 'password']
-    },
-    response: env('Partner')
-  },
-  'PUT /api/admin/partners/:id': {
-    request: {
-      type: 'object',
-      properties: {
-        display_name: { type: 'string' },
-        discount_percent: { type: 'number' },
-        account_kind: { type: 'string' },
-        is_active: { type: 'boolean' }
-      }
-    },
-    response: env('Partner')
-  },
+  'POST /api/admin/partners': { request: { type: 'object', properties: { login: { type: 'string' }, password: { type: 'string', description: '初始口令（合作方首登必须改密）' }, display_name: { type: 'string' }, discount_percent: { type: 'number' }, account_kind: { type: 'string' }, is_active: { type: 'boolean' } }, required: ['login', 'password'] }, response: env('Partner'), successStatus: 201 },
+  'PUT /api/admin/partners/:id': { request: { type: 'object', properties: { display_name: { type: 'string' }, discount_percent: { type: 'number' }, account_kind: { type: 'string' }, is_active: { type: 'boolean' } } }, response: envelopeSchema(PartnerWithNumericDiscount) },
   'DELETE /api/admin/partners/:id': { response: ref('SuccessEnvelope') },
-  'PUT /api/admin/partners/:id/password': {
-    request: {
-      type: 'object',
-      properties: { newPassword: { type: 'string' } },
-      required: ['newPassword']
-    },
-    response: ref('SuccessEnvelope')
-  },
+  'PUT /api/admin/partners/:id/password': { request: { type: 'object', properties: { password: { type: 'string', description: '临时口令（≥8 位，含字母与数字；合作方首登必须改密）' } }, required: ['password'] }, response: ref('SuccessEnvelope') },
   'PUT /api/admin/partner-orders/:id/status': {
     request: {
       type: 'object',
@@ -2390,68 +2284,10 @@ export const ROUTE_SCHEMAS = {
     responseDescription: '用户名单 CSV（含 BOM）',
     response: { type: 'string', description: '用户名单 CSV' }
   },
-  'POST /api/admin/users/import': {
-    requestContentType: 'multipart/form-data',
-    request: {
-      type: 'object',
-      description: 'multipart/form-data：file（CSV 文件）+ dry_run（1 = 只预览不落库）',
-      properties: {
-        file: { type: 'string', format: 'binary', description: 'CSV 文件（第一行是表头；**不要写密码**）' },
-        dry_run: { type: 'string', enum: ['1', 'false'], description: '1 = 只校验预览，false = 真正导入' },
-        mode: {
-          type: 'string',
-          enum: ['strict', 'skip'],
-          description: 'strict = 有问题整批不落库（默认）；skip = 跳过有问题的行并逐条回报'
-        }
-      },
-      required: ['file']
-    },
-    response: envelopeSchema({
-      type: 'object',
-      properties: {
-        totalRows: { type: 'integer' },
-        validCount: { type: 'integer' },
-        invalidCount: { type: 'integer' },
-        createCount: { type: 'integer' },
-        updateCount: { type: 'integer' },
-        invalid: {
-          type: 'array',
-          description: '有问题的行（逐行给出原因）',
-          items: {
-            type: 'object',
-            properties: {
-              rowNumber: { type: 'integer' },
-              nickname: { type: 'string' },
-              errors: { type: 'array', items: { type: 'string' } }
-            }
-          }
-        },
-        valid: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              rowNumber: { type: 'integer' },
-              action: { type: 'string', enum: ['create', 'update'] },
-              nickname: { type: 'string' },
-              phone: { type: 'string' },
-              email: { type: 'string' }
-            }
-          }
-        }
-      }
-    }, '导入预览 / 导入结果')
-  },
+  'POST /api/admin/users/import': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { file: { type: 'string', format: 'binary', description: 'CSV 文件' }, dry_run: { type: 'string', description: '1/true = 只预览（默认）' } } }, response: envelopeSchema(CsvImportPreview) },
 
   /* ---------------- 用户管理 ---------------- */
-  'PUT /api/admin/users/:id/status': {
-    request: {
-      type: 'object',
-      properties: { status: { type: 'string', description: 'active / inactive' } },
-      required: ['status']
-    },
-    response: env('User')
-  },
+  'PUT /api/admin/users/:id/status': { request: { type: 'object', properties: { is_active: { type: 'boolean', description: 'true = 启用，false = 禁用' } }, required: ['is_active'] }, response: envelopeSchema(UserStatusResult) },
   // 管理端注销用户：语义是**匿名化**（历史订单/积分保留），不是物理删数据
   'DELETE /api/admin/users/:id': {
     response: envelopeSchema({
@@ -2479,6 +2315,8 @@ export const ROUTE_SCHEMAS = {
       required: ['type']
     },
     // 真实返回：{ job: formatJob(job), reused }（job 走 formatJob，不含磁盘路径）
+    // 第 87 轮：真实状态码是 201（新建任务），文档以前只登记了 200。
+    successStatus: 201,
     response: envelopeSchema({
       type: 'object',
       description: '导出任务已提交',
@@ -2601,7 +2439,18 @@ export const ROUTE_SCHEMAS = {
       },
       required: ['reconcile_status']
     },
-    response: env('PaymentReconciliationRecord')
+    // 第 87 轮：控制器把 received_amount 存成数字再回吐（模型推导是 DECIMAL → 字符串）
+    response: envelopeSchema({
+      allOf: [
+        ref('PaymentReconciliationRecord'),
+        {
+          type: 'object',
+          properties: {
+            received_amount: { type: 'number', description: '实收金额（本接口回数字，GET 回字符串）' }
+          }
+        }
+      ]
+    })
   },
   'GET /api/admin/reconciliation/export': {
     query: [
@@ -2686,19 +2535,7 @@ export const ROUTE_SCHEMAS = {
   },
 
   /* ---------------- 用户认证 ---------------- */
-  'POST /api/users/register': {
-    request: ref('UserRegisterRequest'),
-    // 真实返回：{ user, token }（不是裸 User）
-    response: envelopeSchema({
-      type: 'object',
-      description: '注册成功',
-      properties: {
-        user: ref('User'),
-        token: { type: 'string', description: 'JWT 令牌' }
-      },
-      required: ['user', 'token']
-    })
-  },
+  'POST /api/users/register': { request: ref('UserRegisterRequest'), response: { type: 'object', description: '注册成功', properties: { success: { type: 'boolean' }, message: { type: 'string' }, code: { type: 'string' }, data: { type: 'object', description: '新用户与令牌' } }, required: ['success', 'message'] }, successStatus: 201 },
   'POST /api/users/login': { request: ref('UserLoginRequest'), response: ref('AuthTokenEnvelope') },
   'POST /api/users/logout': { response: ref('SuccessEnvelope') },
   'GET /api/users/profile': { response: env('User') },
@@ -2739,60 +2576,16 @@ export const ROUTE_SCHEMAS = {
   /* ---------------- 抵扣券（前台） ---------------- */
   'GET /api/coupons/available': { response: envelopeSchema(CouponAvailableList) },
   'GET /api/coupons/mine': { response: envelopeSchema(CouponMineList) },
-  'POST /api/coupons/claim': {
-    request: {
-      type: 'object',
-      properties: { template_id: { type: 'integer', description: '券模板 id' } },
-      required: ['template_id']
-    },
-    // 真实返回：券实例 + 模板字段拍平（flattenUserCoupon），不是券实例表模型
-    response: envelopeSchema(CouponMineItem)
-  },
+  'POST /api/coupons/claim': { request: { type: 'object', properties: { template_id: { type: 'integer' } }, required: ['template_id'] }, response: { type: 'object', description: '领券成功', properties: { success: { type: 'boolean' }, message: { type: 'string' }, code: { type: 'string' }, data: { type: 'object', description: '领到的券实例' } }, required: ['success', 'message'] }, successStatus: 201 },
 
   /* ---------------- 售后（前台） ---------------- */
   'GET /api/orders/after-sales/mine': { response: envelopeSchema({ type: 'array', items: AfterSaleWithOrder }) },
-  'POST /api/orders/:id/after-sales': {
-    request: {
-      type: 'object',
-      properties: {
-        type: { type: 'string', description: '售后类型' },
-        reason: { type: 'string', description: '申请理由' }
-      },
-      required: ['type', 'reason']
-    },
-    response: env('AfterSale')
-  },
-  'POST /api/orders/:id/confirm-online-payment': {
-    request: {
-      type: 'object',
-      properties: {
-        client_order_key: { type: 'string', description: '幂等键' }
-      }
-    },
-    response: env('Order')
-  },
+  'POST /api/orders/:id/after-sales': { request: { type: 'object', properties: { type: { type: 'string' }, reason: { type: 'string' } }, required: ['type', 'reason'] }, response: env('AfterSale'), successStatus: 201 },
+  'POST /api/orders/:id/confirm-online-payment': { request: { type: 'object', properties: { client_order_key: { type: 'string' } } }, response: envelopeSchema(ref('OrderWithItems')) },
 
   /* ---------------- 合作方门户 ---------------- */
   'GET /api/partner/addresses': { response: envArray('PartnerAddress') },
-  'POST /api/partner/addresses': {
-    request: {
-      type: 'object',
-      properties: {
-        recipient_name: { type: 'string' },
-        phone: { type: 'string' },
-        phone_country_code: { type: 'string', enum: ['+86', '+66', '+60'] },
-        province: { type: 'string' },
-        city: { type: 'string' },
-        district: { type: 'string' },
-        postal_code: { type: 'string' },
-        detail: { type: 'string' },
-        label: { type: 'string' },
-        is_default: { type: 'boolean' }
-      },
-      required: ['recipient_name', 'phone', 'detail']
-    },
-    response: env('PartnerAddress')
-  },
+  'POST /api/partner/addresses': { request: { type: 'object', properties: { recipient_name: { type: 'string' }, phone: { type: 'string' }, phone_country_code: { type: 'string' }, province: { type: 'string' }, city: { type: 'string' }, district: { type: 'string' }, postal_code: { type: 'string' }, detail: { type: 'string' }, label: { type: 'string' }, is_default: { type: 'boolean' } }, required: ['recipient_name', 'phone', 'detail'] }, response: env('PartnerAddress'), successStatus: 201 },
   'PUT /api/partner/addresses/:id': {
     request: {
       type: 'object',
@@ -2814,19 +2607,7 @@ export const ROUTE_SCHEMAS = {
   'DELETE /api/partner/addresses/:id': { response: ref('SuccessEnvelope') },
 
   /* ---------------- /api/auth（/api/users 的别名挂载） ---------------- */
-  'POST /api/auth/register': {
-    request: ref('UserRegisterRequest'),
-    // 真实返回：{ user, token }（不是裸 User）
-    response: envelopeSchema({
-      type: 'object',
-      description: '注册成功',
-      properties: {
-        user: ref('User'),
-        token: { type: 'string', description: 'JWT 令牌' }
-      },
-      required: ['user', 'token']
-    })
-  },
+  'POST /api/auth/register': { request: ref('UserRegisterRequest'), response: { type: 'object', description: '注册成功', properties: { success: { type: 'boolean' }, message: { type: 'string' }, code: { type: 'string' }, data: { type: 'object', description: '新用户与令牌' } }, required: ['success', 'message'] }, successStatus: 201 },
   'POST /api/auth/login': { request: ref('UserLoginRequest'), response: ref('AuthTokenEnvelope') },
   'POST /api/auth/logout': { response: ref('SuccessEnvelope') },
   'GET /api/auth/profile': { response: env('User') },
@@ -2888,29 +2669,7 @@ export const ROUTE_SCHEMAS = {
     }, '改密成功')
   },
   'GET /api/partner/products': { response: envelopeSchema(PartnerProductList) },
-  'POST /api/partner/orders': {
-    request: {
-      type: 'object',
-      properties: {
-        partner_address_id: { type: 'integer', description: '收货地址 id' },
-        client_order_key: { type: 'string', description: '幂等键（同一 key 只成一单）' },
-        items: {
-          type: 'array',
-          description: '订货明细',
-          items: {
-            type: 'object',
-            properties: {
-              product_id: { type: 'integer' },
-              quantity: { type: 'integer', minimum: 1, description: '数量（受 MOQ 约束）' }
-            },
-            required: ['product_id', 'quantity']
-          }
-        }
-      },
-      required: ['partner_address_id', 'items']
-    },
-    response: env('PartnerOrderWithItems')
-  },
+  'POST /api/partner/orders': { request: { type: 'object', properties: { partner_address_id: { type: 'integer' }, client_order_key: { type: 'string' }, notes: { type: 'string' }, items: { type: 'array', items: { type: 'object', properties: { product_id: { type: 'integer' }, quantity: { type: 'integer', description: '须满足商品起订量（MOQ）' } }, required: ['product_id', 'quantity'] } } }, required: ['partner_address_id', 'items'] }, response: env('PartnerOrderWithItems'), successStatus: 201 },
   'POST /api/partner/orders/:id/confirm-payment': {
     request: { type: 'object' },
     response: env('PartnerOrderWithItems')
@@ -2943,17 +2702,7 @@ export const ROUTE_SCHEMAS = {
       }
     }, '各商品库存')
   },
-  'POST /api/products/:id/stock': {
-    request: {
-      type: 'object',
-      properties: {
-        type: { type: 'string', enum: ['set', 'add', 'subtract'], description: '调整方式' },
-        quantity: { type: 'integer', minimum: 0, maximum: 1000000 }
-      },
-      required: ['type', 'quantity']
-    },
-    response: env('Product')
-  },
+  'POST /api/products/:id/stock': { request: { type: 'object', properties: { type: { type: 'string', enum: ['set', 'add', 'subtract'], description: '调整方式' }, quantity: { type: 'integer', description: '数量（0-1000000）' } }, required: ['type', 'quantity'] }, response: envelopeSchema(ProductStockResult) },
   'POST /api/products/:id/restore': { response: env('Product') },
 
   /* ---------------- 系统配置 ---------------- */
@@ -3002,35 +2751,8 @@ export const ROUTE_SCHEMAS = {
   },
 
   /* ---------------- 上传 ---------------- */
-  'POST /api/upload/avatar': {
-    requestContentType: 'multipart/form-data',
-    request: {
-      type: 'object',
-      description: 'multipart/form-data：avatar（图片文件）',
-      properties: { avatar: { type: 'string', format: 'binary' } },
-      required: ['avatar']
-    },
-    response: envelopeSchema({
-      type: 'object',
-      properties: { url: { type: 'string', description: '头像地址' } }
-    }, '上传成功')
-  },
-  'POST /api/upload/product-image': {
-    requestContentType: 'multipart/form-data',
-    request: {
-      type: 'object',
-      description: 'multipart/form-data：image（图片文件）',
-      properties: { image: { type: 'string', format: 'binary' } },
-      required: ['image']
-    },
-    response: envelopeSchema({
-      type: 'object',
-      properties: {
-        url: { type: 'string', description: '图片地址' },
-        variants: { type: 'object', description: '派生尺寸（thumb / mid）' }
-      }
-    }, '上传成功')
-  },
+  'POST /api/upload/avatar': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { avatar: { type: 'string', format: 'binary', description: '头像图片' } }, required: ['avatar'] }, response: envelopeSchema(UploadAvatarResult) },
+  'POST /api/upload/product-image': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { image: { type: 'string', format: 'binary', description: '商品图片' } }, required: ['image'] }, response: envelopeSchema(UploadProductImageResult) },
   'DELETE /api/upload/product-image/:filename': { response: ref('SuccessEnvelope') },
 
   /* ---------------- 杂项 ---------------- */
@@ -3083,19 +2805,7 @@ export const ROUTE_SCHEMAS = {
       required: ['token', 'bg', 'piece']
     }, '滑块拼图验证码')
   },
-  'POST /api/admin/init': {
-    request: {
-      type: 'object',
-      description: '初始化超级管理员（需 INIT_SECRET）',
-      properties: {
-        username: { type: 'string' },
-        password: { type: 'string' },
-        initSecret: { type: 'string' }
-      },
-      required: ['username', 'password']
-    },
-    response: env('Administrator')
-  },
+  'POST /api/admin/init': { request: { type: 'object', properties: { initSecret: { type: 'string', description: '初始化口令（也可用请求头 x-init-secret）' } } }, response: envelopeSchema(AdminInitResult) },
   'GET /api/admin/export/orders': {
     query: [
       {

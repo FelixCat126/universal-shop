@@ -627,20 +627,23 @@ export interface DeleteAccountRequest {
 }
 
 /**
- * 发起密码重置
+ * 发起密码重置（必须带滑块验证码）
  */
 export interface ForgotPasswordRequest {
-  email?: string
-  phone?: string
   country_code?: "+86" | "+66" | "+60"
+  phone: string
+  captcha_token: string
+  captcha_answer: number
 }
 
 /**
- * 用重置令牌设置新密码
+ * 用短信验证码设置新密码
  */
 export interface ResetPasswordRequest {
-  token: string
-  password: string
+  country_code?: "+86" | "+66" | "+60"
+  phone: string
+  otp: string
+  new_password: string
 }
 
 /**
