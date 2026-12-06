@@ -8393,14 +8393,33 @@ Redis 契约用例不再静默跳过（新增 **SR-0**：探测不到 Redis 直�
 - **凭据清理 dry-run** 在部署流程里跑通：命中 2 行 `reset_user_password`（键 `temporaryPassword`、`mustChangePassword`），**未改库**。
 - **本机** `production-deploy-setup.mjs` 完整跑通（exit 0，不再自锁）。
 
-**当前生产状态**：`current → releases/20261206015027-dc630a7`，PM2 online，`/readyz` 200、`/api/health` 200。
+**部署结果（第 9 / 10 次，均 `DEPLOY_EXIT=0`）**
 
-**还没做**：
+- 第 9 次：回归通过 → 打包上传 → 服务器闸门放行 → **数据库步骤完成** → 切 `current` + PM2 reload → **健康检查通过（`/readyz` 200、ready:true，第 1 次探测）** → 凭据 dry-run 命中 2 行。
+- 第 10 次：把「巡检把正常备份误判成空壳」的修复带上生产（见下）。
 
-- 把最后几个提交部署上去（本机工具链已恢复，见下）；
-- 服务器一次性运维：从 `current/deploy/systemd/` 重装 4 个单元（`.../current` + Node 22 + 04:10 + 新 `Environment` + `ExecStartPre`）、`daemon-reload`、装 `deploy/logrotate/universal-shop` 并 `logrotate -d` 干跑；
-- 生产验证清单：就绪探针新形状、`migrate:status`、PM2 `exec_interpreter`、新巡检的三态输出、接口契约抽查；
-- 凭据清理 `--apply`（2 行）并复查「清理后仍命中 0 条」；
-- 第三次体检。
+**服务器一次性运维（已完成）**
+
+- 从 `current/deploy/systemd/` 重装 6 个单元文件（3 个 service + 3 个 timer）：`WorkingDirectory=.../current`、`ExecStart=/usr/local/bin/node`、巡检排期 04:10、弱口令扫描默认关、新 `Environment`（`INVARIANTS_STATEMENT_TIMEOUT_MS=5000` / `UV_THREADPOOL_SIZE=8` / `WEAK_SCAN_CONCURRENCY=8` / `HEALTHCHECK_WEAK_SCAN_PER_ACCOUNT_S=1`）、`ExecStartPre` 目录与 node 校验；`daemon-reload` 并重启定时器。
+- 装 `/etc/logrotate.d/universal-shop`，`logrotate -d` 干跑通过。
+- 定时器现状：备份 02:40、恢复演练 03:30、巡检 04:12（含随机延迟），互不重叠。
+- PM2：`interpreter=/usr/local/bin/node`，`script path` 与 `exec cwd` 都在 `<部署根>/current` 下。
+
+**生产验证（全部通过）**
+
+- 巡检复跑：**15 项全部正常**。两项如实提示：「遗留临时文件 19 个」（11 月的旧 `/tmp/universal-shop-deploy-*` 残留，黄灯）与「未配置：异地备份」（黄灯）。`部署前快照` 解压 1,158,903 字节、`迁移未应用` 22 条全部已应用、`数据不变量` 全部通过、`进程重启次数` 无崩溃重启。
+- 接口契约 8 项：`/readyz` 200 且带 `success`/`message`/`timestamp`、`/api/health` 仍 200、`GET /api/admin/users → data.users + data.pagination.total`、`GET /api/admin/validate-token → admin.mustResetPassword`（驼峰）、`GET /api/products → data.products + data.total`、`GET /admin/favicon.svg` 200 —— **8/8 通过**。
+  （其中「门户接口可用性」那一项我最初写成了 `POST /api/users/check-phone`，真实路由是 `GET /check-phone/:phone`，所以拿到 404 —— 是验证脚本的路径写错，不是生产问题。）
+
+**历史凭据清理（已完成）**
+
+- dry-run：命中 2 行（`#136` / `#137`，动作 `reset_user_password`，键 `temporaryPassword`、`mustChangePassword`）。
+- `--apply`：**已清理 2 行**（凭证键删除、其余字段原样保留），输出「清理后仍命中凭证键的行：0 条」；再次 dry-run 复查命中 **0 条**。
+
+**巡检的一处假红（第 10 次部署修的）**
+
+第 9 次部署后复跑巡检，报「备份空壳文件 41 个」+「部署前快照解压 0 字节 = 没有回滚点」。核查后确认**备份是好的**（压缩 196KB / 解压 1,158,903 字节）：真因是 `findBackupShells` 用 `execFileSync('gzip', ['-dc'])` 把解压内容读进 Node，而 `maxBuffer` 默认只有 **1MB** → 抛 ENOBUFS → 被 `catch` 当成 0 字节。已改成 `gzip -dc | wc -c`（不进 Node 内存），并加门禁 M2b-4（解压 2MB 的备份不得被当成空壳；反向验证改回旧写法会红）。修复后巡检 15 项全绿。
 
 **本机工具链（已解决）**：第 8 次部署卡在打包 —— 本机 `npm ci` 失败并清空了 `node_modules`。真因是 bcrypt 需要从源码编译（当时预编译包下载不到），而本机 `/Library/Developer/CommandLineTools/usr/include/c++/v1/functional` 不存在（C++ 标准库头文件缺失）。网络恢复后 `npm ci` 直接下到预编译二进制（资产名带 `-unknown` 后缀），873 个包装完，`bcrypt` / `sharp` 自检通过。顺带修掉一处会掩盖问题的写法：`package.sh` 原来用 `npm ci --silent`，失败时**一点输出都没有**，现在失败会打印 npm 调试日志尾部。
+
+**还没做**：第三次体检。
