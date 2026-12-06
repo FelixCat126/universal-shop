@@ -179,6 +179,36 @@ function isExcepted (ctx, key, kind) {
  * @param {object} ctx { op, level, label }
  * @returns {string[]} 不一致说明
  */
+/**
+ * 标量字段的**类型**也要核对（第 86 轮）：以前只比键集合，
+ * 于是「文档说 number、运行时其实是字符串」这类错误完全看不见 ——
+ * Sequelize 的 DECIMAL 在 JSON 里是**字符串**，routeSchemas 里却有不少金额字段写成 number。
+ *
+ * 只比标量（string / number / integer / boolean）；null / undefined 跳过（可空或未返回）；
+ * 数组与对象不比（深层结构不在本门禁范围）。
+ */
+function compareTypes (declaredProps, realObj, ctx) {
+  const problems = []
+  if (!declaredProps || !realObj || typeof realObj !== 'object') return problems
+  for (const [key, rawSchema] of Object.entries(declaredProps)) {
+    const schema = resolveSchema(rawSchema, ctx.schemas)
+    const declared = schema && schema.type
+    if (!['string', 'number', 'integer', 'boolean'].includes(declared)) continue
+    if (!(key in realObj)) continue
+    const value = realObj[key]
+    if (value === null || value === undefined) continue
+    const actual = typeof value
+    const expected = declared === 'integer' ? 'number' : declared
+    if (actual === expected) continue
+    if (isExcepted(ctx, key, 'type')) continue
+    problems.push(
+      ctx.label + ' ' + key + ' 文档声明 ' + declared + '，真实响应是 ' + actual +
+      '（' + JSON.stringify(value).slice(0, 40) + '）'
+    )
+  }
+  return problems
+}
+
 function compareLevel (declaredProps, realObj, ctx) {
   const problems = []
   const declaredKeys = Object.keys(declaredProps || {})
@@ -511,6 +541,14 @@ describe('OpenAPI 响应形状 ↔ 真实响应', () => {
         }
       }
 
+      // 顶层类型
+      problems.push(...compareTypes(declared.properties, body, {
+        op: target.op,
+        level: 'top',
+        label: target.op + ' 顶层',
+        schemas
+      }))
+
       // data 层
       if (!('data' in body)) continue
       const dataDeclared = resolveSchema(declared.properties.data, schemas)
@@ -530,6 +568,12 @@ describe('OpenAPI 响应形状 ↔ 真实响应', () => {
           level: 'data[]',
           label: target.op + ' data[]'
         }))
+        problems.push(...compareTypes(itemSchema.properties, realData[0], {
+          op: target.op,
+          level: 'data[]',
+          label: target.op + ' data[]',
+          schemas
+        }))
       } else if (realData && typeof realData === 'object') {
         if (!dataDeclared || !dataDeclared.properties) {
           skipped.push(target.op + '（data 是对象，但文档没登记 data 的 schema）')
@@ -539,6 +583,12 @@ describe('OpenAPI 响应形状 ↔ 真实响应', () => {
           op: target.op,
           level: 'data',
           label: target.op + ' data'
+        }))
+        problems.push(...compareTypes(dataDeclared.properties, realData, {
+          op: target.op,
+          level: 'data',
+          label: target.op + ' data',
+          schemas
         }))
       }
     }

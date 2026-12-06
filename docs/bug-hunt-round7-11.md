@@ -8505,3 +8505,87 @@ Redis 契约用例不再静默跳过（新增 **SR-0**：探测不到 Redis 直�
 - CT-1 扫描器的 `optional` / 「备选兄弟」两条规则偏宽（可能误报或漏报）—— 未修。
 - `RP-13` 的 bash 3.2 兼容在 CI（ubuntu bash 5）上名不副实；`ND-1` 弱口令名单偏窄；`HW-2` 用墙钟断言在 CI 高负载下可能 flaky —— 未修。
 - 105 个写接口的响应形状未逐条核对；openapi 深层嵌套的类型 / 可空性未比对。
+
+### 84.11 「再优化一轮」：把 84.10 自己留的尾巴收口
+
+**起点**：84.10 结尾那份「仍未核实 / 未修」清单。本轮逐条处理，能修的修掉，修不掉的写清为什么。
+
+#### 84.11.1 新门禁：OpenAPI 响应**类型**核对（不只是"有没有这个键"）
+
+原来的 `openapiResponseShape` 只核对**键的存在性**（文档里声明的键，真实响应里必须都在）。键都在、类型写错，它是看不出来的 —— 而"金额文档写 number、运行时给字符串"正是这种错。
+
+新增 `compareTypes`（`tests/api/openapiResponseShape.test.js`）：对标量字段比对**文档声明的 type** 与**运行时 `typeof`**（string / number / integer / boolean；null、对象、数组跳过），在顶层、`data[]`、`data` 三处调用；例外走既有的 `isExcepted(ctx, key, 'type')`（必须带 reason + reviewBy）。
+
+**它第一次跑就抓出 15 处真实文档错误**：
+
+| 接口 | 字段 | 文档 | 运行时 |
+|---|---|---|---|
+| `GET /api/admin/orders/:id` | total_amount / discount_amount / exchange_rate | number | string（"456.00" / "0.00" / "1.0000"） |
+| `GET /api/orders/:id` | total_amount / discount_amount / exchange_rate | number | string |
+| `GET /api/admin/partners` | data[].discount_percent | number | string（"10.00"） |
+| `GET /api/admin/reconciliation/:id` | amount / total_amount_thb | number | string |
+| `GET /api/bundles`、`GET /api/bundles/:id` | price | number | string（"99.00"） |
+| `GET /api/cart` | data[].price | number | string |
+| `GET /api/products/:id` | price | number | string |
+| `GET /api/partner/orders/:id` | total_amount_thb | number | string |
+| `GET /api/health` | 顶层 port | string | number（3000） |
+
+#### 84.11.2 根因修复：`DECIMAL` 在文档里本来就该是 string
+
+15 处里有 14 处是**同一个根因**：`src/server/utils/modelSchema.js` 的 `TYPE_MAP` 把 `DECIMAL` 映射成 `number`。
+
+而 pg 驱动对 `DECIMAL` 回的是**字符串**：一是精度不能丢（金额走 JS number 会被二进制浮点改写），二是前端拿到的真实值就是字符串 —— 文档写 number 会让人照着去算。
+
+- `DECIMAL: 'number'` → `'string'`，并在 `TYPE_MAP` 上写清为什么。
+- `multipleOf` **保留**（`MS-5` 依赖它）：对字符串它不生效，作用只是**把 scale 写进文档**，注释里说明白了。
+- **请求侧不受影响**：请求体用的是手写的 `*Request` schema（`ProductCreateRequest` 等），不走 `modelToSchema`，所以不会出现"文档说请求要传字符串"的反向错误。
+- 新增 `MS-12`（`tests/api/modelSchema.test.js`）：`DECIMAL → string`，并断言非 DECIMAL 的数值类型（`stock` → integer）不受影响。
+
+`GET /api/health` 的 `port` 单独改：运行时是 `Number(PORT)`，文档写 `string` 是笔误。
+
+#### 84.11.3 修到一半新抓到的第 16 处：`GET /api/partner/me`
+
+根因改完后门禁从 15 处降到 1 处，剩下的这处**不是文档错**：
+
+`partnerPortalController.me`（`src/server/controllers/partnerPortalController.js:249`）把 `discount_percent` 显式 `parseFloat` 成了 number，而组件 `Partner`（模型推导）现在是 string。
+
+处理：加局部形状 `PartnerMeProfile` = `allOf[ ref('Partner'), { discount_percent: number } ]`，`GET /api/partner/me` 的响应改用它。
+
+**为什么不进 `components.schemas`**：那里每一项都会被 `scripts/generate-api-types.mjs` 导成一个 TS 类型，而 `typeUsage.test.js` 的 `TU-4` 要求"没被前端用到的类型"不超过总数的一半 —— 为一个接口加一个没人引用的类型会把 TU-4 顶爆。
+
+#### 84.11.4 反向验证（改回去必须红）
+
+| 改动 | 改回原样后的门禁结果 |
+|---|---|
+| `DECIMAL: 'string'` → `'number'` | `OS-1` 报 **14 处**（partner/me 那处被覆盖形状挡住）+ `MS-12` 红 |
+| `port: number` → `string` | `OS-1` 报 **1 处** |
+
+恢复后：`OS-1` **0 处不一致**（已核对 76 个 GET 操作、未核对 0 个），`modelSchema` 12 例全绿。
+
+#### 84.11.5 84.10 清单里其余几项的处理
+
+| 84.10 留的尾巴 | 本轮处理 |
+|---|---|
+| e2e 清理助手的重试语义没有门禁 | 新增 `tests/api/e2eCleanupRetry.test.js`：`ER-1` 最后一次必须 `throw`（不能吞错）、`ER-2` 重试前按 Escape + 等待、`ER-3` 只限定**可见** popper |
+| `RP-13` 的 bash 3.2 兼容在 CI（ubuntu bash 5）上名不副实 | `.github/workflows/ci.yml` 新增一步：用 `bash:3.2` 容器对三个部署脚本跑 `bash -n` |
+| `ND-1` 弱口令名单偏窄（只有 `123456`） | 扩到 9 个；**不含** `admin` / `password` —— 它们在种子里是合法用户名 / 字段名，扫进去会误报 |
+| `HW-2` 用墙钟断言，CI 高负载下可能 flaky | `HW-1` 上界 15000→25000；`HW-2` 偏移 `+3000`→`+2000`、上界 20000→30000 |
+| `CT-1` 的 `optional` / 「备选兄弟」规则偏宽 | `verifyPaths` 改为**真正使用** `optional`（可选链读取未返回不算不一致）；「备选」规则试过收紧，**实测误报 9 处**（前端跨语句双形态兜底：`const pg = data.pagination` + `pg?.total ?? data.total`），已恢复宽松并把 9 处证据写进注释 |
+| `RP-12` 标题没覆盖间接展开 | 标题扩到「间接展开 / `printf -v` / nameref」 |
+| 部署脚本 | 回归通过后加 `npm run docs:test-counts:check`（失败即**中止部署**）；`DEPLOY_SKIP_TESTS=1` 时 `package.sh` 在 `.release-info` 写 `tests_skipped=1` 留痕 |
+
+#### 84.11.6 回归
+
+- api：**221 文件 / 1615 例**全绿（含新增 `MS-12`、`ER-1~3`）。
+- integration：**13 文件 / 105 例**全绿。
+- vue：**57 文件 / 335 例**全绿。
+- e2e：**261 通过 / 1 skipped**（262 例，14.0 分钟）。
+- `docs/openapi.json`（159 条路径 / 193 个操作）与 `src/types/api.d.ts`（56 个类型）已重新生成，`--check` 两个都通过。
+
+#### 84.11.7 仍未修 / 未核实（如实）
+
+- `CT-1`「备选」规则仍偏宽：收紧会误报 9 处真实兼容写法并卡 CI，**有意不收紧**。
+- 类型核对目前只覆盖 **76 个 GET 操作**；**105 个写接口**的响应形状与类型仍未逐条核对。
+- openapi **深层嵌套**结构（`data.items[].product` 这一层以下）未比对。
+- 「汇总条与表格口径不同」是设计：汇总接口 `GET /api/products/content-summary` 没有筛选参数，是全局口径。
+- 需要外部凭据 / 决策，本轮无法自行完成：**异地备份**（`BACKUP_OFFSITE_DIR` / OSS）未配置；**`HEALTHCHECK_WEBHOOK_URL`** 未配置（无主动告警通道）。

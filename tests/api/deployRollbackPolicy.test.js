@@ -302,7 +302,7 @@ describe('RP 可移植性', () => {
     expect(res.status, String(res.stderr || '')).toBe(0)
   })
 
-  it('RP-12 脚本不许用 bash 4+ 语法（declare -A / mapfile / 大小写展开）', () => {
+  it('RP-12 脚本不许用 bash 4+ 语法（declare -A / mapfile / 大小写展开 / 间接展开 / printf -v / nameref）', () => {
     const offenders = []
     SRC.split('\n').forEach((line, i) => {
       if (/declare\s+-A\b/.test(line)) offenders.push('第 ' + (i + 1) + ' 行: declare -A')

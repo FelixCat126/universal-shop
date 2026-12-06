@@ -101,6 +101,14 @@ jobs:
       - name: 文档测试数字防漂移
         run: npm run docs:test-counts:check
 
+      # 部署脚本必须能在 **bash 3.2**（macOS 自带版本）上解析（第 86 轮）：
+      # 本机的 RP-13 只在 macOS 上才是真的 3.2，CI 的 ubuntu 是 bash 5 —— 这里用容器补上。
+      - name: 部署脚本 bash 3.2 语法
+        run: |
+          for f in scripts/deploy-on-server.sh scripts/deploy-aliyun.sh package.sh; do
+            docker run --rm -v "$PWD:/w" -w /w bash:3.2 bash -n "$f"
+          done
+
       - name: 前端单测（Vue 门禁）
         run: npm run test:vue
 

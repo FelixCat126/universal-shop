@@ -20,7 +20,7 @@ export interface Product {
   description_th?: string | null
   description_en?: string | null
   category_id?: number | null
-  price: number
+  price: string
   points: number
   discount?: number | null
   stock: number
@@ -49,9 +49,9 @@ export interface Order {
   id?: number
   order_no: string
   user_id: number
-  total_amount: number
-  total_amount_thb?: number | null
-  discount_amount: number
+  total_amount: string
+  total_amount_thb?: string | null
+  discount_amount: string
   currency_code: string
   payment_method: string
   points_redeemed?: number | null
@@ -69,7 +69,7 @@ export interface Order {
   shipped_at?: string | null
   admin_note?: string | null
   notes?: string | null
-  exchange_rate: number
+  exchange_rate: string
   online_paid_at?: string | null
   client_order_key?: string | null
   created_at: string
@@ -84,14 +84,14 @@ export interface OrderItem {
   order_id: number
   product_id: number
   quantity: number
-  price: number
-  original_price?: number | null
+  price: string
+  original_price?: string | null
   discount?: number | null
   product_name_zh?: string | null
   product_name_th?: string | null
   points_line_cost?: number | null
-  discount_allocated: number
-  line_total?: number | null
+  discount_allocated: string
+  line_total?: string | null
   is_gift: boolean
   bundle_id?: number | null
   created_at: string
@@ -171,7 +171,7 @@ export interface Cart {
   product_id?: number | null
   bundle_id?: number | null
   quantity: number
-  price: number
+  price: string
   created_at: string
   updated_at: string
 }
@@ -227,8 +227,8 @@ export interface CartRow extends Cart {
 export interface CouponTemplate {
   id?: number
   name: string
-  amount: number
-  min_spend: number
+  amount: string
+  min_spend: string
   total?: number | null
   per_user: number
   valid_from?: string | null
@@ -265,7 +265,7 @@ export interface Bundle {
   name: string
   name_th?: string | null
   description?: string | null
-  price: number
+  price: string
   image?: string | null
   status: string
   createdAt: string
@@ -280,7 +280,7 @@ export interface Partner {
   login: string
   display_name?: string | null
   account_kind: string
-  discount_percent: number
+  discount_percent: string
   tier_discount_json?: string | null
   is_active: boolean
   last_login_at?: string | null
@@ -298,7 +298,7 @@ export interface PartnerOrder {
   partner_id: number
   order_no: string
   currency_code: string
-  total_amount_thb: number
+  total_amount_thb: string
   status: string
   notes?: string | null
   contact_name?: string | null
@@ -385,9 +385,9 @@ export interface PaymentReconciliationRecord {
   order_type: string
   order_id?: number | null
   order_no: string
-  amount?: number | null
+  amount?: string | null
   currency_code?: string | null
-  total_amount_thb?: number | null
+  total_amount_thb?: string | null
   items_snapshot?: Record<string, unknown> | null
   contact_name?: string | null
   contact_phone?: string | null
@@ -399,7 +399,7 @@ export interface PaymentReconciliationRecord {
   order_created_at?: string | null
   swept_at?: string | null
   reconcile_status: string
-  received_amount?: number | null
+  received_amount?: string | null
   bank_ref?: string | null
   note?: string | null
   reconciled_by?: number | null
@@ -472,10 +472,10 @@ export interface PartnerOrderItem {
   partner_order_id: number
   product_id: number
   quantity: number
-  base_unit_thb: number
-  unit_price_thb: number
-  line_total_thb: number
-  partner_discount_percent_snapshot: number
+  base_unit_thb: string
+  unit_price_thb: string
+  line_total_thb: string
+  partner_discount_percent_snapshot: string
   product_name_snapshot?: string | null
   product_image_snapshot?: string | null
   created_at: string
@@ -849,9 +849,9 @@ export type OrderDetail = {
   id?: number
   order_no: string
   user_id: number
-  total_amount: number
-  total_amount_thb?: number | null
-  discount_amount: number
+  total_amount: string
+  total_amount_thb?: string | null
+  discount_amount: string
   currency_code: string
   payment_method: string
   points_redeemed?: number | null
@@ -868,7 +868,7 @@ export type OrderDetail = {
   tracking_number?: string | null
   shipped_at?: string | null
   notes?: string | null
-  exchange_rate: number
+  exchange_rate: string
   online_paid_at?: string | null
   client_order_key?: string | null
   created_at: string

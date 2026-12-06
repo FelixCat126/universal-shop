@@ -26,7 +26,12 @@ const TYPE_MAP = {
   FLOAT: 'number',
   REAL: 'number',
   DOUBLE: 'number',
-  DECIMAL: 'number',
+  // DECIMAL 在 **pg 驱动**下回的是字符串（"456.00"），不是 number：
+  //   1) 精度不能丢 —— 金额走 JS number 会被二进制浮点改写；
+  //   2) 前端拿到的真实值就是字符串，文档写 number 会让人按 number 去算。
+  // 曾经这里写的是 'number'，被 tests/api/openapiResponseShape.test.js 的
+  // 「文档类型 ↔ 运行时 typeof」核对抓出 14 处金额字段不一致。
+  DECIMAL: 'string',
   'DOUBLE PRECISION': 'number',
   STRING: 'string',
   CHAR: 'string',
@@ -90,6 +95,9 @@ function attributeToSchema (attr) {
    * DECIMAL 的步长由 **scale**（小数位）决定，不是 precision（总位数）：
    *   precision=10, scale=2 → 金额精确到分 → multipleOf = 0.01
    * 写成 1e-precision 会得到 1e-10 —— 一个谁也用不上的精度。
+   *
+   * 注意：DECIMAL 的 type 是 'string'（见 TYPE_MAP），multipleOf 对字符串
+   * 不生效 —— 这里保留它纯粹是**把 scale 写进文档**，让人看得出精度。
    */
   const scale = attr.type?.options?.scale
   if (scale != null && (key === 'DECIMAL' || key === 'DOUBLE PRECISION')) {

@@ -85,6 +85,28 @@ const Pagination = {
   required: ['total', 'page', 'pageSize', 'totalPages']
 }
 
+/**
+ * GET /api/partner/me 的 data：partnerPortalController.me 把 discount_percent
+ * 显式 parseFloat 成了 **number**，而组件 Partner（模型推导）里 DECIMAL 是 string。
+ * 不覆盖的话文档说 string、运行时给 number —— 已被 openapiResponseShape 的
+ * 「文档类型 ↔ 运行时 typeof」核对抓到过。
+ */
+const PartnerMeProfile = {
+  allOf: [
+    ref('Partner'),
+    {
+      type: 'object',
+      properties: {
+        discount_percent: {
+          type: 'number',
+          description: '合作方折扣（百分比；本接口已 parseFloat 成数字，与其它接口的字符串不同）'
+        }
+      }
+    }
+  ],
+  description: '当前合作方资料（discount_percent 是数字）'
+}
+
 const AdminUserList = {
   type: 'object',
   description: '管理端用户列表（注意分页字段名是 currentPage，不是 page）',
@@ -2848,7 +2870,7 @@ export const ROUTE_SCHEMAS = {
       }
     }, '登录成功')
   },
-  'GET /api/partner/me': { response: env('Partner') },
+  'GET /api/partner/me': { response: envelopeSchema(PartnerMeProfile) },
   'PUT /api/partner/me/password': {
     request: {
       type: 'object',
@@ -3020,7 +3042,8 @@ export const ROUTE_SCHEMAS = {
         ready: { type: 'boolean', description: '数据库是否就绪' },
         message: { type: 'string' },
         timestamp: { type: 'string', format: 'date-time' },
-        port: { type: 'string' }
+        // 运行时是 Number(PORT)，不是字符串
+        port: { type: 'number' }
       }
     }
   },

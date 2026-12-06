@@ -13,6 +13,7 @@
  *   MS-7 include / exclude 过滤
  *   MS-8 信封包装（success/message/data）
  *   MS-9 边界：空模型不崩
+ *   MS-12 DECIMAL → string（pg 驱动回字符串，文档不能写 number）
  */
 import { describe, it, expect } from 'vitest'
 import {
@@ -32,7 +33,8 @@ describe('模型 → JSON Schema 推导', () => {
     expect(schema.properties.id).toBeTruthy()
     expect(schema.properties.id.type).toBe('integer')
     expect(schema.properties.name.type).toBe('string')
-    expect(schema.properties.price.type).toBe('number')
+    // DECIMAL → string：pg 驱动回的是字符串（见 MS-12）
+    expect(schema.properties.price.type).toBe('string')
     expect(schema.properties.stock.type).toBe('integer')
     expect(schema.required).toContain('name')
     expect(schema.required).not.toContain('alias')
@@ -107,6 +109,17 @@ describe('模型 → JSON Schema 推导', () => {
     const s = enumSchema(['a', 'b'])
     expect(s.type).toBe('string')
     expect(s.enum).toEqual(['a', 'b'])
+  })
+
+  it('MS-12 DECIMAL 必须是 string（运行时真实值就是字符串）', () => {
+    // 反向验证：这条断言在 DECIMAL 映射改回 'number' 时必须失败
+    const schema = modelToSchema(Order, { name: 'Order' })
+    expect(schema.properties.total_amount.type).toBe('string')
+    expect(schema.properties.total_amount.multipleOf).toBe(0.01)
+    const product = modelToSchema(Product, { name: 'Product' })
+    expect(product.properties.price.type).toBe('string')
+    // 非 DECIMAL 的数值类型不受影响
+    expect(product.properties.stock.type).toBe('integer')
   })
 
   it('MS-11 未知类型不会崩（回落成 string）', () => {

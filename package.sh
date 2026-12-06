@@ -340,6 +340,8 @@ fi
   # 不可逆迁移清单（逗号分隔；空 = 全部可回滚）
   # 部署脚本据此判断"能不能自动回滚"，运维据此判断"要不要人工介入"
   echo "irreversible_migrations=${IRREVERSIBLE_LIST}"
+  # 回归门禁是否被跳过（第 86 轮留痕）
+  echo "tests_skipped=${DEPLOY_TESTS_SKIPPED:-0}"
 } > "${PACKAGE_DIR}/.release-info"
 echo "📝 版本信息: ${PACKAGE_DIR}/.release-info（commit=${GIT_SHA} dirty=${DIRTY_FLAG}）"
 

@@ -664,9 +664,19 @@ export function verifyPaths (body, paths) {
       continue
     }
     if (r.reason === 'missing-key') {
+      // 可选链读取（data?.x / data.x?.y）：后端不返回也不算不一致（第 86 轮：
+      // 以前 optional 被收集了却从没用过 → 可选字段被当成必需，将来后端省略它就误报）。
+      if (p.optional) {
+        verified.push(key + '（可选链读取，未返回不算不一致）')
+        continue
+      }
       const parent = p.segments.slice(0, -1)
       const parentOk = parent.length === 0 || resolveInBody(body, parent).ok
       if (parentOk) {
+        // ⚠️ 规则保持宽松（第 86 轮试过收紧、实测会误报 9 处）：
+        //   前端大量使用**跨语句**的双形态兜底（`const pg = data.pagination` + `pg?.total ?? data.total`），
+        //   同表达式配对识别不到它 → 收紧后 CT-1 会把这些兼容写法判成「读了后端不返回的字段」并卡住 CI。
+        //   代价是可能漏报真不匹配（已知缺口，证据见 docs 84.11）。
         const siblings = paths.filter(q => {
           if (q.segments.length !== p.segments.length) return false
           if (q.segments.slice(0, -1).join('.') !== parent.join('.')) return false

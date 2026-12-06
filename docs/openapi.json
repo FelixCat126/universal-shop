@@ -97,7 +97,7 @@
             "description": "产品分类 ID（product_categories.id）"
           },
           "price": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "产品价格（泰铢 THB）"
           },
@@ -201,18 +201,18 @@
             "description": "用户ID"
           },
           "total_amount": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "订单总金额（以 currency_code 币种计；历史未迁移行与 THB 一致）"
           },
           "total_amount_thb": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "nullable": true,
             "description": "订单泰铢底价合计（供统计与核验；与 total_amount 币种不同步时以此为准还原 THB）"
           },
           "discount_amount": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "订单级促销减免合计（THB 域；total_amount_thb 为扣除后的应付金额）"
           },
@@ -311,7 +311,7 @@
             "description": "订单备注"
           },
           "exchange_rate": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.0001,
             "description": "下单时汇率（用于金额显示）"
           },
@@ -370,12 +370,12 @@
             "description": "购买数量"
           },
           "price": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "购买时的商品单价（实际支付价格，已考虑折扣）"
           },
           "original_price": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "nullable": true,
             "description": "商品原价（未折扣前的价格）"
@@ -403,12 +403,12 @@
             "description": "该行换购所用积分快照（每件×数量；非积分单可为 0）"
           },
           "discount_allocated": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "该行分摊的订单级促销优惠金额（THB 域；满减按行小计占比分摊，尾差归金额最大行）"
           },
           "line_total": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "nullable": true,
             "description": "该行权威行小计（THB 域）。组合包按权重分摊时 price × quantity ≠ line_total（尾差除不尽），对账与展示以本列为准"
@@ -718,7 +718,7 @@
             "description": "数量"
           },
           "price": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "加入购物车时的价格（组合包行为组合价）"
           },
@@ -897,12 +897,12 @@
             "description": "券名称"
           },
           "amount": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "面额（THB）；核销时封顶不超过满减后应付金额"
           },
           "min_spend": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "使用门槛（THB，0=无门槛；按 scope 内行满减前小计之和判定）"
           },
@@ -1053,7 +1053,7 @@
             "description": "组合包描述"
           },
           "price": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "组合价（泰铢 THB）"
           },
@@ -1109,7 +1109,7 @@
             "description": "账号类别 dealer-经销商 agent-代理"
           },
           "discount_percent": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "统一折扣（百分比）应用于零售等价泰铢底价之后"
           },
@@ -1175,7 +1175,7 @@
             "maxLength": 10
           },
           "total_amount_thb": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01
           },
           "status": {
@@ -1527,7 +1527,7 @@
             "description": "原订单号（时间戳+随机生成，不会复用，可唯一定位）"
           },
           "amount": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "nullable": true,
             "description": "应收金额（原币）"
@@ -1539,7 +1539,7 @@
             "description": "币种"
           },
           "total_amount_thb": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "nullable": true,
             "description": "应收金额（泰铢，统一口径）"
@@ -1607,7 +1607,7 @@
             "description": "核对状态：pending-待核对 / received-已收款 / not_received-确认未收款"
           },
           "received_amount": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "nullable": true,
             "description": "核对后填写的实收金额"
@@ -1902,21 +1902,21 @@
             "type": "integer"
           },
           "base_unit_thb": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "零售等价泰铢单价（原价经商品折扣后）快照"
           },
           "unit_price_thb": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01,
             "description": "合作方折后单价"
           },
           "line_total_thb": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01
           },
           "partner_discount_percent_snapshot": {
-            "type": "number",
+            "type": "string",
             "multipleOf": 0.01
           },
           "product_name_snapshot": {
@@ -3115,18 +3115,18 @@
                 "description": "用户ID"
               },
               "total_amount": {
-                "type": "number",
+                "type": "string",
                 "multipleOf": 0.01,
                 "description": "订单总金额（以 currency_code 币种计；历史未迁移行与 THB 一致）"
               },
               "total_amount_thb": {
-                "type": "number",
+                "type": "string",
                 "multipleOf": 0.01,
                 "nullable": true,
                 "description": "订单泰铢底价合计（供统计与核验；与 total_amount 币种不同步时以此为准还原 THB）"
               },
               "discount_amount": {
-                "type": "number",
+                "type": "string",
                 "multipleOf": 0.01,
                 "description": "订单级促销减免合计（THB 域；total_amount_thb 为扣除后的应付金额）"
               },
@@ -3220,7 +3220,7 @@
                 "description": "订单备注"
               },
               "exchange_rate": {
-                "type": "number",
+                "type": "string",
                 "multipleOf": 0.0001,
                 "description": "下单时汇率（用于金额显示）"
               },
@@ -16726,7 +16726,7 @@
                       "format": "date-time"
                     },
                     "port": {
-                      "type": "string"
+                      "type": "number"
                     }
                   }
                 }
@@ -18844,7 +18844,21 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Partner"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Partner"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "discount_percent": {
+                              "type": "number",
+                              "description": "合作方折扣（百分比；本接口已 parseFloat 成数字，与其它接口的字符串不同）"
+                            }
+                          }
+                        }
+                      ],
+                      "description": "当前合作方资料（discount_percent 是数字）"
                     }
                   },
                   "required": [

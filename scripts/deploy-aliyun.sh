@@ -252,8 +252,16 @@ if [[ "${DEPLOY_SKIP_TESTS:-0}" != "1" ]]; then
     exit 1
   fi
   echo "✅ 回归通过"
+  # 文档里的测试数字也必须一致（第 86 轮）：否则「文档说 300 个用例、实际 335 个」会随部署混进生产
+  if ! npm run docs:test-counts:check; then
+    echo "❌ 文档测试数字与源码不一致 —— 已中止部署（跑一次 npm run docs:test-counts -- --write）"
+    exit 1
+  fi
 else
   echo "⚠️ 已显式跳过回归门禁（DEPLOY_SKIP_TESTS=1）"
+  # 留痕（第 86 轮）：跳过的包会在 .release-info 里写明 tests_skipped=1，
+  # 服务器上的版本目录与部署结局都查得到 —— 否则「这个包没跑过测试」只有部署的人知道。
+  export DEPLOY_TESTS_SKIPPED=1
 fi
 
 echo "📦 1/4 本地打包（./package.sh）..."
