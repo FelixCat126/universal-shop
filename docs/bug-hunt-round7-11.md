@@ -8460,3 +8460,11 @@ Redis 契约用例不再静默跳过（新增 **SR-0**：探测不到 Redis 直�
 - `OS-1` 的 `TARGETS` 仍是硬编码清单（已加 `OS-3` 覆盖门禁兜住漂移，但没有改成从 openapi 自动枚举）。
 - 未修的轻微项：CT-1 扫描器的 `optional` / 「备选兄弟」规则偏宽（可能误报或漏报）；`RP-13` 的 bash 3.2 兼容在 CI（ubuntu bash 5）上名不副实；`ND-1` 弱口令名单偏窄；`HW-2` 用墙钟断言在 CI 高负载下可能 flaky。
 - 仍然存在的既有缺口：105 个写接口的响应形状未逐条核对；openapi 深层嵌套的类型/可空性未比对；异地备份未配置；`HEALTHCHECK_WEBHOOK_URL` 未配（无主动告警）。
+
+**最终部署与生产验证（`50865cb`）**
+
+- 部署 `DEPLOY_EXIT=0`：`current → releases/20261206120337-50865cb`；服务器闸门放行 → 数据库步骤完成 → 切 `current` + PM2 → **健康检查 `/readyz` 200（ready:true）**；凭据 dry-run 命中 **0 条**。
+- 生产验证：PM2 `interpreter=/usr/local/bin/node`、`script path` 与 `exec cwd` 都在 `current` 下；**巡检 15 项全部正常**（只剩「未配置：异地备份」这一项如实提示；`遗留临时文件` 已清零、`部署前快照` 解压 1,158,783 字节、`迁移未应用` 22 条全部应用、`数据不变量` 全部通过）；接口契约 **8/8**。
+- 打包链路这轮又被真跑出两个问题并修掉：`package.sh` 的「清理环境」原来在 `npm ci` **之前**就删 `dist/`（装不上依赖时把本机从「能跑」变成「不能跑」）；macOS SDK 兜底原来按**目录**判断（默认 `v1` 目录存在但缺 `functional` → 兜底不触发）。现在清理挪到 `npm ci` 之后、兜底按头文件判断。
+
+> 本机环境备注：`npm ci` 装 bcrypt 时，如果 GitHub 的预编译包下不到就会退回源码编译，而本机 CommandLineTools 的默认 include 路径缺 C++ 头文件（SDK 里有）——`package.sh` 现在会自动显式指定 sysroot，不再依赖 GitHub。
