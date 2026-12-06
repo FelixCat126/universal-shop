@@ -167,6 +167,19 @@ NPM_REGISTRY="${NPM_REGISTRY:-${DEPLOY_NPM_REGISTRY:-}}"
 #   （真因是 bcrypt 要从源码编译、而本机 CommandLineTools 缺 C++ 头文件）。
 #   失败时把 npm 调试日志的尾部打出来。
 npm_ci () {
+  # macOS：CommandLineTools 的**默认** include 路径可能缺 C++ 头文件，但 SDK 里有（第 86 轮）。
+  # 不显式指定的话原生模块（bcrypt）会编译失败 —— 而它的预编译包还要从 GitHub 下，
+  # 网络一抖就退回源码编译，于是打包随机失败（这次部署就是这么挂的）。
+  if [[ "$(uname -s)" == "Darwin" ]] && command -v xcrun >/dev/null 2>&1; then
+    local sdk
+    sdk="$(xcrun --show-sdk-path 2>/dev/null || true)"
+    if [[ -n "$sdk" && -d "$sdk/usr/include/c++/v1" && ! -d /Library/Developer/CommandLineTools/usr/include/c++/v1 ]]; then
+      echo "   🧩 macOS：SDK 里有 C++ 头文件但默认路径没有 → 显式指定 sysroot（原生模块走源码编译）"
+      export SDKROOT="$sdk"
+      export CXXFLAGS="${CXXFLAGS:-} -isysroot $sdk -I$sdk/usr/include/c++/v1"
+      export CFLAGS="${CFLAGS:-} -isysroot $sdk"
+    fi
+  fi
   if npm ci "$@"; then
     return 0
   fi
