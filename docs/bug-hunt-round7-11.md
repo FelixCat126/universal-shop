@@ -8589,3 +8589,58 @@ Redis 契约用例不再静默跳过（新增 **SR-0**：探测不到 Redis 直�
 - openapi **深层嵌套**结构（`data.items[].product` 这一层以下）未比对。
 - 「汇总条与表格口径不同」是设计：汇总接口 `GET /api/products/content-summary` 没有筛选参数，是全局口径。
 - 需要外部凭据 / 决策，本轮无法自行完成：**异地备份**（`BACKUP_OFFSITE_DIR` / OSS）未配置；**`HEALTHCHECK_WEBHOOK_URL`** 未配置（无主动告警通道）。
+
+### 84.12 生产验证抓到的第 17 处：同一个接口在生产与测试返回**不同类型**
+
+**怎么发现的**：84.11 部署后做生产验证，除了常规的巡检 15 项 + 接口契约 8/8，还专门写了一个针对本轮类型修复的验证脚本（`/tmp/prod-verify-types.mjs`，令牌只走环境变量）。结果 **5 项通过、1 项失败**：
+
+```
+❌ GET /api/health → port 是 number —— port=string
+```
+
+而本地门禁 `OS-1` 明明说运行时是 `number(3000)`。
+
+**根因**：`src/server/app.js:91` 原来是 `const PORT = process.env.PORT || 3000`。
+
+- 生产**配了** `PORT` 环境变量 → 字符串 `"3000"`
+- 测试环境**没配** → 数字 `3000`
+
+所以文档写 `number` 在本地是「对的」、在生产是错的。这是「测试环境与生产环境行为不一致」里最难发现的一类：**门禁全绿，生产是错的**。
+
+**修复（改运行时，不改文档）**
+
+- 新增 `src/server/utils/port.js` 的 `resolvePort(raw, fallback = 3000)`：没配 / 空串 / 非法值（`abc`、负数、>65535）→ 用 fallback（不抛错：端口配错不该让进程起不来）；`0` 保留（Node 里 0 表示由系统分配空闲端口）；小数按 `parseInt` 取整。
+- `app.js`：`const PORT = resolvePort(process.env.PORT)`。
+- `routeSchemas.js` 的 `port: { type: 'number' }` 保持不变 —— 现在生产与测试一致了。
+
+**新门禁 `tests/api/portNormalize.test.js`**
+
+| 用例 | 内容 |
+|---|---|
+| PN-1 | 没配 / `null` / 空串 → 3000 |
+| PN-2 | 字符串 `'3000'` / `'8080'` → 数字 |
+| PN-3 | `'abc'` / `'-1'` / `'70000'` → fallback，不抛错 |
+| PN-4 | `'0'` 保留 |
+| PN-5 | `/api/health` 与 `/readyz` 的 `port` 必须是 number |
+| PN-6 | **源码层钉住**：`app.js` 必须写 `resolvePort(process.env.PORT)`，不许出现 `process.env.PORT ||` |
+
+PN-6 为什么必要：单元测试跑在**没有 PORT** 的环境里，PN-5 永远看不到「生产是字符串」这种形态 —— 只有从源码上钉住，才拦得住有人改回去。
+
+**反向验证**
+
+| 改回 | 门禁结果 |
+|---|---|
+| `app.js` 改回 `process.env.PORT || 3000` | `PN-6` 红 |
+| `resolvePort` 改成直取原值（不归一） | `PN-2` / `PN-3` / `PN-4` 红（3 例） |
+
+恢复后 6 例全绿。
+
+**教训**：环境变量的值进响应体之前必须归一化；只在本机跑的门禁看不见「生产配了、测试没配」的分支 —— 本轮这类问题靠的是**生产验证**抓出来的，不是靠本地门禁。
+
+#### 84.12.1 回归
+
+- api：**222 文件 / 1621 例**全绿（含新增 `PN-1~PN-6`）。
+- integration：**13 文件 / 105 例**全绿。
+- vue：**57 文件 / 335 例**全绿。
+- e2e：**261 通过 / 1 skipped**（262 例，14.0 分钟）。
+

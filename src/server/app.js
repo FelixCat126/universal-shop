@@ -42,6 +42,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import sequelize from './config/database.js'
+import { resolvePort } from './utils/port.js'
 import { prepareSchema } from './utils/schemaEnsures.js'
 import { bindSchemaExecutor, resetSchemaExecutor } from './utils/schemaExecutor.js'
 import { pinSequelizeToConnection } from './utils/pinnedSequelize.js'
@@ -88,7 +89,9 @@ const adminDir = path.join(projectRoot, 'dist/admin')
 const partnerDir = path.join(projectRoot, 'dist/partner')
 
 const app = express()
-const PORT = process.env.PORT || 3000
+// 端口必须归一成数字：process.env.PORT 是字符串，不归一的话 /api/health 的
+// port 字段在生产是 string、在测试是 number（见 utils/port.js 的说明）。
+const PORT = resolvePort(process.env.PORT)
 
 if (process.env.NODE_ENV === 'production' && !process.env.REDIS_URL) {
   // 第 86 轮：没配 Redis 时限流 / 登录失败计数 / 验证码 nonce / HTTP 缓存都退回**单进程内存**，
