@@ -8644,3 +8644,13 @@ PN-6 为什么必要：单元测试跑在**没有 PORT** 的环境里，PN-5 永
 - vue：**57 文件 / 335 例**全绿。
 - e2e：**261 通过 / 1 skipped**（262 例，14.0 分钟）。
 
+
+#### 84.12.2 部署与生产验证
+
+- 部署 `DEPLOY_EXIT=0`：`current → releases/20261206213223-eb1b078`（上一个版本 / 回滚目标 `releases/20261206210915-3d1bf02`），部署内回归门禁「✅ 回归通过」，健康检查 `/readyz 200 OK，ready:true`。
+- `.release-info`：`commit=eb1b078`、`dirty=false`、`dirty_count=0`、`tests_skipped=0`（本轮新加的两个字段都按设计落盘）。
+- 生产巡检：**15 项全部正常**（仅「未配置：异地备份」如实提示）。
+- 接口契约：**8/8**。
+- 本轮类型验证（`/tmp/prod-verify-types.mjs`）：**6/6 全部通过** —— `/api/health` 的 `port` 现在是 number；`/api/products/:id` 的 `price`、`/api/admin/partners` 的 `discount_percent`、`/api/admin/orders/:id` 的 `total_amount` / `discount_amount` 都是 string。
+- 已发布的 `docs/openapi.json`（在服务器上直接读）：`Product.price=string`、`Order.total_amount=string`、`Partner.discount_percent=string`、`health.port=number` —— 文档与生产运行时一致。
+- PM2：`universal-shop` `exec_interpreter=/usr/local/bin/node`、`pm_exec_path` 在 `current` 下、`online`；`/tmp` 里本轮用过的令牌脚本已清理。
