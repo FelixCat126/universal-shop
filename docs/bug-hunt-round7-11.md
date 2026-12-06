@@ -8468,3 +8468,40 @@ Redis 契约用例不再静默跳过（新增 **SR-0**：探测不到 Redis 直�
 - 打包链路这轮又被真跑出两个问题并修掉：`package.sh` 的「清理环境」原来在 `npm ci` **之前**就删 `dist/`（装不上依赖时把本机从「能跑」变成「不能跑」）；macOS SDK 兜底原来按**目录**判断（默认 `v1` 目录存在但缺 `functional` → 兜底不触发）。现在清理挪到 `npm ci` 之后、兜底按头文件判断。
 
 > 本机环境备注：`npm ci` 装 bcrypt 时，如果 GitHub 的预编译包下不到就会退回源码编译，而本机 CommandLineTools 的默认 include 路径缺 C++ 头文件（SDK 里有）——`package.sh` 现在会自动显式指定 sysroot，不再依赖 GitHub。
+
+### 84.10 逐条核实第三次体检中断留下的线索
+
+**背景**：第三次体检的后端与前端两条探查因 Token Plan 用量上限中断，中断前留下一批「已发现但没验证完」的线索。本轮逐条核实。
+
+**确认并修复（7 处）**
+
+| 线索 | 核实结论 | 修复 | 门禁 |
+|---|---|---|---|
+| 审计「失败明细被截断多少条」 | **确认丢失**：`summarizeForAudit` 的**摘要路径**对**已截断**的数组再算一次 `failureTruncatedCount`，恒为 0（我最初判断反了，核实后定位到摘要路径而不是早返回路径） | 改用 `limitFailureDetails` 已经算好的计数 | `AT-1/AT-2`（反向验证：改回旧算法 → AT-2 红） |
+| 过期请求弹错误提示 | **确认**：16 处列表 loader 的 `catch` / `else` 没有 seq 守卫（`Orders.vue` 最典型） | 逐个补 `if (seq !== xSeq) return` | `adminLoadSeq` 扩展「会弹提示的错误分支必须先判 seq」 |
+| 加载时只清行、不清总数 | **确认**：分页「共 N 条」在加载窗口内还是上一套筛选的值 | 16 处 loader 同步清总数 | `LC-5` |
+| `CouponTemplates.loadInstances` | **确认**：只在 else / catch 里清，没在**请求前**清 | 补请求前清空（行 + 总数） | `LC-1` |
+| 硬编码中文扫描器漏根目录 `App.vue` | **确认**（只扫 `views` / `components`） | 纳入扫描；复跑仍是 6 处（`App.vue` 里的中文全是注释） | 扫描器 + 白名单门禁 |
+| 生产未配 `REDIS_URL` 无任何告警 | **确认**：限流 / 登录计数 / 验证码 nonce / HTTP 缓存退回单进程内存，多实例时各算各的 | 启动时 `logger.warn`（生产已配 Redis，验证时确认告警按设计**不触发**） | — |
+| 管理员重置他人密码的路由没有限流 | **确认** | 挂 `writeLimiter` | — |
+
+**核实后确认无问题（不需要改）**
+
+- 合作方 / 管理端 / 用户端改密限流齐全（`partnerRoutes.js:27`、`adminRoutes.js:126`、`userRoutes.js:52`）。
+- `document.title` 三端各只有一处写入（门户已统一到 `setPageSeo`）。
+- 结算页 `stashCheckoutForm()` 在 `router.push` 之前，顺序正确。
+- `markSearched()` 在 7 个页面的调用顺序都正确（都是**改完条件之后**才标记）。
+
+**回归与生产验证**
+
+- 全量回归：build ✓、vue **57 文件 / 335 例**、api **220 文件 / 1611 例**、integration **13 / 105**、e2e **261 通过 / 1 skipped**。
+- 部署 `DEPLOY_EXIT=0`：`current → releases/20261206171634-ccec32a`；数据库步骤完成、健康检查 `/readyz` 200（ready:true）、凭据 dry-run 命中 **0 条**。
+- 生产验证：巡检 **15 项全部正常**（仅「未配置：异地备份」这一项如实提示）、接口契约 **8/8**、PM2 `interpreter=/usr/local/bin/node` 且 `script path`/`exec cwd` 都在 `current` 下、`/tmp` 无残留。
+
+**仍未核实 / 未修**
+
+- 「汇总条（内容完整度）与表格不一致」未逐页核实（本轮只修了「加载窗口内总数不清」）。
+- e2e 清理助手的重试语义：已确认第 3 次失败会**抛出**（不会吞错），但没有专门门禁。
+- CT-1 扫描器的 `optional` / 「备选兄弟」两条规则偏宽（可能误报或漏报）—— 未修。
+- `RP-13` 的 bash 3.2 兼容在 CI（ubuntu bash 5）上名不副实；`ND-1` 弱口令名单偏窄；`HW-2` 用墙钟断言在 CI 高负载下可能 flaky —— 未修。
+- 105 个写接口的响应形状未逐条核对；openapi 深层嵌套的类型 / 可空性未比对。
