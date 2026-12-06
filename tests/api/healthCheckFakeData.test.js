@@ -198,6 +198,15 @@ describe('M2b 备份空壳的 50 上限：超了必须能被说出来（不能�
     expect(shells.truncated).toBe(false)
   })
 
+  it('M2b-4 解压后超过 1MB 的备份**不能**被当成空壳（execFileSync 默认 maxBuffer 只有 1MB）', () => {
+    // 第 86 轮在生产上踩过：生产转储解压后 1.16MB > 默认 maxBuffer 1MB → ENOBUFS →
+    // 被 catch 当成 0 字节 → 巡检误报 41 个空壳 + 「部署前快照没有回滚点」。
+    const backupDir = path.join(TMP, 'm2b-backups-big')
+    writeGzip(path.join(backupDir, '20261206-024042', 'shop.sql.gz'), 2 * 1024 * 1024)
+    const shells = findBackupShells(backupDir)
+    expect(shells, '2MB 的备份被误判成空壳了').toEqual([])
+  })
+
   it('M2b-3 truncated 不能污染数组比较与 JSON（必须是不可枚举属性）', () => {
     const backupDir = path.join(TMP, 'm2b-backups-json')
     writeGzip(path.join(backupDir, '20261201-0000', 'shop.sql.gz'), 1)

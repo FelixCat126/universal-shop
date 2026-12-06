@@ -884,17 +884,30 @@ export function findBackupShells (backupDir) {
   // 既不破坏既有断言（toEqual / toInclude / JSON.stringify 都看不到它），调用方又能说出"没查全"。
   Object.defineProperty(shells, 'truncated', { value: targets.length > 50, enumerable: false })
   for (const t of targets.slice(0, 50)) {
-    let bytes = 0
-    try {
-      const raw = execFileSync('gzip', ['-dc', t.full], { encoding: 'buffer', timeout: 60_000 })
-      bytes = raw.length
-    } catch {
-      // 解不开 = 损坏，也算空壳
-      bytes = 0
-    }
+    const bytes = gunzipByteCount(t.full, 60_000)
     if (bytes < 1024) shells.push(t.rel)
   }
   return shells
+}
+
+/**
+ * 解压后的**真实字节数**（第 86 轮修）。
+ *
+ * ⚠️ 不能用 `execFileSync('gzip', ['-dc'])` 把解压内容读进 Node：
+ *   `maxBuffer` 默认只有 **1MB**，而生产转储解压后约 **1.16MB** → 抛 ENOBUFS →
+ *   被 catch 当成「0 字节空壳」→ 巡检误报 **41 个空壳文件** + 「部署前快照没有回滚点」
+ *   （备份其实好得很：压缩 196KB / 解压 1,158,903 字节）。
+ *
+ * 这里让 gzip 自己解压、`wc -c` 数字节，**完全不进 Node 内存**；
+ * 解不开（损坏 / 不是 gzip）→ 返回 0，按空壳处理。
+ */
+function gunzipByteCount (file, timeout = 60_000) {
+  try {
+    const out = execFileSync('sh', ['-c', 'gzip -dc -- "$1" | wc -c', 'sh', file], { encoding: 'utf8', timeout })
+    return parseInt(String(out).trim(), 10) || 0
+  } catch {
+    return 0
+  }
 }
 
 /**
@@ -911,13 +924,7 @@ function findLatestPredeploySnapshot (backupDir) {
   if (!names.length) return null
   names.sort()
   const name = names[names.length - 1]
-  let bytes = 0
-  try {
-    const raw = execFileSync('gzip', ['-dc', path.join(backupDir, name)], { encoding: 'buffer', timeout: 120_000 })
-    bytes = raw.length
-  } catch {
-    bytes = 0
-  }
+  const bytes = gunzipByteCount(path.join(backupDir, name), 120_000)
   return { name, bytes }
 }
 
