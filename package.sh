@@ -124,10 +124,10 @@ if [[ -n "$DIRTY_SUMMARY" ]]; then
   echo "   （完整脏状态会记录在产物内的 .release-info 里）"
 fi
 
-# 清理环境
-echo "🧹 清理环境..."
-# 顺带清掉**旧命名**的产物（不带 sha 的那个），免得上传时传错文件
-rm -rf dist/ ${PACKAGE_DIR}/ ${PACKAGE_DIR}.tar.gz "${PROJECT_NAME}-v${VERSION}.tar.gz" "${PROJECT_NAME}-v${VERSION}"
+# 清理环境（第 86 轮：**挪到 npm ci 之后**）
+# ⚠️ 以前这里先把 dist/ 删掉，再去 npm ci + 构建 —— 一旦 npm ci 失败（原生模块编译不了、
+#    网络抖动），dist/ 就被删了却没能重建：部署预检直接判「源码比 dist 新」拒绝部署，
+#    本机也从「能跑」变成「不能跑」。现在先装依赖，**装成功了才清**。
 
 # ---------------------------------------------------------------------------
 # 不可逆迁移告警（第 85 轮）
@@ -199,6 +199,12 @@ if [[ -n "$NPM_REGISTRY" ]]; then
 else
   npm_ci
 fi
+
+# 依赖装成功了才清环境（第 86 轮）：清理是破坏性的，必须放在「能重建」之后。
+echo "🧹 清理环境..."
+# 顺带清掉**旧命名**的产物（不带 sha 的那个），免得上传时传错文件
+rm -rf dist/ ${PACKAGE_DIR}/ ${PACKAGE_DIR}.tar.gz "${PROJECT_NAME}-v${VERSION}.tar.gz" "${PROJECT_NAME}-v${VERSION}"
+
 npm run build:portal
 npm run build:admin
 npm run build:partner
