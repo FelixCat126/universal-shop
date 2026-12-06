@@ -173,7 +173,9 @@ npm_ci () {
   if [[ "$(uname -s)" == "Darwin" ]] && command -v xcrun >/dev/null 2>&1; then
     local sdk
     sdk="$(xcrun --show-sdk-path 2>/dev/null || true)"
-    if [[ -n "$sdk" && -d "$sdk/usr/include/c++/v1" && ! -d /Library/Developer/CommandLineTools/usr/include/c++/v1 ]]; then
+    # ⚠️ 必须按**头文件**判断，不能按目录：默认路径的 v1 目录是存在的、只是里面缺 functional
+    #   （第 86 轮踩过：按目录判断时兜底根本没触发，打包又挂了）。
+    if [[ -n "$sdk" && -f "$sdk/usr/include/c++/v1/functional" && ! -f /Library/Developer/CommandLineTools/usr/include/c++/v1/functional ]]; then
       echo "   🧩 macOS：SDK 里有 C++ 头文件但默认路径没有 → 显式指定 sysroot（原生模块走源码编译）"
       export SDKROOT="$sdk"
       export CXXFLAGS="${CXXFLAGS:-} -isysroot $sdk -I$sdk/usr/include/c++/v1"
