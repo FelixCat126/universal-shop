@@ -161,11 +161,30 @@ echo "🔨 构建前端..."
 # 临时换源（CI / 境外机器）：NPM_REGISTRY=https://registry.npmjs.org ./package.sh
 # 也可以在 deploy.env 里写 DEPLOY_NPM_REGISTRY=...（deploy-aliyun.sh 会导出它）。
 NPM_REGISTRY="${NPM_REGISTRY:-${DEPLOY_NPM_REGISTRY:-}}"
+
+# ⚠️ 不要用 `npm ci --silent`（第 86 轮）：失败时 npm 的报错会被**全部吞掉**，
+#   package.sh 只留下一句「🔨 构建前端...」就以 1 退出 —— 这次部署就是这么卡了半天
+#   （真因是 bcrypt 要从源码编译、而本机 CommandLineTools 缺 C++ 头文件）。
+#   失败时把 npm 调试日志的尾部打出来。
+npm_ci () {
+  if npm ci "$@"; then
+    return 0
+  fi
+  echo "❌ npm ci 失败（依赖没装上，后面的构建不会成功）" >&2
+  local latest_log
+  latest_log="$(ls -t "$HOME/.npm/_logs" 2>/dev/null | head -1)"
+  if [[ -n "$latest_log" ]]; then
+    echo "--- ~/.npm/_logs/${latest_log} 尾部 ---" >&2
+    tail -20 "$HOME/.npm/_logs/${latest_log}" >&2
+  fi
+  return 1
+}
+
 if [[ -n "$NPM_REGISTRY" ]]; then
   echo "   npm registry: ${NPM_REGISTRY}"
-  npm ci --silent --registry="$NPM_REGISTRY"
+  npm_ci --registry="$NPM_REGISTRY"
 else
-  npm ci --silent
+  npm_ci
 fi
 npm run build:portal
 npm run build:admin

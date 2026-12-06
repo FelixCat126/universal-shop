@@ -8369,3 +8369,38 @@ Redis 契约用例不再静默跳过（新增 **SR-0**：探测不到 Redis 直�
 - 生产 `operation_logs` 里 2 条历史明文凭据行需要人工执行 `--apply`（部署脚本只跑 dry-run，绝不自动改库）。
 
 > 编号说明：代码注释里出现的「第 85 轮」「第 86 轮」是各修复线对同一批改动的**批次标记**（先做的一批标 85、回归中追加的一批标 86），文档统一记在第 84 轮的 84.5~84.8 下；下一轮起统一编号。
+
+### 84.8 部署与生产验证
+
+**部署链路在这一轮被真跑出来的 8 个问题**（全部已定位，每个都补了门禁或实测）：
+
+| # | 现象 | 根因 | 修法 |
+|---|---|---|---|
+| 1 | 服务器端闸门判「014 是新增不可逆迁移」，中止部署 | 首次迁到 `releases/` 结构时没有「上一个版本」，所有文件都算「文件新增」；而且探测器 import 数据库配置时没切目录、`config/database.js` 自己又不读 `.env` → 读不到库 → 保守地把全部算成新增 | 「新增」只看数据库里有没有应用过；探测器显式加载版本根目录的 `.env` 并 chdir；读库失败时把原因打到 stderr（不再静默吞掉） |
+| 2 | 远端失败，本机却打印「4/4 完成」并返回 0 | 远端脚本用 `bash -s` 从 **stdin** 读，而 `deploy-on-server.sh` 的子进程（`npm ci` 等）继承同一个 stdin → 把远端脚本剩余部分吃掉；且本机不检查 ssh 退出码 | 部署调用与凭据 dry-run 都加 `< /dev/null`；本机检查 ssh 退出码并以非零退出 |
+| 3 | 回归门禁 RP-13 红 | 我给探测器加的那行「用正则去掉首尾引号」在内嵌 heredoc 里引入了**单引号**，bash 3.2 解析命令替换时把它当引号开始 → 一路找到文件尾（bash 5.x 能过，`bash -n` 查不出来） | 改用字符码判断首尾引号（34 / 39）；新增 DS-4 静态门禁（heredoc 内不得出现单引号） |
+| 4 | 健康门禁一直 HTTP 302 | PM2 的 `reload` **不会**改已存在 app 的 `script`/`cwd`，首次从扁平结构迁到 `releases/current` 时仍然跑旧代码；旧代码没有 `/readyz`，未知路径被 SPA 兜底 302，而探针只在 404 时才回退 | 路径不一致时 `delete` + `start`；生成的 ecosystem 的 `cwd` 改为 `<部署根>/current`（路径跨版本稳定，之后 reload 就能换代码，回滚也只需切软链）；探针遇 3xx 也回退 `/api/health` |
+| 5 | 数据库步骤 15s 语句超时 | 业务连接默认 `statement_timeout=15s`，`ALTER TABLE` 等 AccessExclusiveLock 时被 cancel（57014） | `withSchemaLock` 在专属连接上临时 `SET statement_timeout=300s`、释放前 `RESET`；部署数据库步骤另设 `PG_STATEMENT_TIMEOUT=300000` |
+| 6 | 放宽到 300s 仍然超时 | **advisory lock 自死锁**：`production-deploy-setup.mjs` 自己**手工**取锁（不会设置可重入标记），内层 `smartSync()` 的 `withSchemaLock` 又从池里取第二条连接再取一次 → 自己等自己（`pg_locks` 里能同时看到持有者与等待者） | `withSchemaLock` 改成同进程可重入；部署脚本改用 `withSchemaLock`（不再手工取锁）；新增 SL-1~SL-4 门禁 |
+| 7 | 数据库步骤失败后仍然切 `current` + 重启 PM2，再靠回滚救回来 | 脚本注释早就写着「current 不切」，实现里并没有拦住 | 数据库准备失败就直接失败退出，**不切 current、不动 PM2**，并记录结局 |
+| 8 | 打包阶段静默退出 1 | 本机 `npm ci` 失败：bcrypt 需要从源码编译，而本机 CommandLineTools 缺 C++ 标准库头文件、GitHub 的预编译包从本机不可达；`--silent` + `set -e` 让它没有任何输出 | 见下方「本机工具链」 |
+
+**已经真跑通并验证过的**：
+
+- **「失败 → 自动回滚 → 回滚后复探健康 → 退出码 10」**这条闭环第一次在生产上跑通（第 5 次部署：数据库步骤失败 → 自动回滚到上一个版本 → 回滚后 `/readyz` 200 → 退出码 10）。
+- **PM2 换代码**：`delete` + `start` 之后 `script path` 变成 `<部署根>/current/src/server/index.js`（跨版本稳定），`/readyz` 200。
+- **迁移 023** 在生产上成功执行并记录（`schema_migrations` 22 条；10 个目标列都已有等效索引，未重复建）。
+- **凭据清理 dry-run** 在部署流程里跑通：命中 2 行 `reset_user_password`（键 `temporaryPassword`、`mustChangePassword`），**未改库**。
+- **本机** `production-deploy-setup.mjs` 完整跑通（exit 0，不再自锁）。
+
+**当前生产状态**：`current → releases/20261206015027-dc630a7`，PM2 online，`/readyz` 200、`/api/health` 200。
+
+**还没做**：
+
+- 把最后几个提交部署上去（本机工具链已恢复，见下）；
+- 服务器一次性运维：从 `current/deploy/systemd/` 重装 4 个单元（`.../current` + Node 22 + 04:10 + 新 `Environment` + `ExecStartPre`）、`daemon-reload`、装 `deploy/logrotate/universal-shop` 并 `logrotate -d` 干跑；
+- 生产验证清单：就绪探针新形状、`migrate:status`、PM2 `exec_interpreter`、新巡检的三态输出、接口契约抽查；
+- 凭据清理 `--apply`（2 行）并复查「清理后仍命中 0 条」；
+- 第三次体检。
+
+**本机工具链（已解决）**：第 8 次部署卡在打包 —— 本机 `npm ci` 失败并清空了 `node_modules`。真因是 bcrypt 需要从源码编译（当时预编译包下载不到），而本机 `/Library/Developer/CommandLineTools/usr/include/c++/v1/functional` 不存在（C++ 标准库头文件缺失）。网络恢复后 `npm ci` 直接下到预编译二进制（资产名带 `-unknown` 后缀），873 个包装完，`bcrypt` / `sharp` 自检通过。顺带修掉一处会掩盖问题的写法：`package.sh` 原来用 `npm ci --silent`，失败时**一点输出都没有**，现在失败会打印 npm 调试日志尾部。
