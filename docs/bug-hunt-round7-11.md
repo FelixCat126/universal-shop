@@ -8718,3 +8718,12 @@ PN-6 为什么必要：单元测试跑在**没有 PORT** 的环境里，PN-5 永
 - vue：**57 文件 / 335 例**全绿。
 - e2e：**261 通过 / 1 skipped**（262 例，14.1 分钟）。
 
+
+#### 84.13.6 部署与生产验证
+
+- 部署 `DEPLOY_EXIT=0`：`current → releases/20261206222140-f2d989e`（回滚目标 `releases/20261206213223-eb1b078`），部署内回归门禁「✅ 回归通过」，健康检查 `/readyz 200 OK，ready:true`。
+- `.release-info`：`commit=f2d989e`、`dirty=false`、`dirty_count=0`、`tests_skipped=0`。
+- 生产巡检：**15 项全部正常**（仅「未配置：异地备份」如实提示）。
+- 接口契约：**8/8**；类型验证：**全部通过**。
+- 服务器上已发布的 `docs/openapi.json` 直接读出来核对：`POST /api/products` 与 `POST /api/orders` 的 codes 是 `201/400/401/403/404`；调整库存的 data 是 `oldStock,newStock,product`；批量操作是 `affected`；启用/禁用用户的请求体是 `is_active` —— 文档与生产运行时一致。
+- 服务器 `/tmp` 里本轮用过的令牌脚本已清理。
