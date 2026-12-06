@@ -45,7 +45,7 @@ import sequelize from './config/database.js'
 import { prepareSchema } from './utils/schemaEnsures.js'
 import { bindSchemaExecutor, resetSchemaExecutor } from './utils/schemaExecutor.js'
 import { pinSequelizeToConnection } from './utils/pinnedSequelize.js'
-import { ADVISORY_LOCK_ID } from './utils/schemaLock.js'
+import { ADVISORY_LOCK_ID, runWithLockContext } from './utils/schemaLock.js'
 import {
   buildCorsOptions,
   globalLimiter,
@@ -311,10 +311,17 @@ async function runSchemaPhase () {
   try {
     await connection.query(`SELECT pg_advisory_lock(${ADVISORY_LOCK_ID})`)
     locked = true
+    // 启动期的结构变更不能沿用业务连接的 15s 语句超时（第 86 轮）：
+    //   ALTER TABLE 要等 AccessExclusiveLock，线上有流量时等几秒很常见，15s 一到就被 cancel（57014）
+    //   → 服务起不来 → 健康门禁红 → 回滚到旧版本同样起不来。释放连接前会 RESET。
+    await connection.query("SET statement_timeout = '300s'")
 
     // 结构准备里的查询也要走这条连接（prepareSchema 通过执行器绑定）
     bindSchemaExecutor(facade)
     try {
+      // 进入「已持有锁」的上下文：这段里如果有人调 withSchemaLock（现在没有，将来可能有），
+      // 它会复用这条连接而不是再去取一次锁 —— 否则就是自己等自己（部署脚本踩过这个坑）。
+      await runWithLockContext(facade, async () => {
       await facade.sync({ alter: false, transaction: facade.pinnedTransaction })
       await prepareSchema()
       /**
@@ -350,6 +357,7 @@ async function runSchemaPhase () {
         })
         console.error(`⚠️ 迁移未完成：${names} —— 下次启动会重试（缺权限/表不存在时需要人工处理）`)
       }
+      })
     } finally {
       resetSchemaExecutor()
     }
@@ -371,6 +379,12 @@ async function runSchemaPhase () {
     } catch (err) {
       unlockError = err
     }
+  }
+  // 复位超时：这条连接要还给池子，不能把放宽后的 300s 带给业务查询
+  try {
+    await connection.query('RESET statement_timeout')
+  } catch {
+    /* 连接已坏，release 时会被丢弃 */
   }
   sequelize.connectionManager.releaseConnection(connection)
 

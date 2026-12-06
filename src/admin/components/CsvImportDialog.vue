@@ -173,7 +173,7 @@ import { ArrowUpTrayIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import api from '../api/index.js'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const emit = defineEmits(['imported'])
 
 // 初始密码（第 45 轮）：导入结果里带初始密码的新账号
@@ -282,7 +282,10 @@ const doPreview = async () => {
     if (res?.data?.success) {
       preview.value = res.data.data
       if (res.data.data.invalidCount === 0) {
-        ElMessage.success(res.data.message)
+        // 服务端成功文案是中文：非中文界面直接显示会甩中文（第 86 轮 · M11 的成功分支），
+        // 所以只在中文界面用服务端文案，其它语言用本地化文案。
+        const isZh = String(locale.value || '').toLowerCase().startsWith('zh')
+        ElMessage.success(isZh && res.data.message ? res.data.message : t('common.success'))
       } else {
         ElMessage.warning(res.data.message)
       }

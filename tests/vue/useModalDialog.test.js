@@ -97,20 +97,41 @@ describe('useModalDialog', () => {
     wrapper.unmount()
   })
 
-  it('MD-3 打开时背景被 inert + aria-hidden，关闭后还原', async () => {
+  it('MD-3 打开时背景被 aria-hidden；有可聚焦内容的背景还会被 inert，关闭后还原', async () => {
     const { wrapper, state, sibling } = mountHarness(() => {})
+    // 再造两个背景：一个有可聚焦内容，一个像遮罩（空 / 带 backdrop 类名）
+    const richBg = document.createElement('div')
+    richBg.id = 'rich-background'
+    richBg.innerHTML = '<button id="bg-btn">bg</button>'
+    document.body.appendChild(richBg)
+    const backdropBg = document.createElement('div')
+    backdropBg.id = 'backdrop-background'
+    backdropBg.className = 'fixed inset-0 bg-black/50 backdrop'
+    backdropBg.textContent = '点击任意处关闭'
+    document.body.appendChild(backdropBg)
+
     expect(sibling.hasAttribute('aria-hidden')).toBe(false)
 
     state.isOpen.value = true
     await flush()
-    expect(sibling.getAttribute('aria-hidden'), '背景必须被藏起来').toBe('true')
-    expect(sibling.hasAttribute('inert'), '背景必须不可交互').toBe(true)
+    // 读屏层面：所有背景都要被藏起来
+    expect(sibling.getAttribute('aria-hidden'), '空背景也要被藏起来').toBe('true')
+    expect(richBg.getAttribute('aria-hidden')).toBe('true')
+    expect(backdropBg.getAttribute('aria-hidden')).toBe('true')
+    // 交互层面（第 86 轮修）：只有**有可聚焦内容**的背景才 inert；
+    // 空的 / 遮罩样的兄弟加了 inert 会把它的 click 一起禁掉 → 「点遮罩关闭」失效。
+    expect(richBg.hasAttribute('inert'), '有可聚焦内容的背景必须 inert').toBe(true)
+    expect(sibling.hasAttribute('inert'), '空遮罩不能 inert（否则点遮罩关闭失效）').toBe(false)
+    expect(backdropBg.hasAttribute('inert'), '遮罩样的兄弟不能 inert（否则点遮罩关闭失效）').toBe(false)
 
     state.isOpen.value = false
     await flush()
     expect(sibling.hasAttribute('aria-hidden'), '关闭后要还原').toBe(false)
-    expect(sibling.hasAttribute('inert')).toBe(false)
+    expect(richBg.hasAttribute('inert')).toBe(false)
+    expect(backdropBg.hasAttribute('aria-hidden')).toBe(false)
 
+    richBg.remove()
+    backdropBg.remove()
     wrapper.unmount()
   })
 

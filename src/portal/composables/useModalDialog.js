@@ -140,11 +140,22 @@ export function useModalDialog (isOpen, onClose) {
         // 已经被别的弹窗藏起来了 → 不重复处理（还原时也别把它提前放出来）
         if (sib.hasAttribute('aria-hidden') || sib.hasAttribute('inert')) continue
         sib.setAttribute('aria-hidden', 'true')
-        try {
-          sib.setAttribute('inert', '')
-          sib.inert = true
-        } catch (e) {
-          // 老浏览器不认 inert 属性 → aria-hidden 仍然起作用
+        // ⚠️ 只对「可能有可聚焦内容 / 有文字」的兄弟加 inert（第 86 轮修）：
+        //   弹窗的**遮罩**通常就是 panel 的兄弟节点，而且是空 div —— 给它加 inert
+        //   会把它的 click 事件一起禁掉 → 「点遮罩关闭」直接失效（回归）。
+        //   空遮罩既没有可聚焦元素也没有文字，inert 对它本来就没有意义。
+        const looksLikeBackdrop =
+          sib.hasAttribute('data-modal-backdrop') ||
+          /backdrop|overlay|mask|遮罩/i.test(String(sib.className || ''))
+        const hasFocusable = sib.matches(FOCUSABLE_SELECTOR) || !!sib.querySelector(FOCUSABLE_SELECTOR)
+        const hasText = (sib.textContent || '').trim().length > 0
+        if (hasFocusable || (hasText && !looksLikeBackdrop)) {
+          try {
+            sib.setAttribute('inert', '')
+            sib.inert = true
+          } catch (e) {
+            // 老浏览器不认 inert 属性 → aria-hidden 仍然起作用
+          }
         }
         hidden.push(sib)
       }

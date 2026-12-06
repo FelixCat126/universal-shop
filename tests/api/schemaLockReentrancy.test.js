@@ -46,6 +46,30 @@ describe('withSchemaLock 可重入', () => {
     }
   }, 30_000)
 
+  it('SL-5 并发调用不能复用门面（第二个必须等第一个释放锁）', async () => {
+    // 第 86 轮修：原来用模块级 held 标记，并发的第二个调用会**直接复用**第一个的连接门面、
+    // 跳过取锁（实测第二个在第一个还在跑时就进了临界区）→ 并发 DDL 完全没有互斥。
+    // 现在用 AsyncLocalStorage：只有嵌套调用才复用，并发调用必须等 advisory lock。
+    const order = []
+    let firstFacade = null
+    const p1 = withSchemaLock(sequelize, async (facade) => {
+      firstFacade = facade
+      order.push('A-start')
+      await new Promise(r => setTimeout(r, 300))
+      order.push('A-end')
+      return 'a'
+    })
+    await new Promise(r => setTimeout(r, 60)) // 让 A 先拿到锁
+    const p2 = withSchemaLock(sequelize, async (facade) => {
+      order.push('B-start')
+      expect(facade, '并发调用不能复用 A 的门面').not.toBe(firstFacade)
+      return 'b'
+    })
+    const [a, b] = await Promise.all([p1, p2])
+    expect([a, b]).toEqual(['a', 'b'])
+    expect(order, 'B 必须等 A 结束（不能并发进临界区）').toEqual(['A-start', 'A-end', 'B-start'])
+  }, 30000)
+
   it('SL-3 顺序两次调用互不干扰（第二次正常取锁）', async () => {
     const a = await withSchemaLock(sequelize, async () => 'a')
     const b = await withSchemaLock(sequelize, async () => 'b')

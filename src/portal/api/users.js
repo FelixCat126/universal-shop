@@ -17,6 +17,7 @@
 import axios from 'axios'
 import { useUserStore } from '../stores/user.js'
 import { installServerMessageLocale } from '../../utils/serverMessageLocale.js'
+import { getPortalServerLocale } from '../utils/serverLocale.js'
 
 const API_BASE_URL = '/api/users'
 
@@ -26,7 +27,7 @@ const api = axios.create({
 })
 
 // 服务端消息只有中文：界面不是中文时降级，让调用点用本地化文案（第 81 轮）
-installServerMessageLocale(api, () => localStorage.getItem('language'))
+installServerMessageLocale(api, () => getPortalServerLocale())
 
 // 请求拦截器 - 添加认证token
 api.interceptors.request.use(

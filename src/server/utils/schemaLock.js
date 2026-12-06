@@ -22,6 +22,7 @@
  * 可能互相踩表。现在统一到**同一把锁**（同一个 id）、同一套实现。
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { pinSequelizeToConnection } from './pinnedSequelize.js'
 import { bindSchemaExecutor, resetSchemaExecutor } from './schemaExecutor.js'
 
@@ -52,7 +53,15 @@ export const ADVISORY_LOCK_ID = 862427113
 /**
  * 同进程内**已经持有**这把锁时的现场（用于可重入，见下）。
  */
-let held = null
+const lockContext = new AsyncLocalStorage()
+
+/**
+ * 在「外层已经持有这把锁」的上下文里执行 fn（给 app.js 这种自己取锁的入口用）。
+ * 作用：让内层的 withSchemaLock 知道「锁已经在我手里」，不要再从池子里取第二条连接去取锁。
+ */
+export function runWithLockContext (facade, fn) {
+  return lockContext.run({ facade }, fn)
+}
 
 export async function withSchemaLock (sequelize, fn) {
   /**
@@ -66,8 +75,13 @@ export async function withSchemaLock (sequelize, fn) {
    *   所以：同进程已持有 → 直接复用外层的连接门面（DDL 仍然落在同一条连接上），不再取锁，
    *   也不重新绑定/复位执行器（外层还等着用）。
    */
-  if (held) {
-    return await fn(held.facade)
+  // ⚠️ 只在**同一条异步链**上复用（第 86 轮修）：
+  //   原来用模块级 `held` 标记，于是**并发**的第二个 withSchemaLock 会直接复用第一个的连接门面、
+  //   跳过取锁（实测：第二个调用在第一个还在跑时就进去了）—— 并发 DDL 完全没有互斥。
+  //   改用 AsyncLocalStorage：只有嵌套调用（外层 fn 内部）才复用，并发调用照常去等 advisory lock。
+  const inherited = lockContext.getStore()
+  if (inherited) {
+    return await fn(inherited.facade)
   }
 
   const connection = await sequelize.connectionManager.getConnection()
@@ -79,7 +93,6 @@ export async function withSchemaLock (sequelize, fn) {
   try {
     await connection.query(`SELECT pg_advisory_lock(${ADVISORY_LOCK_ID})`)
     locked = true
-    held = { connection, facade }
     /**
      * DDL 阶段**不能**沿用业务连接的 15s statement_timeout（第 86 轮在生产上踩过）：
      * `ALTER TABLE` 要拿 AccessExclusiveLock，线上有流量时等几秒很常见；
@@ -92,7 +105,7 @@ export async function withSchemaLock (sequelize, fn) {
     await connection.query("SET statement_timeout = '300s'")
     bindSchemaExecutor(facade)
     try {
-      result = await fn(facade)
+      result = await lockContext.run({ connection, facade }, () => fn(facade))
     } catch (err) {
       workError = err
     } finally {
@@ -110,8 +123,6 @@ export async function withSchemaLock (sequelize, fn) {
    * （no-unsafe-finally），反而把根因藏起来 —— 所以这里顺序执行、显式分派。
    */
   let unlockError = null
-  // 先清掉可重入标记：解锁之后本进程再进来就应该正常取锁
-  held = null
   if (locked) {
     try {
       const unlockResult = await connection.query(
