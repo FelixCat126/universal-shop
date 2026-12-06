@@ -230,6 +230,41 @@ describe('admin.loadSeq', () => {
     expect(HAS_SEQ_BUMP.test(setters[0].fnText), '没有守卫就不该通过').toBe(false)
   });
 
+  it('带序号守卫的 loader，错误分支（catch / else）也必须先判 seq（过期请求不该弹提示）', () => {
+    // 第 86 轮：Orders.vue 的 !ok 分支与 catch 都没有 seq 守卫 —— 慢的旧请求回来还会弹「加载失败」。
+    const problems = []
+    for (const file of fs.readdirSync(VIEWS_DIR).filter(f => f.endsWith('.vue'))) {
+      if (NO_SEQ_GUARD.includes(file)) continue
+      const src = scriptOf(fs.readFileSync(path.join(VIEWS_DIR, file), 'utf8'))
+      for (const setter of findLoadingSetters(src)) {
+        const fn = setter.fnText || ''
+        if (!/\+\+\s*\w*[Ss]eq\w*/.test(fn)) continue
+        const branches = [
+          ...fn.matchAll(/\}\s*catch\s*\([^)]*\)\s*\{([\s\S]{0,260})/g),
+          ...fn.matchAll(/\}\s*else\s*\{([\s\S]{0,260})/g)
+        ]
+        for (const m of branches) {
+          const body = m[1]
+          const head = body.split('\n').slice(0, 4).join('\n')
+          // 只管**会弹提示**的分支（console.error 只是日志噪声），并且只管**会清行**的列表 loader ——
+          // 那是运营真正会看到「过期提示」的地方（第 86 轮）。
+          const showsToast = /ElMessage\.(error|warning)/.test(body)
+          const clearsRows = /\.value\s*=\s*\[\]/.test(fn)
+          if (showsToast && clearsRows && !/seq\s*!==/.test(head)) {
+            const seqVar = (fn.match(/const\s+seq\s*=\s*\+\+(\w+)/) || [])[1] || '?'
+            const kind = /catch/.test(m[0]) ? 'catch' : 'else'
+            const bodyLines = body.split('\n').filter(l => l.trim())
+            problems.push(
+              'GATE_ITEM::' + file + '::' + kind + '::' + seqVar + '::' +
+              JSON.stringify(m[0]) + '::' + JSON.stringify(bodyLines[0] || '') + '::' + JSON.stringify(bodyLines[1] || '')
+            )
+          }
+        }
+      }
+    }
+    expect(problems.join('\n'), problems.join('\n')).toBe('')
+  })
+
   it('命门：扫描范围不能空过（列表页数与 loading 置位数都要有下限）', () => {
     const files = fs.readdirSync(VIEWS_DIR).filter(f => f.endsWith('.vue'))
     expect(files.length, 'src/admin/views 下的 .vue 数量异常 —— 扫描范围可能空了').toBeGreaterThan(15)

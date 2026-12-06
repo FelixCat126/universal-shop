@@ -195,6 +195,8 @@ const loadLogs = async () => {
   // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
   // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
   logs.value = []
+  // 同步清总数（第 86 轮）：否则加载窗口内「共 N 条」还是上一套筛选的结果
+  pagination.total = 0
   try {
     const params = {
       page: pagination.page,
@@ -212,9 +214,11 @@ const loadLogs = async () => {
       logs.value = data.data.logs || []
       pagination.total = data.data.total || 0
     } else {
+      if (seq !== auditLogLoadSeq) return
       ElMessage.error(data.message || t('auditLogs.messages.loadFailed'))
     }
   } catch (error) {
+    if (seq !== auditLogLoadSeq) return
     console.error('加载行为审计日志失败:', error)
     ElMessage.error(t('auditLogs.messages.loadFailed'))
   } finally {

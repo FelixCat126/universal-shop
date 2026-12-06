@@ -219,6 +219,7 @@ async function loadOrders () {
   // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
   // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
   orders.value = []
+  pagination.total = 0
   try {
     const res = await adminStore.apiRequest(`/api/admin/partner-orders?${buildQuery()}`)
     const json = await res.json()
@@ -227,6 +228,7 @@ async function loadOrders () {
       orders.value = json.data.orders || []
       pagination.total = json.data.pagination?.total ?? 0
     } else {
+      if (seq !== partnerOrderLoadSeq) return
       if (import.meta.env.DEV && json.message) console.warn('[partner-orders]', json.message)
       ElMessage.error(t('partnerOrdersMgmt.loadFailed'))
     }

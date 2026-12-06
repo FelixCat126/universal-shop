@@ -298,6 +298,7 @@ async function load () {
   // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
   // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
   rows.value = []
+  pagination.total = 0
   try {
     const params = new URLSearchParams({
       page: String(pagination.page),
@@ -315,9 +316,11 @@ async function load () {
       pagination.pageSize = Number(pg.pageSize) || pagination.pageSize
       pagination.totalPages = Number(pg.totalPages) || 1
     } else {
+      if (seq !== partnerLoadSeq) return
       ElMessage.error(json.message || t('partnersMgmt.loadFailed'))
     }
   } catch (e) {
+    if (seq !== partnerLoadSeq) return
     ElMessage.error(t('partnersMgmt.loadFailed'))
   } finally {
     if (seq === partnerLoadSeq) loading.value = false

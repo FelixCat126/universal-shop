@@ -392,6 +392,7 @@ const loadBalances = async () => {
     // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
     // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
     balanceList.value = []
+    totalRows.value = 0
     const params = {
       page: currentPage.value,
       pageSize: pageSize.value,
@@ -405,6 +406,7 @@ const loadBalances = async () => {
       balanceList.value = res.data.data.items || []
       totalRows.value = res.data.data.total || 0
     } else {
+      if (seq !== loadSeq) return
       ElMessage.error(res?.data?.message || t('common.error'))
     }
   } catch (error) {
@@ -456,6 +458,7 @@ const loadTransactions = async () => {
     loadingTransactions.value = true
     // 先清空旧行（第 86 轮 · M6）：翻页时旧流水还留在弹层里，运营会对着上一页的数据点操作
     transactionList.value = []
+    transactionTotal.value = 0
     const res = await pointsAPI.getUserTransactions(userId, {
       page: transactionPage.value,
       pageSize: transactionPageSize.value
@@ -465,6 +468,7 @@ const loadTransactions = async () => {
       transactionList.value = res.data.data.items || []
       transactionTotal.value = res.data.data.total || 0
     } else {
+      if (seq !== transactionLoadSeq) return
       ElMessage.error(res?.data?.message || t('common.error'))
     }
   } catch (error) {

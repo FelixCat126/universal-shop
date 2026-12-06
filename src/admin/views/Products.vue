@@ -1567,6 +1567,7 @@ export default {
         // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
         // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
         products.value = []
+        totalProducts.value = 0
         const params = {
           page: currentPage.value,
           pageSize: pageSize.value,

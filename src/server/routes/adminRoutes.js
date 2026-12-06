@@ -275,7 +275,7 @@ router.get('/administrators', requirePermission('administrators'), Administrator
 router.post('/administrators', requirePermission('administrators'), logOperation('create_administrator', 'administrator'), AdministratorController.createAdministrator)
 router.put('/administrators/:id', requirePermission('administrators'), logOperation('update_administrator', 'administrator'), AdministratorController.updateAdministrator)
 router.delete('/administrators/:id', requirePermission('administrators'), logOperation('delete_administrator', 'administrator'), AdministratorController.deleteAdministrator)
-router.put('/administrators/:id/reset-password', requirePermission('administrators'), logOperation('reset_password', 'administrator'), AdministratorController.resetPassword)
+router.put('/administrators/:id/reset-password', requirePermission('administrators'), writeLimiter, logOperation('reset_password', 'administrator'), AdministratorController.resetPassword)
 
 // 商品类别（与产品共用 products 权限）
 /**

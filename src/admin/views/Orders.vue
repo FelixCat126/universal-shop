@@ -1012,6 +1012,8 @@ const loadOrders = async () => {
     // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
     // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
     orders.value = []
+    // 同步清总数（第 86 轮）：否则加载窗口内「共 N 条」还是上一套筛选的结果
+    pagination.total = 0
     const params = {
       page: pagination.page,
       limit: pagination.limit,
@@ -1044,10 +1046,13 @@ const loadOrders = async () => {
         }
       }
     } else {
+      // 过期请求的失败不该弹提示（第 86 轮）：只有最新那次请求的错误才给运营看
+      if (seq !== orderLoadSeq) return
       const errorData = await response.json()
       ElMessage.error(t('orders.messages.loadFailed') + '：' + (errorData.message || t('common.unknownError')))
     }
   } catch (error) {
+    if (seq !== orderLoadSeq) return
     console.error('加载订单失败:', error)
     ElMessage.error(t('orders.messages.loadFailed') + '：' + (error.response?.data?.message || error.message))
   } finally {

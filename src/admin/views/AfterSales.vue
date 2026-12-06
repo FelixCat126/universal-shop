@@ -213,6 +213,7 @@ async function load () {
     if (seq !== afterSaleLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     rows.value = Array.isArray(res.data?.data) ? res.data.data : []
   } catch (e) {
+    if (seq !== afterSaleLoadSeq) return
     ElMessage.error(e?.response?.data?.message || t('afterSales.loadFailed'))
   } finally {
     if (seq === afterSaleLoadSeq) loading.value = false

@@ -147,6 +147,7 @@ const loadData = async () => {
   // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
   // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
   list.value = []
+  total.value = 0
   try {
     const res = await categoryAdminAPI.list({
       keyword: searchForm.keyword || undefined,
@@ -161,6 +162,7 @@ const loadData = async () => {
       totalPages.value = d.totalPages || 0
     }
   } catch (e) {
+    if (seq !== categoryLoadSeq) return
     ElMessage.error(e.response?.data?.message || e.message)
   } finally {
     if (seq === categoryLoadSeq) loading.value = false

@@ -90,6 +90,13 @@ const partnerDir = path.join(projectRoot, 'dist/partner')
 const app = express()
 const PORT = process.env.PORT || 3000
 
+if (process.env.NODE_ENV === 'production' && !process.env.REDIS_URL) {
+  // 第 86 轮：没配 Redis 时限流 / 登录失败计数 / 验证码 nonce / HTTP 缓存都退回**单进程内存**，
+  // 多实例部署时各算各的（限流形同虚设），而以前完全没有任何提示。
+  logger.warn('未配置 REDIS_URL：限流/登录计数/验证码 nonce/HTTP 缓存退回单进程内存（多实例时各算各的）', {
+    hint: '单实例部署可忽略；多实例请配置 REDIS_URL'
+  })
+}
 console.log('🚀 Universal Shop 服务器启动中...')
 console.log('📍 工作目录:', __dirname)
 

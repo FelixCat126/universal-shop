@@ -621,6 +621,7 @@ const loadUsers = async () => {
     // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
     // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
     userList.value = []
+    totalUsers.value = 0
     const params = {
       page: currentPage.value,
       pageSize: pageSize.value,
@@ -841,6 +842,7 @@ const loadUserAddresses = async (userId) => {
     if (response.data.success) {
       userAddresses.value = response.data.data || []
     } else {
+      if (seq !== userAddressLoadSeq) return
       console.error('获取用户地址失败:', response.data.message)
     }
   } catch (error) {

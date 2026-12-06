@@ -806,6 +806,7 @@ const loadPromotions = async () => {
     // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
     // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
     promotions.value = []
+    totalPromotions.value = 0
     const params = {
       page: currentPage.value,
       pageSize: pageSize.value,
@@ -831,6 +832,7 @@ const loadPromotions = async () => {
       }
     }
   } catch (error) {
+    if (seq !== promotionLoadSeq) return
     console.error('加载促销列表失败:', error)
     ElMessage.error(t('promotions.messages.loadFailed') + ': ' + (error.response?.data?.message || error.message))
   } finally {

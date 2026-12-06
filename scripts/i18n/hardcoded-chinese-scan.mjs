@@ -310,7 +310,12 @@ export function scanHardcodedChinese (app) {
   const srcRoot = path.join(ROOT, 'src', app)
   const files = [
     ...collectFiles(path.join(srcRoot, 'views')),
-    ...collectFiles(path.join(srcRoot, 'components'))
+    ...collectFiles(path.join(srcRoot, 'components')),
+    // 根目录的 .vue（App.vue）也要扫（第 86 轮）：以前只扫 views/components，
+    // 于是 App.vue 里的硬编码中文永远看不见。
+    ...fs.readdirSync(srcRoot, { withFileTypes: true })
+      .filter(e => e.isFile() && e.name.endsWith('.vue'))
+      .map(e => path.join(srcRoot, e.name))
   ]
 
   const hits = []

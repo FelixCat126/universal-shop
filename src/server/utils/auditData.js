@@ -386,7 +386,10 @@ export function summarizeForAudit (detail) {
   for (const [key, val] of failureEntries) {
     const items = summarizeFailureList(val)
     if (items && items.length) summary[key] = items
-    const truncated = failureTruncatedCount(val)
+    // ⚠️ 必须用 limitFailureDetails **已经算好**的计数（第 86 轮修）：
+    //   这里再对**已截断**的 val 调 failureTruncatedCount 恒为 0（50-50），
+    //   于是「被截断了多少条」在摘要路径上丢了 —— 读审计的人看到 50 条就以为只有 50 条。
+    const truncated = Number(limited[`${key}Truncated`]) || 0
     if (truncated > 0) summary[`${key}Truncated`] = truncated
   }
   return summary

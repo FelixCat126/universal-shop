@@ -403,9 +403,11 @@ const loadAdmins = async () => {
     if (data.success) {
       administrators.value = data.data.administrators
     } else {
+      if (seq !== operatorLoadSeq) return
       ElMessage.error(data.message || t('operators.messages.loadFailed'))
     }
   } catch (error) {
+    if (seq !== operatorLoadSeq) return
     console.error('加载管理员列表失败:', error)
     ElMessage.error(t('operators.messages.loadFailed'))
   } finally {

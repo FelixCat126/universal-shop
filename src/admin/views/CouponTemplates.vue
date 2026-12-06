@@ -885,6 +885,7 @@ const loadTemplates = async () => {
     // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
     // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
     templates.value = []
+    totalTemplates.value = 0
     const params = {
       page: currentPage.value,
       pageSize: pageSize.value,
@@ -909,6 +910,7 @@ const loadTemplates = async () => {
       }
     }
   } catch (error) {
+    if (seq !== couponTemplateLoadSeq) return
     console.error('加载券模板列表失败:', error)
     ElMessage.error(t('coupons.messages.loadFailed') + ': ' + (error.response?.data?.message || error.message))
   } finally {
@@ -920,6 +922,7 @@ const showInstances = (row) => {
   instancesTemplate.value = row
   instancesPage.value = 1
   instances.value = []
+  instancesTotal.value = 0
   showInstancesDialog.value = true
   loadInstances()
 }
@@ -938,6 +941,9 @@ const loadInstances = async () => {
   // seq 必须在 try 外声明：finally 块会访问它
   const seq = ++couponInstanceLoadSeq
   loadingInstances.value = true
+  // 先清空旧行与总数（第 86 轮 · M6）：弹层翻页时旧实例还留着，运营会对着上一页的数据点操作
+  instances.value = []
+  instancesTotal.value = 0
   try {
     const response = await couponAPI.instances(tpl.id, {
       page: instancesPage.value,
@@ -952,6 +958,7 @@ const loadInstances = async () => {
       const pg = data.pagination || {}
       instancesTotal.value = Number(pg.total ?? data.total ?? instances.value.length)
     } else {
+      if (seq !== couponInstanceLoadSeq) return
       instances.value = []
       instancesTotal.value = 0
       ElMessage.error(response.data?.message || t('coupons.messages.instancesLoadFailed'))

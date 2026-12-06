@@ -20,6 +20,9 @@ const VIEWS_DIR = path.join(ROOT, 'src/admin/views')
 
 const LOADING_SET = /\b(?:is)?[Ll]oading[A-Za-z]*\s*\.\s*value\s*=\s*true\b/
 const CLEAR_ROWS = /\.value\s*=\s*\[\]/
+const TOTAL_CLEAR = /\b(?:[A-Za-z]*[Tt]otal[A-Za-z]*|pagination\.total)\s*(?:\.value)?\s*=\s*0\b/
+/** loader 里「从响应里给总数赋值」——没有就不要求清总数（响应是数组的页面） */
+const TOTAL_ASSIGN = /\b(?:[A-Za-z]*[Tt]otal[A-Za-z]*|pagination\.total)\s*(?:\.value)?\s*=\s*(?!0\b)/
 const ROW_DROPDOWN = /<el-dropdown\b/
 const DISABLED_LOADING = /:disabled="(?:is)?[Ll]oading[A-Za-z]*"/
 
@@ -64,6 +67,30 @@ describe('管理端列表页：清空旧行 + 禁用行级操作', () => {
       if (!DISABLED_LOADING.test(src)) {
         problems.push(f + ' 有 el-dropdown 却没有 :disabled="loading" —— 加载中仍可点行内操作')
       }
+    }
+    expect(problems.join('\n'), problems.join('\n')).toBe('')
+  })
+
+  it('LC-5 清空行数组的同时必须把总数也清零（否则「共 N 条」短暂显示旧值）', () => {
+    // 第 86 轮：loader 只清行不清总数 → 加载窗口内表格是空的、分页却还写着上一套筛选的「共 N 条」。
+    const NO_TOTAL_CLEAR = {
+      'AfterSales.vue': '响应是数组，没有分页总数',
+      'Operators.vue': '响应是数组，没有分页总数'
+    }
+    const problems = []
+    for (const f of files) {
+      if (NO_TOTAL_CLEAR[f]) continue
+      const lines = fs.readFileSync(path.join(VIEWS_DIR, f), 'utf8').split('\n')
+      lines.forEach((line, i) => {
+        if (!LOADING_SET.test(line)) return
+        const pre = lines.slice(i, i + 16).join('\n')
+        const around = lines.slice(i, i + 40).join('\n')
+        if (!CLEAR_ROWS.test(pre)) return // LC-1 已经管了
+        if (!TOTAL_ASSIGN.test(around)) return // 这个 loader 根本不维护总数（响应是数组）
+        if (!TOTAL_CLEAR.test(pre)) {
+          problems.push(f + ':' + (i + 1) + ' 清了行却没清总数 —— 加载窗口内「共 N 条」还是上一套筛选的结果')
+        }
+      })
     }
     expect(problems.join('\n'), problems.join('\n')).toBe('')
   })

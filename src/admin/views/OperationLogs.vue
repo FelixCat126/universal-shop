@@ -327,6 +327,7 @@ const loadLogs = async () => {
     // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
     // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
     logs.value = []
+    pagination.total = 0
     const params = new URLSearchParams({
       page: pagination.page,
       limit: pagination.limit,
@@ -342,9 +343,11 @@ const loadLogs = async () => {
       pagination.total = data.data.total
       pagination.totalPages = data.data.totalPages
     } else {
+      if (seq !== operationLogLoadSeq) return
       ElMessage.error(t('operationLogs.messages.loadFailed') + ': ' + data.message)
     }
   } catch (error) {
+    if (seq !== operationLogLoadSeq) return
     console.error('获取操作日志失败:', error)
     ElMessage.error(t('operationLogs.messages.loadFailed') + ': ' + error.message)
   } finally {
