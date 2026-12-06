@@ -17,6 +17,9 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
+# 恢复演练要建临时库、导入、逐表比对；被 systemd 默认超时（常见 90s）杀掉的话
+# 日志里不会有「✅ 演练通过」→ 巡检判红（假红）。给足余量（第 86 轮）。
+TimeoutStartSec=1800
 # 第 73 轮起代码在 releases/<版本>/ 里，current 软链指向当前版本
 # ⚠️ 还没迁移到新结构的服务器：把这一行改回 /home/app/universal-shop-v1.2.0
 WorkingDirectory=/home/app/universal-shop-v1.2.0/current

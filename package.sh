@@ -199,6 +199,9 @@ echo "📋 复制项目文件..."
 cp -r src "${PACKAGE_DIR}/"
 cp -r dist "${PACKAGE_DIR}/"
 cp package.json package-lock.json "${PACKAGE_DIR}/"
+# .npmrc 也要进产物（第 86 轮）：否则服务器端 npm ci 只能靠 root 的 ~/.npmrc 碰运气，
+# 换机器/换用户就会直连官方源（阿里云境内可能很慢甚至卡住）。
+cp .npmrc "${PACKAGE_DIR}/" 2>/dev/null || true
 cp setup.js "${PACKAGE_DIR}/"
 cp env.example "${PACKAGE_DIR}/"
 cp vite.config.js vite.admin.config.js vite.partner.config.js "${PACKAGE_DIR}/"

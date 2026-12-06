@@ -318,7 +318,9 @@ fi
 # 以前是固定名 /tmp/universal-shop-deploy-<时间戳>，而且**失败时不清理** ——
 # 每次失败部署都在 /tmp 里留一个目录（服务器巡检报的"遗留临时文件"就是这么攒出来的）。
 STAGE="$(mktemp -d /tmp/universal-shop-deploy.XXXXXX)"
-cleanup_stage() { rm -rf "${STAGE}"; }
+# 第 86 轮：上传到 /tmp 的**产物包本身**也要删 —— 以前只删暂存目录，
+# 于是每次部署都在 /tmp 留一个 2.5~2.7MB 的 tar.gz（这台机器上已经攒了 9 个）。
+cleanup_stage() { rm -rf "${STAGE}"; rm -f "${TARBALL}"; }
 trap cleanup_stage EXIT
 # 忽略 Mac 打包产生的未知 PAX 关键字（如 LIBARCHIVE.xattr.com.apple.provenance），GNU tar 1.23+ 支持
 if tar --help 2>&1 | grep -q 'no-unknown-keyword'; then

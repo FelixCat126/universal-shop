@@ -26,6 +26,8 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
+# 备份要 pg_dump + gzip + 可选异地上传；给足余量，避免被 systemd 默认超时杀掉（第 86 轮）
+TimeoutStartSec=900
 # 第 73 轮起代码在 releases/<版本>/ 里，current 软链指向当前版本
 # —— 单元必须从 current 跑，否则会拿到"上一次部署"的脚本。
 # ⚠️ 还没迁移到新结构的服务器：把这一行改回 /home/app/universal-shop-v1.2.0

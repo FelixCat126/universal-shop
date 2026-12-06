@@ -32,7 +32,8 @@ const {
   readDirSize,
   findBackupShells,
   readCrashRestartsSinceBaseline,
-  parseRestartBaseline
+  parseRestartBaseline,
+  findLegacyTempFiles
 } = await import(pathToFileURL(SCRIPT).href)
 
 /** 所有夹具都放在一个临时目录里，测完删掉 */
@@ -173,6 +174,26 @@ describe('M4 崩溃重启增量：空基线 = 未知（null），不是 0', () =
     expect(parseRestartBaseline('202')).toBe(202)
     expect(parseRestartBaseline('202\n# baseline written at 2026-12-05T15:04:05Z')).toBe(202)
     expect(parseRestartBaseline('\n\n202\n# baseline written at 2026-12-05T15:04:05Z')).toBe(202)
+  })
+})
+
+describe('M5 遗留临时文件：现行命名必须被认出来（第 86 轮修的假绿）', () => {
+  it('M5-1 点号式暂存目录与上传的产物包都要被报出来', () => {
+    // 现行暂存目录是 mktemp -d /tmp/universal-shop-deploy.XXXXXX（**点号**），
+    // 上传产物是 universal-shop-v<版本>-<sha>.tar.gz —— 旧正则只认 `universal-shop-deploy-`（短横线），
+    // 于是新增残留永远看不见，这项会永远停在旧数字上（假绿）。
+    const stageDir = '/tmp/universal-shop-deploy.TESTONLY86'
+    const tarball = '/tmp/universal-shop-v9.9.9-testonly86.tar.gz'
+    fs.mkdirSync(stageDir, { recursive: true })
+    fs.writeFileSync(tarball, 'x')
+    try {
+      const found = findLegacyTempFiles(TMP)
+      expect(found, '点号式暂存目录没被认出来').toContain(stageDir)
+      expect(found, '上传的产物包没被认出来').toContain(tarball)
+    } finally {
+      try { fs.rmSync(stageDir, { recursive: true, force: true }) } catch { /* 清理失败不影响断言 */ }
+      try { fs.rmSync(tarball, { force: true }) } catch { /* 同上 */ }
+    }
   })
 })
 

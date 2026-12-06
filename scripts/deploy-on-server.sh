@@ -741,8 +741,11 @@ cd "${RELEASE_DIR}"
 
 if [[ "$RUN_NPM" == "1" ]]; then
   echo "📦 安装生产依赖：npm ci --omit=dev（严格按 package-lock.json，不改写 lock）"
-  if ! npm ci --omit=dev --silent; then
+  # ⚠️ 不要 --silent（第 86 轮）：失败时 npm 的报错会被吞掉，日志里只剩一句「npm ci 失败」，
+  #   分不清是网络/源还是 lock 与 package.json 不一致。失败时把 npm 调试日志尾部打出来。
+  if ! npm ci --omit=dev; then
     echo "❌ npm ci 失败（package-lock.json 与 package.json 不一致，或网络/源不可用）" >&2
+    tail -20 "$(ls -t "$HOME/.npm/_logs" 2>/dev/null | head -1)" 2>/dev/null >&2 || true
     echo "   已回滚到部署前的状态（本次版本目录会被清理）" >&2
     rm -rf "${RELEASE_DIR}"
     exit 1
@@ -774,12 +777,22 @@ else
   if [[ -n "$PREV_RELEASE" && -d "${PREV_RELEASE}/node_modules" ]]; then
     echo "📦 复用上一个版本的依赖（硬链接复制，不重新下载）"
     mkdir -p "${RELEASE_DIR}/node_modules"
-    cp -al "${PREV_RELEASE}/node_modules/." "${RELEASE_DIR}/node_modules/" 2>/dev/null \
-      || cp -a "${PREV_RELEASE}/node_modules/." "${RELEASE_DIR}/node_modules/" \
-      || echo "   ⚠️ 依赖复制失败（新版本目录将没有 node_modules）"
+    if ! cp -al "${PREV_RELEASE}/node_modules/." "${RELEASE_DIR}/node_modules/" 2>/dev/null \
+      && ! cp -a "${PREV_RELEASE}/node_modules/." "${RELEASE_DIR}/node_modules/"; then
+      # 复制失败就**中止**（第 86 轮）：以前只告警继续 → 新版本目录没有 node_modules →
+      # PM2 起不来 → 靠健康检查 + 回滚兜住，白折腾一轮。此刻 current 还没切，代价最小。
+      echo "❌ 依赖复制失败（新版本目录会没有 node_modules）—— 中止部署（线上仍是老版本）" >&2
+      rm -rf "${RELEASE_DIR}"
+      exit 1
+    fi
   else
     echo "📦 依赖未变化但没有可复用的 node_modules → 执行 npm ci --omit=dev"
-    npm ci --omit=dev --silent
+    if ! npm ci --omit=dev; then
+      echo "❌ npm ci 失败 —— 中止部署（线上仍是老版本）" >&2
+      tail -20 "$(ls -t "$HOME/.npm/_logs" 2>/dev/null | head -1)" 2>/dev/null >&2 || true
+      rm -rf "${RELEASE_DIR}"
+      exit 1
+    fi
   fi
 fi
 
@@ -855,6 +868,9 @@ fi
 #   现在直接失败退出：线上仍是老版本在跑（可用），修好再重新部署。
 if [[ "$SETUP_OK" != "1" ]]; then
   echo "   → 不切 current、不动 PM2（线上仍是老版本在跑）" >&2
+  # 失败就删掉这个版本目录（第 86 轮）：否则每次失败都在 releases/ 里留一个 50~100MB 的目录
+  # （这轮 7 次失败就是这么攒出 9 个版本目录的）。此刻 current 还没切、PM2 也没动，删掉是安全的。
+  rm -rf "${RELEASE_DIR}" 2>/dev/null || true
   write_deploy_outcome 1 "数据库准备步骤失败（未切 current，线上仍是老版本）"
   exit 1
 fi
@@ -919,9 +935,21 @@ if command -v pm2 >/dev/null 2>&1; then
       #   首次从扁平结构迁到 releases/current 时，PM2 里记的还是
       #   `<DEPLOY_PATH>/src/server/index.js`，reload 之后**仍然跑旧代码** ——
       #   于是 /readyz 404/302、健康门禁永远不过。路径不一致时必须 delete + start。
-      PM2_SCRIPT_PATH="$(pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s);const p=a.find(x=>x.name==="universal-shop");console.log((p&&p.pm2_env&&p.pm2_env.pm_exec_path)||"")}catch(e){console.log("")}})')"
-      if [[ -n "$PM2_SCRIPT_PATH" && "$PM2_SCRIPT_PATH" != "${DEPLOY_PATH}/current/src/server/index.js" ]]; then
-        echo "   🔁 PM2 里记的还是旧路径（${PM2_SCRIPT_PATH}）→ delete + start 才能换 script/cwd"
+      # script path 与 **cwd 一起比**（第 86 轮）：只比 path 的话，path 恰好一致而 cwd 还是旧目录时，
+      # reload 不会改 cwd（PM2 的老毛病），日志与相对路径会落错地方。容忍 PM2 记录 realpath 的版本。
+      PM2_STATE="$(pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s);const p=a.find(x=>x.name==="universal-shop");const e=(p&&p.pm2_env)||{};console.log((e.pm_exec_path||"")+"|"+(e.pm_cwd||""))}catch(err){console.log("|")}})')"
+      PM2_SCRIPT_PATH="${PM2_STATE%%|*}"
+      PM2_CWD="${PM2_STATE#*|}"
+      PM2_PATH_OK=0
+      PM2_CWD_OK=0
+      case "$PM2_SCRIPT_PATH" in
+        "${DEPLOY_PATH}/current/src/server/index.js"|"${DEPLOY_PATH}/releases/"*/src/server/index.js) PM2_PATH_OK=1 ;;
+      esac
+      case "$PM2_CWD" in
+        "${DEPLOY_PATH}/current"|"${DEPLOY_PATH}/releases/"*) PM2_CWD_OK=1 ;;
+      esac
+      if [[ -n "$PM2_SCRIPT_PATH" && ( "$PM2_PATH_OK" != "1" || "$PM2_CWD_OK" != "1" ) ]]; then
+        echo "   🔁 PM2 里记的还是旧路径（script=${PM2_SCRIPT_PATH} cwd=${PM2_CWD}）→ delete + start 才能换 script/cwd"
         pm2 delete universal-shop >/dev/null 2>&1 || true
         pm2 start ecosystem.config.cjs
       else
@@ -1077,8 +1105,11 @@ if [[ -d "$RELEASES_DIR" ]]; then
   while IFS= read -r d; do
     d="${d%/}"
     [[ -z "$d" ]] && continue
-    # 软链一律不删：legacy-* 是迁移期的回滚目标，别的软链可能是人工放的
+    # 软链一律不删（可能是人工放的）
     [[ -L "$d" ]] && continue
+    # legacy-* 是**真目录**（迁移期登记的旧扁平结构），是「随时能切回去」的退路 → 永不清理。
+    # （第 86 轮：原注释写反了，说 legacy 是软链；实际它会被第 6 个之后的清理删掉。）
+    [[ "$(basename "$d")" == legacy-* ]] && continue
     [[ "$d" == "$RELEASE_DIR" ]] && continue
     [[ -n "$PREV_RELEASE" && "$d" == "$PREV_RELEASE" ]] && continue
     KEPT=$((KEPT + 1))

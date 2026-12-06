@@ -933,11 +933,18 @@ function findLatestPredeploySnapshot (backupDir) {
  *   - /tmp 里的部署残留（universal-shop-deploy-*）
  *   - 应用目录里的 .tmp / .bak / .orig / ~ 结尾文件
  */
-function findLegacyTempFiles (root) {
+export function findLegacyTempFiles (root) {
   const found = []
   try {
     for (const n of fs.readdirSync('/tmp')) {
-      if (n.startsWith('universal-shop-deploy-')) found.push(`/tmp/${n}`)
+      // 现行暂存目录是 `mktemp -d /tmp/universal-shop-deploy.XXXXXX`（**点号**），
+      // 上传的产物包是 `universal-shop-v<版本>-<sha>.tar.gz` —— 两者都不匹配旧正则，
+      // 于是**新增的残留永远看不见**（这项会永远停在旧数字上 = 假绿）。
+      if (
+        n.startsWith('universal-shop-deploy-') ||
+        n.startsWith('universal-shop-deploy.') ||
+        /^universal-shop-v.*\.tar\.gz$/.test(n)
+      ) found.push(`/tmp/${n}`)
     }
   } catch { /* /tmp 读不到就算了 */ }
   try {
@@ -1115,16 +1122,30 @@ async function main () {
     //    /readyz 与 /api/health 同口径，且形状一致（success/ready/timestamp）。
     {
       const url = process.env.HEALTHCHECK_URL || 'http://127.0.0.1:3000/readyz'
+      let res = null
+      let body = {}
+      let note = ''
       try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
-        const body = await res.json().catch(() => ({}))
-        checks.push({
-          name: '服务存活',
-          ok: res.ok && body.ready === true,
-          reason: res.ok && body.ready === true ? '健康检查通过' : `HTTP ${res.status} ready=${body.ready}`
-        })
+        res = await fetch(url, { signal: AbortSignal.timeout(8000) })
+        body = await res.json().catch(() => ({}))
+        // 旧版本没有 /readyz：未知路径会被 SPA 兜底**重定向（302）**或 404 →
+        // 回退 /api/health（与部署脚本 probe_health 同口径），否则回滚到旧版本时会假红。
+        if (!res.ok && (res.status === 404 || (res.status >= 300 && res.status < 400))) {
+          const fallback = url.replace(/\/readyz$/, '/api/health')
+          note = `（/readyz 不可用 HTTP ${res.status}，已回退 ${fallback}）`
+          res = await fetch(fallback, { signal: AbortSignal.timeout(8000) })
+          body = await res.json().catch(() => ({}))
+        }
       } catch (e) {
         checks.push({ name: '服务存活', ok: false, reason: `连不上：${e.message}` })
+      }
+      if (res) {
+        const healthy = res.ok && body.ready === true
+        checks.push({
+          name: '服务存活',
+          ok: healthy,
+          reason: healthy ? `健康检查通过${note}` : `HTTP ${res.status} ready=${body.ready}${note}`
+        })
       }
     }
 

@@ -10,6 +10,9 @@ Description=Universal Shop production health check
 
 [Service]
 Type=oneshot
+# ⚠️ 必须显式给超时（第 86 轮）：不写就走 systemd 默认（常见 90s），而巡检内部预算
+#   数据不变量就 180s —— 被 systemd 杀掉的话**不写报告**，管理端会继续显示上一次的「全绿」（假绿）。
+TimeoutStartSec=600
 # 第 73 轮起代码在 releases/<版本>/ 里，current 软链指向当前版本
 # —— 单元必须从 current 跑，否则跑的是"上一次部署"的脚本。
 # ⚠️ 还没迁移到新结构的服务器：把这一行改回 /home/app/universal-shop-v1.2.0
