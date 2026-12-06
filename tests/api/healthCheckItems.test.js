@@ -25,7 +25,9 @@ const DOC = path.join(ROOT, 'docs/production-readiness.md')
 /** 脚本里的巡检项名字（去掉「巡检脚本」这个失败占位） */
 function scriptCheckNames () {
   const src = fs.readFileSync(SCRIPT, 'utf8')
-  const names = [...src.matchAll(/name: *'([^']+)'/g)].map(m => m[1])
+  // 只认「往 checks 里 push 的项」（第 86 轮）：原来匹配任意 `name: '…'`，
+  // 脚本里别的 name:（报告字段等）也会被算进项数 → 误报。
+  const names = [...src.matchAll(/checks\.push\(\{\s*name:\s*'([^']+)'/g)].map(m => m[1])
   return [...new Set(names)].filter(n => n !== '巡检脚本')
 }
 

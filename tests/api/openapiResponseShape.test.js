@@ -575,4 +575,50 @@ describe('OpenAPI 响应形状 ↔ 真实响应', () => {
     }
     expect(problems, '白名单到期 / 缺期：\n' + problems.join('\n')).toEqual([])
   })
+
+  it('OS-3 TARGETS 必须覆盖 openapi.json 里所有 GET；例外必须写理由与 reviewBy', () => {
+    // TARGETS 是**硬编码清单**（第 86 轮）：新加一个 GET 接口时它不会自动包含进去，
+    // 于是那个接口的文档形状永远不被核对，而命门（>= 60）照样绿 —— 典型的口径漂移。
+    // 这条把「清单 vs openapi 的 GET 全集」钉住：要么进 TARGETS，要么进下面的例外表（带理由与期限）。
+    const UNCHECKABLE = [
+      { op: 'GET /api/admin/export/jobs/:id/download', reason: '二进制下载，不是 JSON 响应', reviewBy: '2027-03-31' },
+      { op: 'GET /api/admin/export/orders', reason: '导出（CSV/流），不是 JSON 响应', reviewBy: '2027-03-31' },
+      { op: 'GET /api/admin/export/users', reason: '导出（CSV/流），不是 JSON 响应', reviewBy: '2027-03-31' },
+      { op: 'GET /api/admin/operation-logs/export.csv', reason: 'CSV', reviewBy: '2027-03-31' },
+      { op: 'GET /api/admin/partner-orders/export', reason: '导出（CSV/流）', reviewBy: '2027-03-31' },
+      { op: 'GET /api/admin/partners/export.csv', reason: 'CSV', reviewBy: '2027-03-31' },
+      { op: 'GET /api/admin/reconciliation/export', reason: '导出（CSV/流）', reviewBy: '2027-03-31' },
+      { op: 'GET /api/admin/users/export.csv', reason: 'CSV', reviewBy: '2027-03-31' },
+      { op: 'GET /api/auth/password-reset-link', reason: '需要真实的一次性令牌，构造不出来', reviewBy: '2027-03-31' },
+      { op: 'GET /api/portal-build', reason: '读服务器上的构建信息文件，本机没跑过构建 → 500', reviewBy: '2027-03-31' },
+      { op: 'GET /api/products/export.csv', reason: 'CSV', reviewBy: '2027-03-31' },
+      { op: 'GET /api/users/password-reset-link', reason: '需要真实的一次性令牌，构造不出来', reviewBy: '2027-03-31' }
+    ]
+
+    const doc = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/openapi.json'), 'utf8'))
+    const gets = []
+    for (const [p, item] of Object.entries(doc.paths || {})) {
+      if (item.get) gets.push('GET ' + p.replace(/\{([^}]+)\}/g, ':$1'))
+    }
+    const covered = new Set(TARGETS.map(t => t.op))
+    const excluded = new Set(UNCHECKABLE.map(x => x.op))
+    const missing = gets.filter(op => !covered.has(op) && !excluded.has(op))
+    expect(
+      missing,
+      '这些 GET 既不在 TARGETS 里、也没登记例外 → 它们的文档形状永远不被核对：\n' + missing.join('\n') +
+      '\n→ 加进 TARGETS（能拿到真实响应就核对），或加进 UNCHECKABLE 并写理由与 reviewBy'
+    ).toEqual([])
+
+    const today = Date.now()
+    const bad = []
+    for (const x of UNCHECKABLE) {
+      if (!x.reason) bad.push(x.op + ' 没写 reason')
+      const t = new Date(x.reviewBy).getTime()
+      if (!x.reviewBy || Number.isNaN(t)) bad.push(x.op + ' 的 reviewBy 缺失或不是合法日期')
+      else if (t < today) bad.push(x.op + ' 的复查期限已过（' + x.reviewBy + '）')
+      if (covered.has(x.op)) bad.push(x.op + ' 已经在 TARGETS 里了 —— 从 UNCHECKABLE 删掉')
+    }
+    expect(bad, '例外表有问题：\n' + bad.join('\n')).toEqual([])
+    expect(UNCHECKABLE.length, '例外超过 20 条 —— 该把能核对的补进 TARGETS 了').toBeLessThanOrEqual(20)
+  })
 })

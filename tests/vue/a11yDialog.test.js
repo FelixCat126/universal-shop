@@ -354,4 +354,20 @@ describe('a11y.describedby', () => {
       problems.join('\n')
     ).toBe('');
   });
+
+  it('命门：扫描范围不能空过（.vue 数与弹窗容器数都要有下限）', () => {
+    // 扫描器若因目录改名 / 解析失败而什么都扫不到，上面几条会「全绿」—— 这条钉住下限。
+    let vueCount = 0
+    let modalLike = 0
+    for (const app of APPS) {
+      const files = collectVue(path.join(ROOT, 'src', app))
+      vueCount += files.length
+      for (const file of files) {
+        const src = fs.readFileSync(file, 'utf8')
+        modalLike += (src.match(/inset-0/g) || []).length
+      }
+    }
+    expect(vueCount, '三端 .vue 文件数异常 —— 扫描范围可能空了').toBeGreaterThan(40)
+    expect(modalLike, '一个 fixed inset-0 都没扫到 —— 弹窗门禁等于空过').toBeGreaterThan(10)
+  });
 });

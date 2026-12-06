@@ -21,16 +21,12 @@
  *   CI_FLAKY_RETRIES=1  重跑轮数（默认 1）
  *   CI_TEST_CONFIG      覆盖默认配置（默认 vitest.coverage.config.js）
  *
- * ⚠️ 谁在调用它（2026-12-04 核实）：
+ * ⚠️ 谁在调用它（第 86 轮更新）：
  *   - package.json 里是 `npm run ci:test` → 本脚本（入口存在 ✓）；
- *   - **当前生效的 .github/workflows/ci.yml 没有调用它** ——
- *     那个工作流直接跑 test:integration / test:api / test:vue / test:coverage；
- *     （被停用的 .github/workflows-disabled/ci.yml 里是有的：`run: npm run ci:test`）
- *   - `scripts/deploy-aliyun.sh` 的**回归门禁**走的是 `npm run test:regression`，
- *     **也不是**本脚本。
- *   结论：本脚本目前是"手动/自建 CI 可用"的 flaky 识别器，
- *   **不在部署门禁链路上** —— 所以它默认用哪份配置不会影响部署；
- *   但覆盖率门禁（tests/api/coverageGate.test.js）校验的是 vitest.coverage.config.js，
+ *   - **.github/workflows/ci.yml 现在调用它**：`npm run ci:test -- --config=vitest.config.js tests/api`，
+ *     并设了 `CI_FLAKY_STRICT=1`（flaky 也不放绿，与部署门禁同口径）；
+ *   - `scripts/deploy-aliyun.sh` 的**回归门禁**仍走 `npm run test:regression`（纯 vitest，严格）。
+ *   覆盖率门禁（tests/api/coverageGate.test.js）校验的是 vitest.coverage.config.js，
  *   两边保持一致才不出岔子（CG-7 就是钉这件事的）。
  */
 

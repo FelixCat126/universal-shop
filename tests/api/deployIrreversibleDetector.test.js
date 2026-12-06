@@ -91,6 +91,21 @@ function detectWithDb (newDir, prevDir = '') {
   }
 }
 
+/**
+ * 确保 public.schema_migrations 存在（CI 的测试库是全新的，没有这张表）。
+ * 返回 { sequelize, created }；created=true 表示这张表是本次测试建的，测完要删掉。
+ */
+async function ensureMigrationsTable () {
+  const sequelize = (await import('../../src/server/config/database.js')).default
+  const [tbl] = await sequelize.query("SELECT to_regclass('public.schema_migrations') AS t")
+  const exists = !!(tbl?.[0]?.t)
+  if (!exists) {
+    await sequelize.query('CREATE TABLE public.schema_migrations (name TEXT PRIMARY KEY)')
+    return { sequelize, created: true }
+  }
+  return { sequelize, created: false }
+}
+
 /** 跑打包端的探测器（package.sh 里的那个函数），可以指定目录 */
 function printIrreversible (dir) {
   const fn = extractFunction(fs.readFileSync(PACKAGE_SH, 'utf8'), 'print_irreversible_migrations')
@@ -239,17 +254,43 @@ describe('IR 口径漂移门禁：两处实现必须给出同一份清单', () =
     ).toBe(cliOut)
   })
 
-  it('IR-10 真实迁移在**已应用**的测试库上不得被报成新增（014 早已上线）', () => {
-    const d = detectWithDb(REAL_MIGRATIONS)
-    expect(d.status, d.stderr).toBe(0)
-    expect(
-      d.output,
-      '014 已在 schema_migrations 里，不该被当成新增 —— 首次迁到 releases/ 结构时 prevDir 为空，' +
-      '旧口径（文件层面新增）会把它误判成新增并**中止部署**（第 86 轮在生产上就是这么被拦的）'
-    ).not.toMatch(/014_orders_shipped_at_timestamptz/)
-  })
+  it('IR-10 真实迁移在**已应用**的库里不得被报成新增（014 早已上线）', async () => {
+    // ⚠️ 门禁必须**自建前置条件**（第 86 轮修）：
+    //   CI 的测试库是全新的，public schema 里**没有** schema_migrations → 探测器读不到 →
+    //   appliedSet=null → 保守地把全部算新增 → 这条门禁在 CI 上必红；
+    //   而本地因为库里有 21 行历史记录恰好绿 —— 一份不可复现的本地状态。
+    //   这里：表不存在就建、014 不存在就插，测完**还原**（本机已有的数据不动）。
+    const { sequelize, created } = await ensureMigrationsTable()
+    let inserted = false
+    try {
+      const [rows] = await sequelize.query(
+        "SELECT 1 FROM public.schema_migrations WHERE name = '014_orders_shipped_at_timestamptz' LIMIT 1"
+      )
+      if (!Array.isArray(rows) || rows.length === 0) {
+        await sequelize.query(
+          "INSERT INTO public.schema_migrations (name) VALUES ('014_orders_shipped_at_timestamptz')"
+        )
+        inserted = true
+      }
 
-  it('IR-11 库里没有记录的不可逆迁移仍然要报（读到了库不等于全放行）', () => {
+      const d = detectWithDb(REAL_MIGRATIONS)
+      expect(d.status, d.stderr).toBe(0)
+      expect(
+        d.output,
+        '014 已在 schema_migrations 里，不该被当成新增 —— 首次迁到 releases/ 结构时 prevDir 为空，' +
+        '旧口径（文件层面新增）会把它误判成新增并**中止部署**（第 86 轮在生产上就是这么被拦的）'
+      ).not.toMatch(/014_orders_shipped_at_timestamptz/)
+    } finally {
+      if (inserted) {
+        await sequelize.query(
+          "DELETE FROM public.schema_migrations WHERE name = '014_orders_shipped_at_timestamptz'"
+        ).catch(() => {})
+      }
+      if (created) await sequelize.query('DROP TABLE IF EXISTS public.schema_migrations').catch(() => {})
+    }
+  }, 30_000)
+
+  it('IR-11 库里没有记录的不可逆迁移仍然要报（读到了库不等于全放行）', async () => {
     const appRoot = path.join(TMP, 'releases', 'withdb')
     const dir = path.join(appRoot, 'src/server/migrations')
     fs.mkdirSync(dir, { recursive: true })
@@ -271,9 +312,16 @@ describe('IR 口径漂移门禁：两处实现必须给出同一份清单', () =
       ''
     ].join('\n'), 'utf8')
 
-    const d = detectWithDb(dir)
-    expect(d.lines, d.stderr).toContain('900_no_down|没有 down()')
-  })
+    // 同样自建前置条件：保证「读得到库 + 这条没应用过 ⇒ 必须报出来」在 CI 上也成立
+    // （否则 CI 走的是「读不到库 → 保守全报」分支，这条断言就名不副实了）
+    const { sequelize, created } = await ensureMigrationsTable()
+    try {
+      const d = detectWithDb(dir)
+      expect(d.lines, d.stderr).toContain('900_no_down|没有 down()')
+    } finally {
+      if (created) await sequelize.query('DROP TABLE IF EXISTS public.schema_migrations').catch(() => {})
+    }
+  }, 30_000)
 
   it('IR-9 口径的**文字**也不能各说各话（原因短语必须一致）', () => {
     const dir = makeFixture()

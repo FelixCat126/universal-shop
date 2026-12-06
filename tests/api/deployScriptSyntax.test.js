@@ -66,6 +66,18 @@ describe('部署脚本里的两类坏写法', () => {
     expect(hits, '内嵌 node 脚本里出现了单引号（bash 3.2 会解析失败）').toEqual([])
   })
 
+  it('DS-5 PM2 切换块：必须比对 cwd，路径不一致时 delete + start，一致才 reload --update-env', () => {
+    // 这段就是第 86 轮在生产上把部署卡住的地方（reload 不改 script/cwd → 仍跑旧代码）。
+    // 以前没有任何门禁覆盖它 —— 改坏了要等下一次部署才知道。
+    const src = fs.readFileSync(path.join(ROOT, 'scripts/deploy-on-server.sh'), 'utf8')
+    expect(src, '必须比对 pm_cwd（只比 script path 会漏掉 cwd 没变的情况）').toMatch(/pm_cwd/)
+    const del = src.indexOf('pm2 delete universal-shop')
+    const start = src.indexOf('pm2 start ecosystem.config.cjs', del)
+    expect(del, '路径不一致时必须 pm2 delete（reload 不会改 script/cwd）').toBeGreaterThan(-1)
+    expect(start, 'delete 之后必须 pm2 start ecosystem.config.cjs').toBeGreaterThan(del)
+    expect(src, '路径一致时必须带 --update-env reload').toMatch(/pm2 reload ecosystem\.config\.cjs --update-env/)
+  })
+
   it('DS-3 没有「$var 紧跟全角字符」（UTF-8 locale 下会被并进变量名，set -u 直接退出）', () => {
     // 不用 [^\x00-\x7F] 这种控制字符区间（eslint no-control-regex 会拦），
     // 改成「先找出 $var，再看它后面那个字符是不是非 ASCII」

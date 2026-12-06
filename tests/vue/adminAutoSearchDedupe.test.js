@@ -14,6 +14,9 @@
  * 待执行的定时器到点时发现条件没变就不再发；之后真的改了条件照常自动搜（不能吞掉）。
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { reactive, nextTick } from 'vue'
 import { useAutoSearch } from '../../src/admin/composables/useAutoSearch.js'
 
@@ -87,5 +90,16 @@ describe('useAutoSearch：手动搜索后不重复发请求', () => {
     await nextTick()
     vi.advanceTimersByTime(300)
     expect(onSearch, 'cancel 之后的新改动必须照常搜').toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Products.vue 不得再挂本地 watch（否则又退回多通道）', () => {
+  it('AS-6 Products.vue 里不能出现 watch(', () => {
+    // 第 86 轮把 Products.vue 的本地 500ms watch 删掉了（它与 useAutoSearch 组成双通道，
+    // 同一组条件会发两次请求，第二次加载还会把刚打开的行内下拉关掉）。
+    // 只靠 composable 级门禁挡不住「有人再加一条本地 watch」—— 这里钉住视图侧。
+    const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/admin/views/Products.vue')
+    const src = fs.readFileSync(file, 'utf8')
+    expect(src, 'Products.vue 又出现了 watch( —— 输入即搜会退回多通道').not.toMatch(/\bwatch\s*\(/)
   })
 })

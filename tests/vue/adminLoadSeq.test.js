@@ -229,4 +229,15 @@ describe('admin.loadSeq', () => {
     expect(setters.length, 'loading.value=true 也必须被认出来').toBe(1)
     expect(HAS_SEQ_BUMP.test(setters[0].fnText), '没有守卫就不该通过').toBe(false)
   });
+
+  it('命门：扫描范围不能空过（列表页数与 loading 置位数都要有下限）', () => {
+    const files = fs.readdirSync(VIEWS_DIR).filter(f => f.endsWith('.vue'))
+    expect(files.length, 'src/admin/views 下的 .vue 数量异常 —— 扫描范围可能空了').toBeGreaterThan(15)
+    let setters = 0
+    for (const f of files) {
+      const src = scriptOf(fs.readFileSync(path.join(VIEWS_DIR, f), 'utf8'))
+      setters += findLoadingSetters(src).length
+    }
+    expect(setters, '一个 loading 置位都没扫到 —— 序号门禁等于空过').toBeGreaterThan(15)
+  });
 });

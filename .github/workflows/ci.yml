@@ -90,9 +90,11 @@ jobs:
       # 接口测试走 flaky 识别器（scripts/ci-run-tests.mjs）：
       # 第 1 轮失败 → 只重跑失败的那些文件 → 重跑通过 = 判定 flaky（打印 FLAKY），
       # 仍失败 = 真失败，退出码非 0。
-      # ⚠️ flaky 默认**不让流水线红**（要收敛就设 CI_FLAKY_STRICT=1）；
-      # 也就是说 CI 现在**不做**严格的 flaky 阻断 —— 日志里能看到 FLAKY 清单。
+      # flaky 也**不让流水线绿**（第 86 轮）：以前 flaky 默认放绿，而部署链路的回归门禁是严格的
+      # —— 同一个偶发问题 CI 放行、部署却卡住，CI 的绿灯就不能代表「可部署」。
       - name: 接口测试（带 flaky 识别）
+        env:
+          CI_FLAKY_STRICT: '1'
         run: npm run ci:test -- --config=vitest.config.js tests/api
 
       # 文档里的测试数字必须与源码一致（定义数/执行数口径，见 docs/test-counts.md）

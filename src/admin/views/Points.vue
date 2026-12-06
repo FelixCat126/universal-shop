@@ -454,6 +454,8 @@ const loadTransactions = async () => {
   const seq = ++transactionLoadSeq
   try {
     loadingTransactions.value = true
+    // 先清空旧行（第 86 轮 · M6）：翻页时旧流水还留在弹层里，运营会对着上一页的数据点操作
+    transactionList.value = []
     const res = await pointsAPI.getUserTransactions(userId, {
       page: transactionPage.value,
       pageSize: transactionPageSize.value
