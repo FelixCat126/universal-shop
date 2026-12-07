@@ -8775,3 +8775,11 @@ PN-6 为什么必要：单元测试跑在**没有 PORT** 的环境里，PN-5 永
 - vue：**57 文件 / 335 例**全绿。
 - e2e：**261 通过 / 1 skipped**（262 例，14.1 分钟）。
 
+
+#### 84.14.7 部署与生产验证
+
+- 部署 `DEPLOY_EXIT=0`：`current → releases/20261207092241-90e01d1`（回滚目标 `releases/20261206222140-f2d989e`），部署内回归门禁「✅ 回归通过」，健康检查 `/readyz 200 OK，ready:true`。
+- `.release-info`：`commit=90e01d1`；服务器 `/tmp` 里本轮用过的令牌脚本已清理。
+- 生产巡检：**15 项全部正常**（仅「未配置：异地备份」如实提示）。
+- 接口契约：**8/8**；类型验证：**全部通过**。
+- 服务器上已发布的 `docs/openapi.json` 直接读出来核对：`OrderWithItems.items` 是 `allOf[OrderItem + inline]`，其中 `items[].product` 指向 `Product`；管理端组合包组件行的键是 `id, bundle_id, product_id, quantity, createdAt, updatedAt, product`（驼峰时间戳）—— 文档与生产一致。
