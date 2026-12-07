@@ -8818,3 +8818,10 @@ OS-1：**未核对 0 个**（此前 2 个），76 个 GET 全部逐层比完；�
 - vue：**57 文件 / 335 例**全绿。
 - e2e：**261 通过 / 1 skipped**（262 例，14.3 分钟）。
 
+
+#### 84.15.6 部署与生产验证
+
+- 部署 `DEPLOY_EXIT=0`：`current → releases/20261207095000-ed5e64b`（回滚目标 `releases/20261207092241-90e01d1`），部署内回归门禁「✅ 回归通过」，健康检查 `/readyz 200 OK，ready:true`。
+- `.release-info`：`commit=ed5e64b`；服务器 `/tmp` 里本轮用过的令牌脚本已清理。
+- 生产巡检：**15 项全部正常**（仅「未配置：异地备份」如实提示）；接口契约 **8/8**；类型验证全部通过。
+- 生产侧补核对 `GET /api/system-config`：`status=200`、`sms_policy.enabled` 是 boolean、`events` 是数组 —— 与文档一致。**生产上这个数组是空的**（业务短信没开：`sms_business_enabled` / `sms_business_events` 都没配），所以元素层面的比对靠测试夹具覆盖，文档本身不需要改。
