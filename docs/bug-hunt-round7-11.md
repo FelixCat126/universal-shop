@@ -8877,3 +8877,10 @@ OS-1：**未核对 0 个**（76 个 GET）；WS-1：**未比对 0 个**（105 �
 
   插一句：第一次整轮跑时 `journeyCustomer.spec.js` 的 `CJ-2` 超时失败（180s，浏览器日志里是 `提交订单失败: AxiosError: Network Error`，整轮耗时 17.3 分钟、明显偏慢）。单独复跑该文件 **4 passed**，整轮复跑也全绿 —— 判定为负载下的偶发网络超时，与本轮改动无关（本轮只改了测试夹具、比对器与 `routeSchemas.js`，而 `routeSchemas` 在 `src/server` 里没有任何引用，只被文档生成器用）。
 
+
+#### 84.16.7 部署与生产验证
+
+- 部署 `DEPLOY_EXIT=0`：`current → releases/20261207121842-03ef7e9`（回滚目标 `releases/20261207095000-ed5e64b`），部署内回归门禁「✅ 回归通过」，健康检查 `/readyz 200 OK，ready:true`。
+- `.release-info`：`commit=03ef7e9`；服务器 `/tmp` 里本轮用过的令牌脚本已清理。
+- 生产巡检：**15 项全部正常**（仅「未配置：异地备份」如实提示）；接口契约 **8/8**；类型验证全部通过。
+- 服务器上已发布的 `docs/openapi.json` 直接读出来核对：合作方导入的 `invalid` 元素是 `rowNumber, login, display_name, id, errors`、`valid` 元素是 `rowNumber, action, login, display_name, account_kind, discount_percent`；批量补文案的 `updated` 元素是 `id, name_th, description, description_th, description_en` —— 文档与生产一致。
