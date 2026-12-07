@@ -8944,3 +8944,42 @@ OS-1：**未核对 0 个**（76 个 GET）；WS-1：**未比对 0 个**（105 �
 - vue：**57 文件 / 335 例**全绿。
 - e2e：**261 通过 / 1 skipped**（262 例，14.5 分钟）。
 
+
+### 84.18 生产实测又抓到两类测试环境打不到的码：429 与 503
+
+84.17 的错误路径门禁是在**测试环境**里探的（`NODE_ENV=test`），有两类码它天然打不到 —— 而生产验证时实测到了：
+
+```
+POST /api/users/forgot-password  →  503  code=SMS_NOT_CONFIGURED
+```
+
+#### 84.18.1 503：生产没配短信通道
+
+`passwordResetController.forgotPassword` 里：`!getPasswordResetStatus().smsConfigured && NODE_ENV === 'production'` → 直接 503（避免先消耗验证码与限流配额才失败）。测试环境不走这条分支，所以门禁探不到。
+
+→ 两个找回密码接口（`/api/users/forgot-password`、`/api/auth/forgot-password`）的 `errorStatuses` 从 `[428]` 补成 `[428, 503]`。
+
+#### 84.18.2 429：其实是**全局**的
+
+本来想按「哪些路由挂了限流器」逐个补 429，扫描时发现 `src/server/app.js:267` 是：
+
+```
+app.use('/api', globalLimiter)
+```
+
+—— **每个** API 操作都可能被限流（另外登录类还有 `loginLimiter`、导出类有 `exportLimiter`、游客下单有 `guestOrderGuard` 的 429、导出并发闸也有 429）。逐个登记既啰嗦又容易漏。
+
+→ 生成器把 **429 作为默认错误码**写进每个操作（描述：请求过于频繁（限流））；个别接口的额外码仍走 `errorStatuses`。
+
+#### 84.18.3 新增静态门禁 OE-4
+
+- 每个操作都必须登记 429（对应 `app.use('/api', globalLimiter)` 这条事实 —— 以后谁把全局限流拆了或改了挂载点，这条会提醒同步文档）。
+- `errorStatuses` 里只允许出现已知码（409 / 422 / 428 / 429 / 503）。
+
+#### 84.18.4 回归
+
+- api：**224 文件 / 1628 例**全绿（含新增 `OE-4`）。
+- integration：**13 文件 / 105 例**全绿。
+- vue：**57 文件 / 335 例**全绿。
+- e2e：**261 通过 / 1 skipped**（262 例，14.0 分钟）。
+

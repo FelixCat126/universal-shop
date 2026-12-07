@@ -3461,6 +3461,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -3554,6 +3564,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -3619,6 +3639,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -3711,6 +3741,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -3820,6 +3860,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -3907,6 +3957,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -4019,6 +4079,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -4150,6 +4220,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -4215,6 +4295,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -4363,6 +4453,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -4447,6 +4547,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -4561,6 +4671,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -4683,6 +4803,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -4838,6 +4968,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -5026,6 +5166,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -5184,6 +5334,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -5249,6 +5409,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -5423,6 +5593,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -5532,6 +5712,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -5659,6 +5849,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -5805,6 +6005,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -5870,6 +6080,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -6041,6 +6261,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -6185,6 +6415,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -6294,6 +6534,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -6461,6 +6711,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -6597,6 +6857,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -6683,6 +6953,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -6825,6 +7105,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -6907,6 +7197,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -6973,6 +7273,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -7075,6 +7385,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -7153,6 +7473,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -7224,6 +7554,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -7374,6 +7714,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -7487,6 +7837,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -7615,6 +7975,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -7720,6 +8090,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -7840,6 +8220,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -8059,6 +8449,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -8223,6 +8623,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -8317,6 +8727,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -8374,6 +8794,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -8595,6 +9025,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -8660,6 +9100,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -8809,6 +9259,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -8906,6 +9366,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -9036,6 +9506,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -9150,6 +9630,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -9321,6 +9811,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -9440,6 +9940,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -9497,6 +10007,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -9612,6 +10132,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -9737,6 +10267,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -9802,6 +10342,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -9939,6 +10489,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -10030,6 +10590,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -10087,6 +10657,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -10317,6 +10897,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -10395,6 +10985,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -10564,6 +11164,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -10661,6 +11271,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -10786,6 +11406,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -10903,6 +11533,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -11007,6 +11647,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -11072,6 +11722,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -11189,6 +11849,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -11291,6 +11961,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -11434,6 +12114,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -11499,6 +12189,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -11622,6 +12322,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -11727,6 +12437,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -11898,6 +12618,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -11985,6 +12715,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -12134,6 +12874,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -12248,6 +12998,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -12344,6 +13104,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -12456,6 +13226,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -12591,6 +13371,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -12692,6 +13482,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -12843,6 +13643,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -12940,6 +13750,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -13063,6 +13883,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -13160,6 +13990,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -13297,6 +14137,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -13394,6 +14244,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -13451,6 +14311,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -13675,6 +14545,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -13780,6 +14660,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -13899,6 +14789,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -14026,6 +14926,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -14170,6 +15080,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -14281,6 +15201,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -14415,6 +15345,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -14480,6 +15420,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -14570,6 +15520,26 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "依赖的外部服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -14643,6 +15613,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -14699,6 +15679,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -14772,6 +15762,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -14874,6 +15874,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -14938,6 +15948,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -15023,6 +16043,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -15165,6 +16195,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -15243,6 +16283,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -15343,6 +16393,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -15399,6 +16459,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -15472,6 +16542,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -15572,6 +16652,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -15638,6 +16728,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -15773,6 +16873,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -15838,6 +16948,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -15981,6 +17101,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -16137,6 +17267,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -16193,6 +17333,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -16279,6 +17429,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -16379,6 +17539,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -16444,6 +17614,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -16560,6 +17740,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -16717,6 +17907,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -16811,6 +18011,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -16971,6 +18181,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -17046,6 +18266,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -17188,6 +18418,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -17253,6 +18493,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -17351,6 +18601,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -17435,6 +18695,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -17602,6 +18872,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -17688,6 +18968,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -17782,6 +19072,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -17905,6 +19205,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -17992,6 +19302,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -18101,6 +19421,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -18233,6 +19563,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -18347,6 +19687,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -18442,6 +19792,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -18523,6 +19883,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -18660,6 +20030,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -18725,6 +20105,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -18871,6 +20261,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -18958,6 +20358,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -19082,6 +20492,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -19174,6 +20594,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -19289,6 +20719,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -19474,6 +20914,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -19601,6 +21051,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -19688,6 +21148,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -19802,6 +21272,16 @@
           },
           "409": {
             "description": "状态冲突（当前状态不允许该操作）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -19990,6 +21470,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -20058,6 +21548,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -20146,6 +21646,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -20294,6 +21804,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -20410,6 +21930,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -20475,6 +22005,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -20599,6 +22139,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -20731,6 +22281,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -20818,6 +22378,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -20967,6 +22537,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -21065,6 +22645,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -21220,6 +22810,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -21333,6 +22933,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -21455,6 +23065,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -21526,6 +23146,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -21764,6 +23394,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -21886,6 +23526,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -22022,6 +23672,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -22136,6 +23796,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -22201,6 +23871,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -22315,6 +23995,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -22378,6 +24068,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -22434,6 +24134,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -22563,6 +24273,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -22673,6 +24393,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -22776,6 +24506,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -22906,6 +24646,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -23067,6 +24817,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -23139,6 +24899,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -23204,6 +24974,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -23294,6 +25074,26 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "依赖的外部服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -23367,6 +25167,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -23423,6 +25233,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -23496,6 +25316,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -23598,6 +25428,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -23662,6 +25502,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -23747,6 +25597,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -23889,6 +25749,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -23967,6 +25837,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -24067,6 +25947,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -24123,6 +26013,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -24196,6 +26096,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -24296,6 +26206,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -24362,6 +26282,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {
@@ -24497,6 +26427,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "x-schema": "defined",
@@ -24562,6 +26502,16 @@
           },
           "404": {
             "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
             "content": {
               "application/json": {
                 "schema": {

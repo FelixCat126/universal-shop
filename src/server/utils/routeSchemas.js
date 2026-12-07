@@ -2745,7 +2745,7 @@ export const ROUTE_SCHEMAS = {
     response: ref('SuccessEnvelope')
   },
   'GET /api/users/check-phone/:phone': { response: ref('PhoneExistsEnvelope') },
-  'POST /api/users/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope'), errorStatuses: [428] },
+  'POST /api/users/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope'), errorStatuses: [428, 503] },
   'POST /api/users/reset-password': { request: ref('ResetPasswordRequest'), response: ref('SuccessEnvelope') },
   'GET /api/users/points/balance': { response: env('UserPointBalance') },
   'GET /api/users/points/transactions': { response: envelopeSchema(UserPointTransactionList) },
@@ -2816,7 +2816,7 @@ export const ROUTE_SCHEMAS = {
     response: ref('SuccessEnvelope')
   },
   'GET /api/auth/check-phone/:phone': { response: ref('PhoneExistsEnvelope') },
-  'POST /api/auth/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope'), errorStatuses: [428] },
+  'POST /api/auth/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope'), errorStatuses: [428, 503] },
   'POST /api/auth/reset-password': { request: ref('ResetPasswordRequest'), response: ref('SuccessEnvelope') },
   'GET /api/auth/points/balance': { response: env('UserPointBalance') },
   'GET /api/auth/points/transactions': { response: envelopeSchema(UserPointTransactionList) },

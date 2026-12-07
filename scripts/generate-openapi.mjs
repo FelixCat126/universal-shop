@@ -154,6 +154,12 @@ for (const route of routes) {
         description: '资源不存在',
         content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
       },
+      // 第 92 轮：app.js 里 app.use('/api', globalLimiter) —— **每个** API 操作都可能被限流，
+      // 所以 429 是全局默认码（生产实测 + 代码确认），不是个别接口才有的。
+      429: {
+        description: '请求过于频繁（限流）',
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+      },
       // 按接口登记的额外错误码（errorStatuses）：409 状态冲突 / 428 需要验证码 / 429 限流 / 503 暂不可用。
       ...Object.fromEntries((registered?.errorStatuses || []).map(code => [code, {
         description: EXTRA_ERROR_DESCRIPTIONS[code] || '错误',

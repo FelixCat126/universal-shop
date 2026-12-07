@@ -236,4 +236,31 @@ describe('OpenAPI 错误路径契约', () => {
     }
     expect(bad, '白名单有问题：\n' + bad.join('\n')).toEqual([])
   })
+
+  it('OE-4 每个操作都必须登记 429（/api 全局限流）；errorStatuses 只能用已知码', () => {
+    const doc = readOpenApi()
+    const KNOWN = new Set([409, 422, 428, 429, 503])
+    const problems = []
+    for (const [p, item] of Object.entries(doc.paths || {})) {
+      for (const [m, op] of Object.entries(item)) {
+        if (!['get', 'post', 'put', 'patch', 'delete'].includes(m)) continue
+        const key = m.toUpperCase() + ' ' + p.replace(/\{([^}]+)\}/g, ':$1')
+        const codes = Object.keys(op.responses || {})
+        if (!codes.includes('429')) {
+          problems.push(key + ' 没登记 429 —— app.js 里 app.use(\'/api\', globalLimiter) 对所有 API 生效')
+        }
+      }
+    }
+    expect(problems, '限流状态码没登记全：\n' + problems.join('\n')).toEqual([])
+
+    const routeSrc = fs.readFileSync(path.join(ROOT, 'src/server/utils/routeSchemas.js'), 'utf8')
+    const bad = []
+    for (const m of routeSrc.matchAll(/errorStatuses:\s*\[([^\]]*)\]/g)) {
+      for (const raw of m[1].split(',').map(s => s.trim()).filter(Boolean)) {
+        const code = Number(raw)
+        if (!KNOWN.has(code)) bad.push('errorStatuses 里出现了未知状态码 ' + raw)
+      }
+    }
+    expect(bad, 'errorStatuses 有问题：\n' + bad.join('\n')).toEqual([])
+  })
 })
