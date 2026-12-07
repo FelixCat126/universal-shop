@@ -102,7 +102,7 @@ export interface OrderItem {
  * 下单结果：订单本体；游客下单时可能附带账号信息
  */
 export interface OrderCreateResponse {
-  order: Order
+  order: OrderWithItems
   deduplicated?: boolean
   user?: User
   token?: string
@@ -114,7 +114,9 @@ export interface OrderCreateResponse {
  * 订单（含订单行）
  */
 export interface OrderWithItems extends Order {
-  items?: OrderItem[]
+  items?: {
+  product?: Product
+}[]
 }
 
 /**
@@ -877,7 +879,9 @@ export type OrderDetail = {
   created_at: string
   updated_at: string
 } & {
-  items?: OrderItem[]
+  items?: {
+  product?: Product
+}[]
   user?: {
     id?: number
     nickname?: string

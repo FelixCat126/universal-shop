@@ -8727,3 +8727,51 @@ PN-6 为什么必要：单元测试跑在**没有 PORT** 的环境里，PN-5 永
 - 接口契约：**8/8**；类型验证：**全部通过**。
 - 服务器上已发布的 `docs/openapi.json` 直接读出来核对：`POST /api/products` 与 `POST /api/orders` 的 codes 是 `201/400/401/403/404`；调整库存的 data 是 `oldStock,newStock,product`；批量操作是 `affected`；启用/禁用用户的请求体是 `is_active` —— 文档与生产运行时一致。
 - 服务器 `/tmp` 里本轮用过的令牌脚本已清理。
+
+### 84.14 把两个门禁的比对深度推到 data.items[].product 以下
+
+**起点**：84.13 结尾留的那条 —— 「深层嵌套结构（`data.items[].product` 这一层以下）仍未比对」。
+
+#### 84.14.1 比对器从「两层」改成**递归**
+
+`tests/api/helpers/responseShapeCompare.js`：
+
+- 对象比键集合、数组比**第一个元素**；只要文档登记了下一层的 `properties` / `items` 就继续往下。
+- 容器类型也核对：文档说 `object`、运行时给数组（或反之）同样算不一致。
+- 停止条件：① 裸对象（文档没写里面有什么）不比；② 超过 `MAX_DEPTH = 6` 记进 `skipped`（不静默丢弃）；③ 同一条路径上重复出现同一个 `$ref`（自引用 schema）就停止递归，防死循环。
+- 例外的 `level` 从 `data` / `data[]` 改成**路径**：`data.items[]`、`data.items[].product`……
+- OS-1 的循环也换成同一份 `compareResponse` —— 两个门禁从此只有一份实现。
+
+#### 84.14.2 深度比对抓到的真实文档错误
+
+| 问题 | 涉及接口 | 修复 |
+|---|---|---|
+| 管理端组合包组件行的时间戳是**驼峰** `createdAt` / `updatedAt`，文档写的是蛇形 | `GET /api/admin/bundles` | 改 `AdminBundleItemRow` |
+| 订单行的 `items[]` 一律带**商品快照** `product`（控制器 `include: [{ model: Product, as: 'product', paranoid: false }]`） | `GET /api/orders/:id`、`GET /api/admin/orders/:id`、`POST /api/orders`、`POST /api/orders/:id/cancel`、`POST /api/orders/:id/confirm-online-payment`、`PUT /api/admin/orders/:id/status` | 新增 `OrderItemWithProduct`，三处 `arrayOf('OrderItem')` 统一换掉 |
+| 下单响应的 `order` 带 `items`（以前写的是裸 `Order`） | `POST /api/orders` | `order: ref('OrderWithItems')` |
+| 改购物车数量回带的商品快照是**完整 Product 行**（`alias` / 多语言描述 / 时间戳都有），而 `CartRow` 那种裁剪快照是 `GET /api/cart` 的口径 | `PUT /api/cart/:id` | 新增 `CartWithProduct` |
+
+#### 84.14.3 顺手修掉的两个门禁自身问题
+
+- **`resolveSchema` 遇到 `$ref` 就直接返回组件，同级字段被丢掉** —— routeSchemas 里常见的 `{ ...ref('Product'), properties: {...} }` 写法，那些补充声明以前永远不被核对。现在合并同级的 `properties` / `items` / `allOf`。
+- **OS-1 的三条例外是死条款**：`GET /api/products` 的 `data` 是对象、列表在 `data.products` 里，而例外写的是 `level: 'data[]'` —— 深度比对之后路径变成 `data.products[]`，已改。
+
+#### 84.14.4 夹具补订单行（否则深层比对会被跳过）
+
+以前两个门禁的订单夹具**没有订单行** → `items[]` 是空数组 → 比对器只能记「空数组，核不了元素字段」。现在夹具都给订单建了订单行，`items[].product` 这一层才真正被核对到。
+
+仍然只能跳过的：`GET /api/coupons/available` 的 `data.list` 与 `GET /api/system-config` 的 `data.sms_policy.events`（夹具里是空数组）。
+
+#### 84.14.5 反向验证
+
+往 `OrderItemWithProduct.product` 的 `properties` 里注入一个后端不返回的字段 → **两个门禁同时红**（2 个 GET + 4 个写接口），恢复后全绿。
+
+值得记一笔：第一次注入写错了位置（写成 schema 的同级键，而不是 `properties` 里的属性），门禁**没红** —— 顺着这条线查出并修掉了「`$ref` 同级字段被丢弃」那个漏洞。
+
+#### 84.14.6 回归
+
+- api：**223 文件 / 1624 例**全绿。
+- integration：**13 文件 / 105 例**全绿。
+- vue：**57 文件 / 335 例**全绿。
+- e2e：**261 通过 / 1 skipped**（262 例，14.1 分钟）。
+

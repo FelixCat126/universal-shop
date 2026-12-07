@@ -55,6 +55,22 @@ const ref = name => ({ $ref: `#/components/schemas/${name}` })
 /** 数组包装 */
 const arrayOf = name => ({ type: 'array', items: ref(name) })
 
+const OrderItemWithProduct = {
+  allOf: [
+    ref('OrderItem'),
+    {
+      type: 'object',
+      properties: {
+        product: {
+          ...ref('Product'),
+          description: '商品完整快照（订单接口一律 include product，且 paranoid: false，已删商品也在）'
+        }
+      }
+    }
+  ],
+  description: '订单行（含商品快照）'
+}
+
 /* ------------------------------------------------------------------ */
 /* 响应形状（局部常量）                                               */
 /* ------------------------------------------------------------------ */
@@ -334,7 +350,7 @@ const AdminOrderDetail = {
     {
       type: 'object',
       properties: {
-        items: arrayOf('OrderItem'),
+        items: { type: 'array', items: OrderItemWithProduct },
         user: {
           type: 'object',
           nullable: true,
@@ -643,8 +659,8 @@ const AdminBundleItemRow = {
     bundle_id: { type: 'integer' },
     product_id: { type: 'integer' },
     quantity: { type: 'integer' },
-    created_at: { type: 'string', format: 'date-time' },
-    updated_at: { type: 'string', format: 'date-time' },
+    createdAt: { type: 'string', format: 'date-time' },
+    updatedAt: { type: 'string', format: 'date-time' },
     product: {
       type: 'object',
       nullable: true,
@@ -908,7 +924,7 @@ export const COMPONENT_SCHEMAS = {
     type: 'object',
     description: '下单结果：订单本体；游客下单时可能附带账号信息',
     properties: {
-      order: ref('Order'),
+      order: ref('OrderWithItems'),
       deduplicated: { type: 'boolean', description: '命中幂等键：返回的是已存在的订单' },
       user: ref('User'),
       token: {
@@ -927,7 +943,7 @@ export const COMPONENT_SCHEMAS = {
       {
         type: 'object',
         properties: {
-          items: arrayOf('OrderItem')
+          items: { type: 'array', items: OrderItemWithProduct }
         }
       }
     ],
@@ -1494,7 +1510,7 @@ export const COMPONENT_SCHEMAS = {
       {
         type: 'object',
         properties: {
-          items: arrayOf('OrderItem'),
+          items: { type: 'array', items: OrderItemWithProduct },
           user: {
             type: 'object',
             nullable: true,
@@ -1714,6 +1730,24 @@ const BundleWithItemsResult = {
 }
 
 
+const CartWithProduct = {
+  allOf: [
+    ref('Cart'),
+    {
+      type: 'object',
+      properties: {
+        product: {
+          ...ref('Product'),
+          description: '商品完整快照（本接口回带整行，含 alias / 多语言描述 / 时间戳；GET /api/cart 那种裁剪快照见 CartRow）'
+        }
+      }
+    }
+  ],
+  description: '购物车行（带完整商品快照）'
+}
+
+
+
 const env = name => envelopeSchema(ref(name))
 /** 数组信封 */
 const envArray = name => envelopeSchema(arrayOf(name))
@@ -1914,7 +1948,7 @@ export const ROUTE_SCHEMAS = {
   /* ---------------- 购物车 ---------------- */
   'GET /api/cart': { response: envArray('CartRow') },
   'POST /api/cart': { request: ref('CartAddRequest'), response: env('Cart') },
-  'PUT /api/cart/:id': { request: ref('CartAddRequest'), response: env('CartRow') },
+  'PUT /api/cart/:id': { request: ref('CartAddRequest'), response: envelopeSchema(CartWithProduct) },
   'DELETE /api/cart/:id': { response: ref('SuccessEnvelope') },
 
   /* ---------------- 站内通知 ---------------- */

@@ -36,7 +36,7 @@ import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 import { seedSystemConfigBaseline, seedRegionsBaseline } from '../setup/test-baseline.js'
-import { ENVELOPE_FIELDS, toOpenApiPath, resolveSchema, makeShapeChecker } from './helpers/responseShapeCompare.js'
+import { toOpenApiPath, resolveSchema, makeShapeChecker } from './helpers/responseShapeCompare.js'
 
 const ROOT = path.resolve(__dirname, '../..')
 
@@ -57,7 +57,8 @@ const INJECT = process.env.OPENAPI_SHAPE_INJECT === '1'
 const SHAPE_EXCEPTIONS = [
   {
     op: 'GET /api/products',
-    level: 'data[]',
+    // 第 88 轮：深度比对后路径变了 —— data 是对象，列表在 data.products 里
+    level: 'data.products[]',
     key: 'category',
     kind: 'conditional',
     reason: '商品没有挂分类时后端不下发这个键',
@@ -65,7 +66,8 @@ const SHAPE_EXCEPTIONS = [
   },
   {
     op: 'GET /api/products',
-    level: 'data[]',
+    // 第 88 轮：深度比对后路径变了 —— data 是对象，列表在 data.products 里
+    level: 'data.products[]',
     key: 'image_url',
     kind: 'conditional',
     reason: 'image 为空时后端不下发这个键（image_url 是它的别名）',
@@ -73,7 +75,8 @@ const SHAPE_EXCEPTIONS = [
   },
   {
     op: 'GET /api/products',
-    level: 'data[]',
+    // 第 88 轮：深度比对后路径变了 —— data 是对象，列表在 data.products 里
+    level: 'data.products[]',
     key: 'delisted',
     kind: 'conditional',
     reason: '只有管理端令牌才返回"是否已下架"',
@@ -102,6 +105,22 @@ const SHAPE_EXCEPTIONS = [
     key: 'delisted',
     reason: '只有管理端令牌才返回"是否已下架"',
     reviewBy: '2027-03-31'
+  },
+  {
+    op: 'GET /api/orders/:id',
+    level: 'data.items[].product',
+    key: 'image_url',
+    kind: 'extra',
+    reason: '订单详情的商品快照会额外回带 image_url（image 非空时；订单行里的 product 是完整 Product 行 + 这个别名）',
+    reviewBy: '2027-06-30'
+  },
+  {
+    op: 'GET /api/admin/orders/:id',
+    level: 'data.items[].product',
+    key: 'image_url',
+    kind: 'extra',
+    reason: '管理端订单详情的商品快照会额外回带 image_url（image 非空时）',
+    reviewBy: '2027-06-30'
   },
   {
     op: 'GET /api/system-config',
@@ -119,7 +138,6 @@ const SHAPE_EXCEPTIONS = [
  * 共用同一份实现，避免两边漂移成"一边严一边松"。
  */
 const checker = makeShapeChecker(SHAPE_EXCEPTIONS)
-const { isExcepted, compareLevel, compareTypes } = checker
 
 /** 读一次生成好的契约文档 */
 function readOpenApi () {
@@ -139,7 +157,7 @@ const ids = {}
  */
 async function makeFixtures () {
   const {
-    Administrator, User, Product, ProductCategory, Partner, Order, Address, Cart, Notification,
+    Administrator, User, Product, ProductCategory, Partner, Order, OrderItem, Address, Cart, Notification,
     CouponTemplate, UserCoupon, AfterSale, OperationLog, AuditLog, UserPointBalance, PointTransaction,
     PaymentReconciliationRecord, PartnerOrder, PartnerOrderItem, PartnerAddress, Bundle, BundleItem,
     Promotion, ExportJob, SystemConfig
@@ -174,6 +192,7 @@ async function makeFixtures () {
 
   const order = await Order.create(TestDataFactory.createOrder(user.id))
   ids.orderId = order.id
+  await OrderItem.create(TestDataFactory.createOrderItem(order.id, product.id))
 
   const address = await Address.create(await TestDataFactory.createAddress(user.id))
   ids.addressId = address.id
@@ -422,72 +441,10 @@ describe('OpenAPI 响应形状 ↔ 真实响应', () => {
 
       checked.push(target.op)
 
-      // 顶层
-      const topDeclared = Object.keys(declared.properties).filter(k => !ENVELOPE_FIELDS.has(k))
-      const topReal = Object.keys(body)
-      for (const key of topDeclared) {
-        if (isExcepted({ op: target.op, level: 'top' }, key, 'conditional')) continue
-        if (!topReal.includes(key)) {
-          problems.push(target.op + ' 顶层 ' + key + ' 文档声明了，但真实响应里没有')
-        }
-      }
-      for (const key of topReal) {
-        if (isExcepted({ op: target.op, level: 'top' }, key, 'extra')) continue
-        if (!ENVELOPE_FIELDS.has(key) && !topDeclared.includes(key)) {
-          problems.push(target.op + ' 顶层 ' + key + ' 真实响应里有，但文档没声明')
-        }
-      }
-
-      // 顶层类型
-      problems.push(...compareTypes(declared.properties, body, {
-        op: target.op,
-        level: 'top',
-        label: target.op + ' 顶层',
-        schemas
-      }))
-
-      // data 层
-      if (!('data' in body)) continue
-      const dataDeclared = resolveSchema(declared.properties.data, schemas)
-      const realData = body.data
-      if (Array.isArray(realData)) {
-        if (!realData.length) {
-          skipped.push(target.op + '（data 是空数组，核不了元素字段）')
-          continue
-        }
-        const itemSchema = resolveSchema(dataDeclared?.items, schemas)
-        if (!itemSchema || !itemSchema.properties) {
-          skipped.push(target.op + '（data 是数组，但文档没登记元素 schema）')
-          continue
-        }
-        problems.push(...compareLevel(itemSchema.properties, realData[0], {
-          op: target.op,
-          level: 'data[]',
-          label: target.op + ' data[]'
-        }))
-        problems.push(...compareTypes(itemSchema.properties, realData[0], {
-          op: target.op,
-          level: 'data[]',
-          label: target.op + ' data[]',
-          schemas
-        }))
-      } else if (realData && typeof realData === 'object') {
-        if (!dataDeclared || !dataDeclared.properties) {
-          skipped.push(target.op + '（data 是对象，但文档没登记 data 的 schema）')
-          continue
-        }
-        problems.push(...compareLevel(dataDeclared.properties, realData, {
-          op: target.op,
-          level: 'data',
-          label: target.op + ' data'
-        }))
-        problems.push(...compareTypes(dataDeclared.properties, realData, {
-          op: target.op,
-          level: 'data',
-          label: target.op + ' data',
-          schemas
-        }))
-      }
+      // 顶层 + data 层 + 逐层往下（口径见 helpers/responseShapeCompare.js）
+      const cmp = checker.compareResponse({ op: target.op, declared, body, schemas })
+      problems.push(...cmp.problems)
+      skipped.push(...cmp.skipped)
     }
 
     console.log('已核对 ' + checked.length + ' 个 GET 操作')

@@ -447,7 +447,7 @@
         "description": "下单结果：订单本体；游客下单时可能附带账号信息",
         "properties": {
           "order": {
-            "$ref": "#/components/schemas/Order"
+            "$ref": "#/components/schemas/OrderWithItems"
           },
           "deduplicated": {
             "type": "boolean",
@@ -484,7 +484,21 @@
               "items": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/OrderItem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OrderItem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "product": {
+                          "$ref": "#/components/schemas/Product",
+                          "description": "商品完整快照（订单接口一律 include product，且 paranoid: false，已删商品也在）"
+                        }
+                      }
+                    }
+                  ],
+                  "description": "订单行（含商品快照）"
                 }
               }
             }
@@ -3286,7 +3300,21 @@
               "items": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/OrderItem"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OrderItem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "product": {
+                          "$ref": "#/components/schemas/Product",
+                          "description": "商品完整快照（订单接口一律 include product，且 paranoid: false，已删商品也在）"
+                        }
+                      }
+                    }
+                  ],
+                  "description": "订单行（含商品快照）"
                 }
               },
               "user": {
@@ -4857,11 +4885,11 @@
                                         "quantity": {
                                           "type": "integer"
                                         },
-                                        "created_at": {
+                                        "createdAt": {
                                           "type": "string",
                                           "format": "date-time"
                                         },
-                                        "updated_at": {
+                                        "updatedAt": {
                                           "type": "string",
                                           "format": "date-time"
                                         },
@@ -8656,7 +8684,21 @@
                             "items": {
                               "type": "array",
                               "items": {
-                                "$ref": "#/components/schemas/OrderItem"
+                                "allOf": [
+                                  {
+                                    "$ref": "#/components/schemas/OrderItem"
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "product": {
+                                        "$ref": "#/components/schemas/Product",
+                                        "description": "商品完整快照（订单接口一律 include product，且 paranoid: false，已删商品也在）"
+                                      }
+                                    }
+                                  }
+                                ],
+                                "description": "订单行（含商品快照）"
                               }
                             },
                             "user": {
@@ -16308,7 +16350,21 @@
                       "description": "错误码（失败时可选）"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/CartRow"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Cart"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "product": {
+                              "$ref": "#/components/schemas/Product",
+                              "description": "商品完整快照（本接口回带整行，含 alias / 多语言描述 / 时间戳；GET /api/cart 那种裁剪快照见 CartRow）"
+                            }
+                          }
+                        }
+                      ],
+                      "description": "购物车行（带完整商品快照）"
                     }
                   },
                   "required": [

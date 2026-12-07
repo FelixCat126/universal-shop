@@ -146,7 +146,7 @@ function readOpenApi () {
 
 async function makeFixtures () {
   const {
-    Administrator, User, Product, ProductCategory, Partner, Order, Address, Cart, Notification,
+    Administrator, User, Product, ProductCategory, Partner, Order, OrderItem, Address, Cart, Notification,
     CouponTemplate, UserCoupon, AfterSale, PaymentReconciliationRecord, PartnerOrder,
     PartnerOrderItem, PartnerAddress, Bundle, BundleItem, Promotion, ExportJob, SystemConfig,
     UserPointBalance
@@ -261,6 +261,9 @@ async function makeFixtures () {
   // 取消订单要一个**没被其它步骤动过**的 pending 单
   const order4 = await Order.create(TestDataFactory.createOrder(user.id, { status: 'pending' }))
   ids.order4Id = order4.id
+  for (const oid of [order1.id, order2.id, order3.id, order4.id]) {
+    await OrderItem.create(TestDataFactory.createOrderItem(oid, product.id))
+  }
 
   const afterSale = await AfterSale.create({
     order_id: order1.id, user_id: user.id, type: 'refund', reason: '写门禁', status: 'pending'
