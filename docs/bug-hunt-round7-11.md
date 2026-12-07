@@ -8983,3 +8983,13 @@ app.use('/api', globalLimiter)
 - vue：**57 文件 / 335 例**全绿。
 - e2e：**261 通过 / 1 skipped**（262 例，14.0 分钟）。
 
+
+#### 84.18.5 部署与生产验证
+
+- 部署 `DEPLOY_EXIT=0`：`current → releases/20261207144213-5bf6b8c`（回滚目标 `releases/20261207141926-d9d88fd`），部署内回归门禁「✅ 回归通过」，健康检查 `/readyz 200 OK，ready:true`。
+- `.release-info`：`commit=5bf6b8c`；服务器 `/tmp` 里本轮用过的令牌脚本已清理。
+- 生产巡检：**15 项全部正常**（仅「未配置：异地备份」如实提示）；接口契约 **8/8**；类型验证全部通过。
+- **生产错误路径实测**（这轮新加的核对）：
+  - `POST /api/users/forgot-password` → `503 SMS_NOT_CONFIGURED`（现在文档里有 503 了）；
+  - `POST /api/users/register` 空 body → `400`，错误体带 `details`，首条 `field=nickname`（现在文档里有 `details` 了）。
+- 服务器上已发布的 `docs/openapi.json` 直接读出来核对：`ErrorEnvelope` 的键是 `success, message, code, details, field`；找回密码的 codes 是 `200/400/401/403/404/428/429/503`；`GET /api/products` 的 codes 是 `200/400/401/403/404/429` —— 文档与生产一致。
