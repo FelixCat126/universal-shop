@@ -103,7 +103,8 @@ const SCALARS = ['string', 'number', 'integer', 'boolean']
  *
  * @param {Array<{op:string, level:string, key:string, kind:string, reason:string, reviewBy:string}>} exceptions
  */
-export function makeShapeChecker (exceptions = []) {
+export function makeShapeChecker (exceptions = [], options = {}) {
+  const { requireDeclared = true } = options
   /** 这个键在当前上下文里是否命中白名单 */
   const isExcepted = (ctx, key, kind) => exceptions.some(e =>
     e.op === ctx.op &&
@@ -179,8 +180,10 @@ export function makeShapeChecker (exceptions = []) {
       const declaredKeys = Object.keys(props)
       const realKeys = Object.keys(realValue)
 
+      const requiredKeys = Array.isArray(declared.required) ? declared.required : []
       for (const key of declaredKeys) {
         if (isExcepted({ op: ctx.op, level: ctx.path }, key, 'conditional')) continue
+        if (!requireDeclared && !requiredKeys.includes(key)) continue
         if (!realKeys.includes(key)) {
           ctx.problems.push(label + '.' + key + ' 文档声明了，但真实响应里没有')
         }

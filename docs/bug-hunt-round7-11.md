@@ -8884,3 +8884,63 @@ OS-1：**未核对 0 个**（76 个 GET）；WS-1：**未比对 0 个**（105 �
 - `.release-info`：`commit=03ef7e9`；服务器 `/tmp` 里本轮用过的令牌脚本已清理。
 - 生产巡检：**15 项全部正常**（仅「未配置：异地备份」如实提示）；接口契约 **8/8**；类型验证全部通过。
 - 服务器上已发布的 `docs/openapi.json` 直接读出来核对：合作方导入的 `invalid` 元素是 `rowNumber, login, display_name, id, errors`、`valid` 元素是 `rowNumber, action, login, display_name, account_kind, discount_percent`；批量补文案的 `updated` 元素是 `id, name_th, description, description_th, description_en` —— 文档与生产一致。
+
+### 84.17 再检测一轮：把**错误路径**也纳入门禁
+
+**这一轮换了方向**：前面几轮都在核对**成功**响应，错误路径（4xx / 5xx）从来没被核对过 —— 而这恰好是最容易藏问题的地方。
+
+#### 84.17.1 新门禁 `tests/api/openapiErrorResponseShape.test.js`（OE-1 ~ OE-3）
+
+每个操作打两枪：
+
+- A. **不带令牌**（该要鉴权的会 401）
+- B. **带对应端令牌 + 空 body / 不存在的 id**（该校验的会 4xx）
+
+另加 4 个**定向探针**去打那两枪打不到的码：找回密码不带验证码（428）、合作方订单状态冲突（409）、导出任务进行中删除（409）。
+
+| 用例 | 内容 |
+|---|---|
+| OE-1 | 非 2xx 响应：① **不得是 5xx**；② 状态码必须在该操作的文档里登记过；③ 错误体与 `ErrorEnvelope` **深度比对**（键集合 + 标量类型 + `details[]` 元素） |
+| OE-2 | 例外表必须指向真实存在的操作，且带 reason + reviewBy |
+| OE-3 | 错误体额外键 / 形状例外的白名单必须带 reason + reviewBy，且没过期 |
+
+覆盖：**193 个操作全部探到**（含 4 个定向探针），命中 **249 种**错误路径。
+
+#### 84.17.2 抓到的真问题
+
+**① 错误体里有两个文档完全没声明的键**（19 + 2 处）
+
+- `details`：`code=VALIDATION_ERROR` 时的**字段级校验错误**（`[{ field, message }]`）—— 前端靠它把红框标到具体表单项，文档里一个字都没有。
+- `field`：密码策略 / 改密链接等业务校验失败时的机器可读字段。
+
+→ `ErrorEnvelope` 补上这两个键（含 `details[]` 元素的 `field` / `message`），并在 `code` 的说明里写清「不是每个错误都有」。
+
+**② 4 个操作会返回文档里没有的状态码**
+
+| 操作 | 真实状态码 | 文档原来只登记 |
+|---|---|---|
+| `POST /api/users/forgot-password`、`POST /api/auth/forgot-password` | **428**（需要先完成滑块验证码） | 200 / 400 / 401 / 403 / 404 |
+| `POST /api/partner/orders/:id/confirm-payment` | **409**（订单当前状态不允许支付确认） | 同上 |
+| `DELETE /api/admin/export/jobs/:id` | **409**（任务进行中，无法删除） | 同上 |
+
+→ 生成器新增 `errorStatuses` 支持（带说明表），这 4 个操作逐个登记。
+
+**③ 好消息：非法输入没有一处 5xx**（0 处）—— 这条门禁顺手把它钉住了，以后谁写出「脏输入打挂服务」会立刻红。
+
+#### 84.17.3 顺带修的门禁语义
+
+第一版门禁报出 172 条 `error.code 文档声明了，但真实响应里没有` —— 查下来是**我的比对语义过严**：`code` 在 `ErrorEnvelope` 里本来就不是 `required`（中间件抛的 401/403/404 通常只有 `message`），而成功响应门禁的严格口径是「文档声明了就必须出现」。
+
+处理：给 `makeShapeChecker` 加 `requireDeclared` 选项（默认 `true`，**成功响应门禁口径不变**）；错误路径门禁用 `false` —— 只要求 `required` 里列的键必须出现，声明了但没列进 `required` 的键允许缺席（JSON Schema 本来的语义）。
+
+#### 84.17.4 反向验证
+
+把 `POST /api/users/forgot-password` 的 `errorStatuses: [428]` 去掉 → `真实会返回 HTTP 428，但文档只登记了 200 / 400 / 401 / 403 / 404` → 红；恢复后全绿。
+
+#### 84.17.5 回归
+
+- api：**224 文件 / 1627 例**全绿（含新增 `OE-1~OE-3`）。
+- integration：**13 文件 / 105 例**全绿。
+- vue：**57 文件 / 335 例**全绿。
+- e2e：**261 通过 / 1 skipped**（262 例，14.5 分钟）。
+

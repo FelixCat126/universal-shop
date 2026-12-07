@@ -1302,7 +1302,24 @@ export const COMPONENT_SCHEMAS = {
     properties: {
       success: { type: 'boolean', enum: [false] },
       message: { type: 'string', description: '错误说明' },
-      code: { type: 'string', description: '错误码' }
+      code: { type: 'string', description: '错误码（不是每个错误都有：中间件抛的 401/403/404 通常只有 message）' },
+      // 第 91 轮：错误路径门禁（OE-1）抓到 —— 校验失败时还会回带下面两个键，文档以前完全没写。
+      details: {
+        type: 'array',
+        description: '字段级校验错误（code=VALIDATION_ERROR 时出现）：前端据此把红框标到具体表单项',
+        items: {
+          type: 'object',
+          properties: {
+            field: { type: 'string', description: '出错字段路径（如 contact_phone、items[0].quantity）' },
+            message: { type: 'string', description: '可读中文兜底（前端认得这个字段时会用自己的语言替换）' }
+          },
+          required: ['field', 'message']
+        }
+      },
+      field: {
+        type: 'string',
+        description: '机器可读的出错字段（密码策略 / 改密链接等业务校验失败时出现）'
+      }
     },
     required: ['success', 'message']
   },
@@ -2498,7 +2515,7 @@ export const ROUTE_SCHEMAS = {
       required: ['job']
     })
   },
-  'DELETE /api/admin/export/jobs/:id': { response: ref('SuccessEnvelope') },
+  'DELETE /api/admin/export/jobs/:id': { response: ref('SuccessEnvelope'), errorStatuses: [409] },
   // 手动触发清理：清掉过期（7 天前）的已完成/失败任务与残留文件，幂等
   'POST /api/admin/export/jobs/cleanup': {
     response: envelopeSchema({
@@ -2728,7 +2745,7 @@ export const ROUTE_SCHEMAS = {
     response: ref('SuccessEnvelope')
   },
   'GET /api/users/check-phone/:phone': { response: ref('PhoneExistsEnvelope') },
-  'POST /api/users/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope') },
+  'POST /api/users/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope'), errorStatuses: [428] },
   'POST /api/users/reset-password': { request: ref('ResetPasswordRequest'), response: ref('SuccessEnvelope') },
   'GET /api/users/points/balance': { response: env('UserPointBalance') },
   'GET /api/users/points/transactions': { response: envelopeSchema(UserPointTransactionList) },
@@ -2799,7 +2816,7 @@ export const ROUTE_SCHEMAS = {
     response: ref('SuccessEnvelope')
   },
   'GET /api/auth/check-phone/:phone': { response: ref('PhoneExistsEnvelope') },
-  'POST /api/auth/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope') },
+  'POST /api/auth/forgot-password': { request: ref('ForgotPasswordRequest'), response: ref('SuccessEnvelope'), errorStatuses: [428] },
   'POST /api/auth/reset-password': { request: ref('ResetPasswordRequest'), response: ref('SuccessEnvelope') },
   'GET /api/auth/points/balance': { response: env('UserPointBalance') },
   'GET /api/auth/points/transactions': { response: envelopeSchema(UserPointTransactionList) },
@@ -2843,7 +2860,8 @@ export const ROUTE_SCHEMAS = {
   'POST /api/partner/orders': { request: { type: 'object', properties: { partner_address_id: { type: 'integer' }, client_order_key: { type: 'string' }, notes: { type: 'string' }, items: { type: 'array', items: { type: 'object', properties: { product_id: { type: 'integer' }, quantity: { type: 'integer', description: '须满足商品起订量（MOQ）' } }, required: ['product_id', 'quantity'] } } }, required: ['partner_address_id', 'items'] }, response: env('PartnerOrderWithItems'), successStatus: 201 },
   'POST /api/partner/orders/:id/confirm-payment': {
     request: { type: 'object' },
-    response: env('PartnerOrderWithItems')
+    response: env('PartnerOrderWithItems'),
+    errorStatuses: [409]
   },
   'PUT /api/partner/addresses/:id/default': { response: env('PartnerAddress') },
 

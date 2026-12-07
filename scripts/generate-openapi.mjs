@@ -68,6 +68,15 @@ function toOpenApiPath (p) {
   return p.replace(/:([A-Za-z_]\w*)/g, '{$1}')
 }
 
+/** 额外错误码的说明（errorStatuses 用） */
+const EXTRA_ERROR_DESCRIPTIONS = {
+  409: '状态冲突（当前状态不允许该操作）',
+  422: '语义错误',
+  428: '需要先完成验证码',
+  429: '请求过于频繁（限流）',
+  503: '依赖的外部服务暂不可用'
+}
+
 const paths = {}
 for (const route of routes) {
   if (!route.fullPath.startsWith('/api/')) continue // 只收录 API
@@ -144,7 +153,12 @@ for (const route of routes) {
       404: {
         description: '资源不存在',
         content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
-      }
+      },
+      // 按接口登记的额外错误码（errorStatuses）：409 状态冲突 / 428 需要验证码 / 429 限流 / 503 暂不可用。
+      ...Object.fromEntries((registered?.errorStatuses || []).map(code => [code, {
+        description: EXTRA_ERROR_DESCRIPTIONS[code] || '错误',
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+      }]))
     },
     // 没登记 schema 的接口：明确写出来，别让人以为文档覆盖了它
     'x-schema': registered ? 'defined' : 'unknown',
