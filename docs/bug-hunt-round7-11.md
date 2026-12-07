@@ -8783,3 +8783,38 @@ PN-6 为什么必要：单元测试跑在**没有 PORT** 的环境里，PN-5 永
 - 生产巡检：**15 项全部正常**（仅「未配置：异地备份」如实提示）。
 - 接口契约：**8/8**；类型验证：**全部通过**。
 - 服务器上已发布的 `docs/openapi.json` 直接读出来核对：`OrderWithItems.items` 是 `allOf[OrderItem + inline]`，其中 `items[].product` 指向 `Product`；管理端组合包组件行的键是 `id, bundle_id, product_id, quantity, createdAt, updatedAt, product`（驼峰时间戳）—— 文档与生产一致。
+
+### 84.15 给两处「空数组」补非空夹具 —— 深层比对不再有跳过项
+
+**起点**：84.14 结尾留的那条 —— 「仍然只能跳过的：`GET /api/coupons/available` 的 `data.list` 与 `GET /api/system-config` 的 `data.sms_policy.events`（夹具里是空数组）」。
+
+#### 84.15.1 为什么它们是空的
+
+- **可领券列表**：`couponController.available` 的既有契约是「只返回**此刻能领**的券」—— 会过滤掉「已领完」和「我已领过（`claimed_by_me >= per_user`）」的模板。OS-1 的夹具只建了一张券模板，而该用户已经领过一张（`per_user = 1`）→ 列表必然为空。
+- **短信策略事件**：`getBusinessSmsPolicy` 从系统配置 `sms_business_events`（或环境变量 `SMS_BUSINESS_EVENTS`）读事件白名单；`sms_business_enabled` 没开时连默认事件集都不会填 → 空数组。
+
+#### 84.15.2 补的夹具（`tests/api/openapiResponseShape.test.js`）
+
+- 第二张券模板「契约券2」：`active`、在有效期内、`total = 5`、`per_user = 2`，且**该用户没领过** → `data.list` 非空。
+- `SystemConfig.setConfig('sms_business_enabled', 'true', ...)` + `sms_business_events = 'order_shipped,after_sale_reviewed'` → `data.sms_policy.events` 非空。
+
+#### 84.15.3 结果
+
+OS-1：**未核对 0 个**（此前 2 个），76 个 GET 全部逐层比完；两个门禁都全绿 —— 这两处的文档本来就是对的，**没有需要修的文档错误**。
+
+#### 84.15.4 反向验证（证明不是「跳过」变成「恒真」）
+
+| 注入 | 门禁结果 |
+|---|---|
+| 把 `sms_policy.events` 的元素类型从 `string` 改成 `object` | `GET /api/system-config data.sms_policy.events[] 文档声明 object，真实响应是 string（"order_shipped"）` → 红 |
+| 往 `CouponAvailableItem` 注入一个后端不返回的字段 | `GET /api/coupons/available data.list[].__fx_reverse__ 文档声明了，但真实响应里没有` → 红 |
+
+两处恢复后全绿，`docs/openapi.json` 与 `src/types/api.d.ts` 重新生成后 `--check` 通过。
+
+#### 84.15.5 回归
+
+- api：**223 文件 / 1624 例**全绿。
+- integration：**13 文件 / 105 例**全绿。
+- vue：**57 文件 / 335 例**全绿。
+- e2e：**261 通过 / 1 skipped**（262 例，14.3 分钟）。
+

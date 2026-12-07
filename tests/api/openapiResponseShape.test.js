@@ -215,6 +215,19 @@ async function makeFixtures () {
     status: 'active'
   })
   ids.templateId = template.id
+
+  await CouponTemplate.create({
+    name: '契约券2',
+    amount: 20,
+    min_spend: 200,
+    total: 5,
+    per_user: 2,
+    valid_from: new Date(Date.now() - 86400000),
+    valid_to: new Date(Date.now() + 86400000),
+    scope: { type: 'all', ids: [] },
+    status: 'active'
+  })
+
   await UserCoupon.create({
     template_id: template.id,
     user_id: user.id,
@@ -273,6 +286,9 @@ async function makeFixtures () {
   }))
   ids.systemConfigKey = 'probe_key'
   await seedSystemConfigBaseline()
+  await SystemConfig.setConfig('sms_business_enabled', 'true', 'text', '业务短信总开关')
+  await SystemConfig.setConfig('sms_business_events', 'order_shipped,after_sale_reviewed', 'text', '业务短信事件白名单')
+
 }
 
 /* ------------------------------------------------------------------ */
