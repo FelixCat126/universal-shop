@@ -382,7 +382,7 @@ const STEPS = [
   },
   {
     op: 'POST /api/admin/partners/import', method: 'post', path: '/api/admin/partners/import', token: 'admin',
-    attach: { field: 'file', filename: 'partners.csv', mime: 'text/csv', buffer: () => Buffer.from('login,display_name,account_kind,discount_percent\nws_csv_partner,CSV 合作方,dealer,10\n', 'utf8') }
+    attach: { field: 'file', filename: 'partners.csv', mime: 'text/csv', buffer: () => Buffer.from('login,display_name,account_kind,discount_percent,备注\nws_csv_partner,CSV 合作方,dealer,10,备注值\n,缺登录名,dealer,10,备注值2\n', 'utf8') }
   },
   {
     op: 'DELETE /api/admin/partners/:id', method: 'delete', path: '/api/admin/partners/${apiPartnerId}', token: 'admin'
@@ -466,7 +466,7 @@ const STEPS = [
   },
   {
     op: 'PATCH /api/products/bulk-content', method: 'patch', path: '/api/products/bulk-content', token: 'admin',
-    body: () => ({ items: [{ id: ids.apiProductId, name_th: 'ไทย', description: '描述', description_th: 'คำอธิบาย', description_en: 'desc' }] })
+    body: () => ({ items: [{ id: ids.apiProductId, name_th: 'ไทย', description: '描述', description_th: 'คำอธิบาย', description_en: 'desc' }, { id: 999999, name_th: '不存在的商品' }] })
   },
   {
     op: 'POST /api/products/check-stock', method: 'post', path: '/api/products/check-stock', token: null,
@@ -474,7 +474,7 @@ const STEPS = [
   },
   {
     op: 'POST /api/products/import', method: 'post', path: '/api/products/import', token: 'admin',
-    attach: { field: 'file', filename: 'products.csv', mime: 'text/csv', buffer: () => Buffer.from('name,price,stock\n写门禁导入商品,10,5\n', 'utf8') }
+    attach: { field: 'file', filename: 'products.csv', mime: 'text/csv', buffer: () => Buffer.from('name,price,stock,备注\n写门禁导入商品,10,5,备注值\n,10,5,缺名称\n', 'utf8') }
   },
   {
     op: 'DELETE /api/products/:id', method: 'delete', path: '/api/products/${apiProductId}', token: 'admin'
@@ -549,7 +549,7 @@ const STEPS = [
   },
   {
     op: 'POST /api/admin/coupons/grant', method: 'post', path: '/api/admin/coupons/grant', token: 'admin',
-    body: () => ({ template_id: ids.templateId, user_ids: [ids.userId], note: '写门禁' })
+    body: () => ({ template_id: ids.templateId, user_ids: [ids.userId, 999999], note: '写门禁' })
   },
   {
     op: 'POST /api/admin/coupons/instances/:id/void', method: 'post', path: '/api/admin/coupons/instances/${couponInstanceId}/void', token: 'admin',
@@ -589,7 +589,7 @@ const STEPS = [
   },
   {
     op: 'POST /api/admin/orders/bulk/status', method: 'post', path: '/api/admin/orders/bulk/status', token: 'admin',
-    body: () => ({ ids: [ids.order3Id], status: 'shipping' })
+    body: () => ({ ids: [ids.order3Id, 999999], status: 'shipping' })
   },
   {
     op: 'DELETE /api/admin/orders/:id', method: 'delete', path: '/api/admin/orders/${order3Id}', token: 'admin'
@@ -637,7 +637,7 @@ const STEPS = [
   },
   {
     op: 'POST /api/admin/users/import', method: 'post', path: '/api/admin/users/import', token: 'admin',
-    attach: { field: 'file', filename: 'users.csv', mime: 'text/csv', buffer: () => Buffer.from('nickname,country_code,phone\n写门禁导入用户,+86,13900008899\n', 'utf8') }
+    attach: { field: 'file', filename: 'users.csv', mime: 'text/csv', buffer: () => Buffer.from('nickname,country_code,phone,备注\n写门禁导入用户,+86,13900008899,备注值\n缺手机号用户,+86,,备注值2\n', 'utf8') }
   },
 
   /* ---------------- 系统配置 / 上传 ---------------- */

@@ -26,7 +26,7 @@
 export const ENVELOPE_FIELDS = new Set(['success', 'message', 'code'])
 
 /** 递归比对的最大深度（超过就记进 skipped，不静默丢弃） */
-export const MAX_DEPTH = 6
+export const MAX_DEPTH = 12
 
 /** Express 路径 :id → OpenAPI 路径 {id} */
 export function toOpenApiPath (p) {

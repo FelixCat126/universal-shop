@@ -10116,7 +10116,7 @@
                     },
                     "data": {
                       "type": "object",
-                      "description": "CSV 导入预览 / 结果",
+                      "description": "合作方 CSV 导入预览 / 结果",
                       "properties": {
                         "totalRows": {
                           "type": "integer",
@@ -10154,17 +10154,74 @@
                         },
                         "invalid": {
                           "type": "array",
+                          "description": "有问题的行",
                           "items": {
-                            "type": "object"
-                          },
-                          "description": "有问题的行（元素结构随导入类型而变）"
+                            "type": "object",
+                            "properties": {
+                              "rowNumber": {
+                                "type": "integer",
+                                "description": "CSV 行号"
+                              },
+                              "login": {
+                                "type": "string",
+                                "description": "登录名（原样回显，可能为空）"
+                              },
+                              "display_name": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "带 id 的行 = 更新；新建行为 null"
+                              },
+                              "errors": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "这一行的问题列表"
+                              }
+                            },
+                            "required": [
+                              "rowNumber",
+                              "errors"
+                            ]
+                          }
                         },
                         "valid": {
                           "type": "array",
+                          "description": "可导入的行",
                           "items": {
-                            "type": "object"
-                          },
-                          "description": "可导入的行（元素结构随导入类型而变）"
+                            "type": "object",
+                            "properties": {
+                              "rowNumber": {
+                                "type": "integer"
+                              },
+                              "action": {
+                                "type": "string",
+                                "description": "create / update"
+                              },
+                              "login": {
+                                "type": "string"
+                              },
+                              "display_name": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "account_kind": {
+                                "type": "string"
+                              },
+                              "discount_percent": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "rowNumber",
+                              "action",
+                              "login"
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -13423,7 +13480,7 @@
                     },
                     "data": {
                       "type": "object",
-                      "description": "CSV 导入预览 / 结果",
+                      "description": "用户 CSV 导入预览 / 结果",
                       "properties": {
                         "totalRows": {
                           "type": "integer",
@@ -13461,17 +13518,68 @@
                         },
                         "invalid": {
                           "type": "array",
+                          "description": "有问题的行",
                           "items": {
-                            "type": "object"
-                          },
-                          "description": "有问题的行（元素结构随导入类型而变）"
+                            "type": "object",
+                            "properties": {
+                              "rowNumber": {
+                                "type": "integer"
+                              },
+                              "nickname": {
+                                "type": "string"
+                              },
+                              "phone": {
+                                "type": "string",
+                                "description": "手机号（原样回显，可能为空）"
+                              },
+                              "id": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "errors": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "rowNumber",
+                              "errors"
+                            ]
+                          }
                         },
                         "valid": {
                           "type": "array",
+                          "description": "可导入的行",
                           "items": {
-                            "type": "object"
-                          },
-                          "description": "可导入的行（元素结构随导入类型而变）"
+                            "type": "object",
+                            "properties": {
+                              "rowNumber": {
+                                "type": "integer"
+                              },
+                              "action": {
+                                "type": "string",
+                                "description": "create / update"
+                              },
+                              "nickname": {
+                                "type": "string"
+                              },
+                              "phone": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "rowNumber",
+                              "action",
+                              "nickname",
+                              "phone"
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -20960,7 +21068,33 @@
                           "type": "array",
                           "description": "补成功的商品",
                           "items": {
-                            "type": "object"
+                            "type": "object",
+                            "description": "补成功的商品及写入的字段",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "description": "商品 id"
+                              },
+                              "name_th": {
+                                "type": "string",
+                                "description": "泰文名（本次填了才有）"
+                              },
+                              "description": {
+                                "type": "string",
+                                "description": "中文描述（本次填了才有）"
+                              },
+                              "description_th": {
+                                "type": "string",
+                                "description": "泰文描述（本次填了才有）"
+                              },
+                              "description_en": {
+                                "type": "string",
+                                "description": "英文描述（本次填了才有）"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
                           }
                         },
                         "failed": {
@@ -21401,7 +21535,7 @@
                     },
                     "data": {
                       "type": "object",
-                      "description": "CSV 导入预览 / 结果",
+                      "description": "商品 CSV 导入预览 / 结果",
                       "properties": {
                         "totalRows": {
                           "type": "integer",
@@ -21439,17 +21573,82 @@
                         },
                         "invalid": {
                           "type": "array",
+                          "description": "有问题的行",
                           "items": {
-                            "type": "object"
-                          },
-                          "description": "有问题的行（元素结构随导入类型而变）"
+                            "type": "object",
+                            "properties": {
+                              "rowNumber": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "商品名称（原样回显，可能为空）"
+                              },
+                              "id": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "category_name": {
+                                "type": "string"
+                              },
+                              "price": {
+                                "type": "number"
+                              },
+                              "stock": {
+                                "type": "integer"
+                              },
+                              "errors": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "rowNumber",
+                              "errors"
+                            ]
+                          }
                         },
                         "valid": {
                           "type": "array",
+                          "description": "可导入的行",
                           "items": {
-                            "type": "object"
-                          },
-                          "description": "可导入的行（元素结构随导入类型而变）"
+                            "type": "object",
+                            "properties": {
+                              "rowNumber": {
+                                "type": "integer"
+                              },
+                              "action": {
+                                "type": "string",
+                                "description": "create / update"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "category_name": {
+                                "type": "string"
+                              },
+                              "price": {
+                                "type": "number"
+                              },
+                              "stock": {
+                                "type": "integer"
+                              },
+                              "points": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "rowNumber",
+                              "action",
+                              "name"
+                            ]
+                          }
                         }
                       },
                       "required": [

@@ -8825,3 +8825,55 @@ OS-1：**未核对 0 个**（此前 2 个），76 个 GET 全部逐层比完；�
 - `.release-info`：`commit=ed5e64b`；服务器 `/tmp` 里本轮用过的令牌脚本已清理。
 - 生产巡检：**15 项全部正常**（仅「未配置：异地备份」如实提示）；接口契约 **8/8**；类型验证全部通过。
 - 生产侧补核对 `GET /api/system-config`：`status=200`、`sms_policy.enabled` 是 boolean、`events` 是数组 —— 与文档一致。**生产上这个数组是空的**（业务短信没开：`sms_business_enabled` / `sms_business_events` 都没配），所以元素层面的比对靠测试夹具覆盖，文档本身不需要改。
+
+### 84.16 MAX_DEPTH 提到 12 + 清掉最后 9 处「空数组」跳过
+
+**起点**：84.15 之后，两个门禁的 `skipped` 里还剩 9 处。逐条看下来，**全是空数组，没有一处是深度超限**：
+
+- 三个 CSV 导入接口的 `data.unknownHeaders` 与 `data.invalid`（6 处）
+- `PATCH /api/products/bulk-content` 的 `data.failed`
+- `POST /api/admin/coupons/grant` 的 `data.failed`
+- `POST /api/admin/orders/bulk/status` 的 `data.skipped`
+
+#### 84.16.1 深度：MAX_DEPTH 6 → 12
+
+`tests/api/helpers/responseShapeCompare.js` 的 `MAX_DEPTH` 从 6 提到 **12**。实测两个门禁**没有任何路径触及深度上限**（深度超限 0 处）—— 提上去是给后续更深的结构留余量；「超限记进 `skipped`、不静默丢弃」的口径不变。
+
+#### 84.16.2 补夹具：让那 9 个数组非空
+
+| 接口 | 夹具怎么补 | 为什么不影响 200 |
+|---|---|---|
+| 三个 CSV 导入 | 加一列**无法识别的表头**（`备注`）+ 一行**无效行**（缺必填列） | 导入默认 `dry_run=1` 只预览，有问题也返回 200 |
+| `PATCH /api/products/bulk-content` | 加一个**不存在的商品 id** | 失败项列在 `data.failed` 里，整体仍 200 |
+| `POST /api/admin/coupons/grant` | 加一个**不存在的用户 id** | 失败项列在 `data.failed` 里 |
+| `POST /api/admin/orders/bulk/status` | 加一个**不存在的订单 id** | 跳过项列在 `data.skipped` 里 |
+
+#### 84.16.3 顺带把元素结构在文档里登记清楚
+
+光让数组非空还不够 —— 如果文档把元素写成裸 `{ type: 'object' }`，比对器进去之后什么也不比，等于「路径覆盖到了、内容没比」。所以：
+
+- 三个导入接口的 `invalid` / `valid` 行结构**各不相同**（合作方是 `login` / `account_kind` / `discount_percent`，商品是 `name` / `category_name` / `price` / `stock` / `points`，用户是 `nickname` / `phone` / `email`）→ 从共用的 `CsvImportPreview` 拆成 `CsvImportPreviewBase`（计数与表头）+ `PartnerCsvImportPreview` / `ProductCsvImportPreview` / `UserCsvImportPreview`（各自的 `invalid` / `valid` 元素）。
+- `bulk-content` 的 `updated` 元素从裸对象改成 `BulkContentUpdatedItem`（`id` + 本次填了的四个文案字段）。
+
+#### 84.16.4 结果
+
+OS-1：**未核对 0 个**（76 个 GET）；WS-1：**未比对 0 个**（105 个写接口）；两个门禁 0 问题。`docs/openapi.json` 与 `src/types/api.d.ts` 重新生成后 `--check` 通过。
+
+#### 84.16.5 反向验证
+
+| 注入 | 门禁结果 |
+|---|---|
+| 往 `PartnerCsvImportPreview.valid` 的元素注入一个假字段 | `POST /api/admin/partners/import data.valid[].__fx_reverse__ 文档声明了，但真实响应里没有` → 红 |
+| 往 `BulkContentUpdatedItem` 注入一个假字段 | `PATCH /api/products/bulk-content data.updated[].__fx_reverse2__ 文档声明了，但真实响应里没有` → 红 |
+
+恢复后全绿。
+
+#### 84.16.6 回归
+
+- api：**223 文件 / 1624 例**全绿。
+- integration：**13 文件 / 105 例**全绿。
+- vue：**57 文件 / 335 例**全绿。
+- e2e：**261 通过 / 1 skipped**（262 例，14.2 分钟）。
+
+  插一句：第一次整轮跑时 `journeyCustomer.spec.js` 的 `CJ-2` 超时失败（180s，浏览器日志里是 `提交订单失败: AxiosError: Network Error`，整轮耗时 17.3 分钟、明显偏慢）。单独复跑该文件 **4 passed**，整轮复跑也全绿 —— 判定为负载下的偶发网络超时，与本轮改动无关（本轮只改了测试夹具、比对器与 `routeSchemas.js`，而 `routeSchemas` 在 `src/server` 里没有任何引用，只被文档生成器用）。
+

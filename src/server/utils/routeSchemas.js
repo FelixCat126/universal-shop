@@ -1624,22 +1624,6 @@ const UploadProductImageResult = {
 }
 
 /* CSV 导入（默认 dry_run 预览）：三个导入接口同形状 */
-const CsvImportPreview = {
-  type: 'object',
-  description: 'CSV 导入预览 / 结果',
-  properties: {
-    totalRows: { type: 'integer', description: '总行数' },
-    validCount: { type: 'integer', description: '可导入行数' },
-    invalidCount: { type: 'integer', description: '有问题行数' },
-    createCount: { type: 'integer', description: '新建行数' },
-    updateCount: { type: 'integer', description: '更新行数' },
-    headers: { type: 'array', items: { type: 'string' }, description: '识别到的表头' },
-    unknownHeaders: { type: 'array', items: { type: 'string' }, description: '无法识别的表头' },
-    invalid: { type: 'array', items: { type: 'object' }, description: '有问题的行（元素结构随导入类型而变）' },
-    valid: { type: 'array', items: { type: 'object' }, description: '可导入的行（元素结构随导入类型而变）' }
-  },
-  required: ['totalRows', 'validCount', 'invalidCount', 'headers', 'unknownHeaders', 'invalid', 'valid']
-}
 
 const AdminInitResult = {
   type: 'object',
@@ -1748,6 +1732,159 @@ const CartWithProduct = {
 
 
 
+/* 第 90 轮：三个 CSV 导入接口的 invalid / valid 行结构各不相同，逐个登记 */
+const CsvImportPreviewBase = {
+  type: 'object',
+  description: 'CSV 导入预览 / 结果里三个接口共有的计数与表头部分',
+  properties: {
+    totalRows: { type: 'integer', description: '总行数' },
+    validCount: { type: 'integer', description: '可导入行数' },
+    invalidCount: { type: 'integer', description: '有问题行数' },
+    createCount: { type: 'integer', description: '新建行数' },
+    updateCount: { type: 'integer', description: '更新行数' },
+    headers: { type: 'array', items: { type: 'string' }, description: '识别到的表头' },
+    unknownHeaders: { type: 'array', items: { type: 'string' }, description: '无法识别的表头' }
+  },
+  required: ['totalRows', 'validCount', 'invalidCount', 'headers', 'unknownHeaders']
+}
+
+const PartnerCsvImportPreview = {
+  type: 'object',
+  description: '合作方 CSV 导入预览 / 结果',
+  properties: {
+    ...CsvImportPreviewBase.properties,
+    invalid: {
+      type: 'array',
+      description: '有问题的行',
+      items: {
+        type: 'object',
+        properties: {
+          rowNumber: { type: 'integer', description: 'CSV 行号' },
+          login: { type: 'string', description: '登录名（原样回显，可能为空）' },
+          display_name: { type: 'string', nullable: true },
+          id: { type: 'integer', nullable: true, description: '带 id 的行 = 更新；新建行为 null' },
+          errors: { type: 'array', items: { type: 'string' }, description: '这一行的问题列表' }
+        },
+        required: ['rowNumber', 'errors']
+      }
+    },
+    valid: {
+      type: 'array',
+      description: '可导入的行',
+      items: {
+        type: 'object',
+        properties: {
+          rowNumber: { type: 'integer' },
+          action: { type: 'string', description: 'create / update' },
+          login: { type: 'string' },
+          display_name: { type: 'string', nullable: true },
+          account_kind: { type: 'string' },
+          discount_percent: { type: 'number' }
+        },
+        required: ['rowNumber', 'action', 'login']
+      }
+    }
+  },
+  required: [...CsvImportPreviewBase.required, 'invalid', 'valid']
+}
+
+const ProductCsvImportPreview = {
+  type: 'object',
+  description: '商品 CSV 导入预览 / 结果',
+  properties: {
+    ...CsvImportPreviewBase.properties,
+    invalid: {
+      type: 'array',
+      description: '有问题的行',
+      items: {
+        type: 'object',
+        properties: {
+          rowNumber: { type: 'integer' },
+          name: { type: 'string', description: '商品名称（原样回显，可能为空）' },
+          id: { type: 'integer', nullable: true },
+          category_name: { type: 'string' },
+          price: { type: 'number' },
+          stock: { type: 'integer' },
+          errors: { type: 'array', items: { type: 'string' } }
+        },
+        required: ['rowNumber', 'errors']
+      }
+    },
+    valid: {
+      type: 'array',
+      description: '可导入的行',
+      items: {
+        type: 'object',
+        properties: {
+          rowNumber: { type: 'integer' },
+          action: { type: 'string', description: 'create / update' },
+          name: { type: 'string' },
+          id: { type: 'integer', nullable: true },
+          category_name: { type: 'string' },
+          price: { type: 'number' },
+          stock: { type: 'integer' },
+          points: { type: 'integer' }
+        },
+        required: ['rowNumber', 'action', 'name']
+      }
+    }
+  },
+  required: [...CsvImportPreviewBase.required, 'invalid', 'valid']
+}
+
+const UserCsvImportPreview = {
+  type: 'object',
+  description: '用户 CSV 导入预览 / 结果',
+  properties: {
+    ...CsvImportPreviewBase.properties,
+    invalid: {
+      type: 'array',
+      description: '有问题的行',
+      items: {
+        type: 'object',
+        properties: {
+          rowNumber: { type: 'integer' },
+          nickname: { type: 'string' },
+          phone: { type: 'string', description: '手机号（原样回显，可能为空）' },
+          id: { type: 'integer', nullable: true },
+          errors: { type: 'array', items: { type: 'string' } }
+        },
+        required: ['rowNumber', 'errors']
+      }
+    },
+    valid: {
+      type: 'array',
+      description: '可导入的行',
+      items: {
+        type: 'object',
+        properties: {
+          rowNumber: { type: 'integer' },
+          action: { type: 'string', description: 'create / update' },
+          nickname: { type: 'string' },
+          phone: { type: 'string' },
+          email: { type: 'string', nullable: true }
+        },
+        required: ['rowNumber', 'action', 'nickname', 'phone']
+      }
+    }
+  },
+  required: [...CsvImportPreviewBase.required, 'invalid', 'valid']
+}
+
+/* 批量补商品文案：updated 里只回带本次请求填了的字段（留空 = 不覆盖，也不会出现） */
+const BulkContentUpdatedItem = {
+  type: 'object',
+  description: '补成功的商品及写入的字段',
+  properties: {
+    id: { type: 'integer', description: '商品 id' },
+    name_th: { type: 'string', description: '泰文名（本次填了才有）' },
+    description: { type: 'string', description: '中文描述（本次填了才有）' },
+    description_th: { type: 'string', description: '泰文描述（本次填了才有）' },
+    description_en: { type: 'string', description: '英文描述（本次填了才有）' }
+  },
+  required: ['id']
+}
+
 const env = name => envelopeSchema(ref(name))
 /** 数组信封 */
 const envArray = name => envelopeSchema(arrayOf(name))
@@ -1827,7 +1964,7 @@ export const ROUTE_SCHEMAS = {
         updated: {
           type: 'array',
           description: '补成功的商品',
-          items: { type: 'object' }
+          items: BulkContentUpdatedItem
         },
         failed: {
           type: 'array',
@@ -1858,7 +1995,7 @@ export const ROUTE_SCHEMAS = {
     responseDescription: 'CSV 文件内容（含 BOM，Excel 打开中文不乱码）',
     response: { type: 'string', description: 'CSV 文件内容' }
   },
-  'POST /api/products/import': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { file: { type: 'string', format: 'binary', description: 'CSV 文件' }, dry_run: { type: 'string', description: '1/true = 只预览（默认）' } } }, response: envelopeSchema(CsvImportPreview) },
+  'POST /api/products/import': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { file: { type: 'string', format: 'binary', description: 'CSV 文件' }, dry_run: { type: 'string', description: '1/true = 只预览（默认）' } } }, response: envelopeSchema(ProductCsvImportPreview) },
 
   /* ---------------- 订单 ---------------- */
   'GET /api/orders': { response: envelopeSchema(UserOrderList) },
@@ -2257,7 +2394,7 @@ export const ROUTE_SCHEMAS = {
     responseDescription: '合作方名单 CSV（含 BOM）',
     response: { type: 'string', description: '合作方名单 CSV' }
   },
-  'POST /api/admin/partners/import': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { file: { type: 'string', format: 'binary', description: 'CSV 文件' }, mode: { type: 'string', description: 'strict / skip' } } }, response: envelopeSchema(CsvImportPreview) },
+  'POST /api/admin/partners/import': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { file: { type: 'string', format: 'binary', description: 'CSV 文件' }, mode: { type: 'string', description: 'strict / skip' } } }, response: envelopeSchema(PartnerCsvImportPreview) },
 
   /* ---------------- 合作方管理 ---------------- */
   'POST /api/admin/partners': { request: { type: 'object', properties: { login: { type: 'string' }, password: { type: 'string', description: '初始口令（合作方首登必须改密）' }, display_name: { type: 'string' }, discount_percent: { type: 'number' }, account_kind: { type: 'string' }, is_active: { type: 'boolean' } }, required: ['login', 'password'] }, response: env('Partner'), successStatus: 201 },
@@ -2318,7 +2455,7 @@ export const ROUTE_SCHEMAS = {
     responseDescription: '用户名单 CSV（含 BOM）',
     response: { type: 'string', description: '用户名单 CSV' }
   },
-  'POST /api/admin/users/import': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { file: { type: 'string', format: 'binary', description: 'CSV 文件' }, dry_run: { type: 'string', description: '1/true = 只预览（默认）' } } }, response: envelopeSchema(CsvImportPreview) },
+  'POST /api/admin/users/import': { requestContentType: 'multipart/form-data', request: { type: 'object', properties: { file: { type: 'string', format: 'binary', description: 'CSV 文件' }, dry_run: { type: 'string', description: '1/true = 只预览（默认）' } } }, response: envelopeSchema(UserCsvImportPreview) },
 
   /* ---------------- 用户管理 ---------------- */
   'PUT /api/admin/users/:id/status': { request: { type: 'object', properties: { is_active: { type: 'boolean', description: 'true = 启用，false = 禁用' } }, required: ['is_active'] }, response: envelopeSchema(UserStatusResult) },
