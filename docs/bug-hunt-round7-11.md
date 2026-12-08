@@ -9162,3 +9162,74 @@ link_shared () {
 
 - vue 单元测试：**57 文件 / 335 例**全绿（三次改动后各跑一次）。
 - 部署：`e335cf4`（品牌区）→ `5a8b326`（窄屏汉堡修复）→ `974d391`（窄屏隐藏标题），最终 `current → releases/20261208101305-974d391`，健康检查 `/readyz 200 OK，ready:true`。
+
+### 84.22 表格操作列按钮变形 + 顺带挖出一个口令哈希真 bug
+
+#### 84.22.1 操作列：先取证再改
+
+生产实测（1440 视口）：
+
+| 页面 | 列宽 | 按钮 | 是否折行 | 结论 |
+|---|---|---|---|---|
+| 操作员管理 | 176px | 4 个（禁用/编辑/重置密码/删除） | **折成 2 行** | ❌ 第二行还被行高裁掉一截 |
+| 合作方 / 积分 / 类别 / 产品 / 用户 / 订单 | 110~200px | 1~3 个 | 否 | ✅ |
+| 售后 / 组合套餐 / 券模板 / 对账 / 促销 / 操作日志 | — | — | 生产无数据行，无法实测 | 按统一加固处理 |
+
+根因两个：① 操作列的按钮是 inline-block，列宽不够就**换行**；② Element Plus 给相邻按钮加 `margin-left: 12px`，4 个按钮就多出 36px。
+
+改法：
+
+- 14 处操作列统一加 `class-name="col-actions"`；
+- 全局样式（`admin-ui-overrides.css`）：操作列单元格改成**一行 flex**（`flex-wrap: nowrap`、`gap: 6px`、按钮 `flex-shrink: 0`、文字不折行），列宽不够时横向溢出而不是挤成两行；EP 的 `margin-left: 12px` 由 gap 统一接管；
+- 操作员页操作列 **176 → 240**（4 个按钮一行放下：46+46+70+46 + 3×6 = 226）。
+
+改后生产实测：`operators / partners / points / product-categories` 全部 `rows=1`、`display=flex`、`gap=6px`、`flexWrap=nowrap`、`clipped=false`。
+
+#### 84.22.2 部署被回归门禁拦下 → 挖出一个真 bug
+
+提交后第一次部署 `DEPLOY_EXIT=1`：`tests/api/partnerCsv.test.js` 的 **PCV-9**（新建合作方时随机初始密码必须能登录）失败。单独复跑 3 次全绿，看起来像偶发——但顺着查下去是真问题：
+
+```
+// src/server/models/Partner.js
+beforeCreate: async (row) => {
+  if (row.password && !row.password.startsWith('$2')) {   // ← 只看前两个字符
+    row.password = await bcrypt.hash(row.password, 10)
+  }
+}
+```
+
+而随机临时密码（`utils/temporaryPassword.js`）的字符集里有 `$`（SPECIAL）和 `2`（DIGITS）→ 12 位随机串**有机会以 `$2` 开头**（约 1/4000）。这时钩子**跳过哈希**：
+
+1. **明文口令入库**（安全问题）；
+2. 这个账号用初始密码**永远登不进去**（`bcrypt.compare(明文, 明文)` 必然 false）。
+
+CSV 批量导入几十个账号就可能撞上——PCV-9 这次就是撞上了。`User` / `Administrator` 是无条件哈希，不受影响。
+
+修：改成按 bcrypt 的**真实格式**判断（`$2a$` / `$2b$` / `$2y$` + 两位 cost + `$` + 53 位 salt/hash，共 60 字符）。
+
+新增 `tests/api/partnerPasswordHash.test.js`（PH-1 ~ PH-4）：以 `$2` 开头但不是合法哈希的明文必须被哈希且能登录；已经是合法哈希的值不许二次哈希；普通明文回归；更新路径同样两条。
+
+**反向验证**：把守卫改回 `startsWith('$2')` → PH-1 / PH-4 红（`明文不能入库: expected '$2ab$not-a-real-hash' not to be '$2ab$not-a-real-hash'`）；恢复后全绿。
+
+**生产核查**（只读）：`partners` 2 条 / `users` 2 条 / `administrators` 1 条，口令**全部是合法 bcrypt 哈希**，没有已经中招的账号。
+
+#### 84.22.3 回归与部署
+
+- vue 单元测试：**57 文件 / 335 例**全绿；api（含新增 PH-1~PH-4）：**227 文件 / 1639 例**。
+- e2e（第一轮）：**260 通过 / 1 skipped / 1 失败** —— 失败的是 `admin-fulfillment.spec.js` 的 **AF-2**（mobile-chrome）；单独复跑 2 次全绿。
+
+  顺着这条失败又挖出一个**真竞态**（见 84.22.4）。
+- 部署：`62827ae`（操作列）→ `30bd21f`（口令哈希守卫）→ `d86c70c`（详情弹窗竞态），最终 `current → releases/20261208105102-d86c70c`，健康检查 `/readyz 200 OK`。
+- 生产复测：登录 200（中途我的探针把登录限流打到 429，等窗口过去后恢复 —— 顺带印证上一轮给文档补的 429 是真的）；操作列数据见上。
+
+#### 84.22.4 e2e 失败引出的第三个真问题：详情弹窗的异步竞态
+
+AF-2 的失败细节很具体：状态更新成功（已发货）、内部备注保存了，但**物流单号是空的**。
+
+根因：`viewOrderDetail()` 拉详情是**异步**的，回来后 `fillFulfillForm()` **无条件覆盖**表单。运营（或测试）在它返回前就开始填单号时，刚敲的内容会被清掉——测试里的时序正好是「先填单号 → 详情返回覆盖 → 再填备注」，所以备注保住了、单号丢了。
+
+这是会真实伤到运营的问题：手快一点，刚敲的物流单号就没了。
+
+修：加 `fulfillTouched` 标记（两个输入框 `@input` 置位），`fillFulfillForm()` 只覆盖**用户还没动过**的字段；每次新开详情 / 保存后刷新时重置标记（后者正好让刚保存的值回显）。
+
+验证：履约 e2e 连跑 3 轮全绿（6/6 × 3）；vue 单元测试 57 文件 / 335 例全绿。
