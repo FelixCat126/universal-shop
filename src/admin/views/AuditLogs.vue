@@ -163,7 +163,7 @@ import 'element-plus/es/components/message/style/css'
 import { auditLogAPI } from '../api/auditLogs.js'
 import { AUDIT_EVENTS, AUDIT_ACTOR_TYPES } from '../constants/logFilters.js'
 
-const { t, te, locale } = useI18n()
+const { t, tm, locale } = useI18n()
 
 const logs = ref([])
 const loading = ref(false)
@@ -181,8 +181,9 @@ const actorTypeText = (type) => ({
 
 const eventText = (event) => {
   if (!event) return '-'
-  const key = 'auditLogs.events.' + event
-  return te(key) ? t(key) : event
+  const dict = tm('auditLogs.events')
+  const label = dict && dict[event]
+  return typeof label === 'string' && label ? label : event
 }
 
 const actorTagType = (type) => ({
