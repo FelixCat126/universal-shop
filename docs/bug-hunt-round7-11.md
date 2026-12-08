@@ -9233,3 +9233,51 @@ AF-2 的失败细节很具体：状态更新成功（已发货）、内部备注
 修：加 `fulfillTouched` 标记（两个输入框 `@input` 置位），`fillFulfillForm()` 只覆盖**用户还没动过**的字段；每次新开详情 / 保存后刷新时重置标记（后者正好让刚保存的值回显）。
 
 验证：履约 e2e 连跑 3 轮全绿（6/6 × 3）；vue 单元测试 57 文件 / 335 例全绿。
+
+### 84.23 操作日志 31 个动作 + 行为审计 19 个事件补齐三语，筛选下拉改为真实可选项
+
+**背景**：84.22 之后用户指出「操作日志还有没国际化的，行为审计也有」。实测确认：
+
+- 操作日志「操作」列：i18n 只覆盖 **27/53** 个动作，缺的 **31** 个回退成英文；
+- 行为审计「事件」列：**0/19**，直接显示 `user.login.fail` 这种原始串；
+- 操作日志的筛选下拉只有 `login/create/update/delete` **四个假选项**（真实值是 `create_partner` 这种完整值，选了也筛不到），资源下拉也只有 5 个；
+- 行为审计的事件筛选是自由文本输入，运营不知道有哪些事件名；主体类型下拉缺 `admin`（库里真实存在）。
+
+#### 84.23.1 补齐的词条
+
+| 范围 | 数量 | 语言 |
+|---|---|---|
+| `operationLogs.actions` | +31 个动作（53 个全覆盖） | zh-CN / en-US / th-TH |
+| `operationLogs.resources` | +10 个资源（25 个全覆盖） | 同上 |
+| `auditLogs.events`（新增块） | 19 个事件 | 同上 |
+| `auditLogs.actorAdmin` | 1 个 | 同上 |
+
+#### 84.23.2 筛选下拉改成真实可选项
+
+新增 `src/admin/constants/logFilters.js`：`OPERATION_ACTIONS`（53）/ `OPERATION_RESOURCES`（22）/ `AUDIT_EVENTS`（19）/ `AUDIT_ACTOR_TYPES`（5）——**直接从 `src/server` 扫出来**（`logOperation('动作','资源')` 与 `event: '...'` 字面量），不是手抄。
+
+- 操作日志：操作类型 / 资源类型下拉改成 `v-for` 渲染真实值（label 走 i18n）；
+- 行为审计：事件筛选从自由文本输入改成可选 19 个真实事件的下拉（`filterable`）；主体类型补 `admin`；
+- 事件列改成走 i18n（带可读回退）。
+
+#### 84.23.3 新门禁 `tests/api/adminLogI18n.test.js`（LG-1 ~ LG-5）
+
+- LG-1 / LG-2 / LG-3：代码里每个 `logOperation` 动作与资源、每个 `event` 字面量，**三语都要有词条**；
+- LG-4：下拉常量必须覆盖代码里的全部取值；
+- LG-5：主体类型下拉必须覆盖全部 `actor_type`（含 `admin`），三语都要有 `actorAdmin`。
+
+**反向验证**：删掉 `zh-CN` 的 `auditLogs.events['user.register.success']` → `zh-CN 缺 auditLogs.events.user.register.success` 红；恢复后全绿。
+
+#### 84.23.4 踩的两个坑（都记下来）
+
+1. **事件名含点，`t()` 按点路径解析会找不到**。首次部署后三语下事件列仍是原始串 —— `t('auditLogs.events.admin.login.fail')` 被当成嵌套路径。改用 `tm('auditLogs.events')` 取原始字典再按键取值。
+2. **改完 `te` 变成未使用变量** → eslint `no-unused-vars` 报错，pre-commit 与部署的 lint 闸门都拦下（`DEPLOY_EXIT=1`）。去掉 `te` 后通过。
+
+#### 84.23.5 回归与部署
+
+- vue 单元测试：**57 文件 / 335 例**全绿；`adminLogI18n` **5 条**全绿；构建通过。
+- 部署：`ce9b762`（i18n + 下拉）→ `43ebf74`（`tm()` 修正 + 去 `te`），最终 `current → releases/20261208112326-43ebf74`，健康检查 `/readyz 200 OK`。
+- **生产三语验收**（行为审计「事件」列）：
+  - zh-CN → `管理员登录失败`；en-US → `Admin Login Failed`；th-TH → `ผู้ดูแลเข้าสู่ระบบไม่สำเร็จ`；
+  - 主体类型下拉出现「管理员 / Administrator / ผู้ดูแลระบบ」；
+  - 操作日志「操作」列：zh「登录」/ en「Login」/ th「เข้าสู่ระบบ」。
