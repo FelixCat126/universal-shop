@@ -31,10 +31,12 @@
                 @change="handleFilterChange"
                 style="width: 100%"
               >
-                <el-option :label="t('operationLogs.actions.login')" value="login" />
-                <el-option :label="t('operationLogs.actions.create')" value="create" />
-                <el-option :label="t('operationLogs.actions.update')" value="update" />
-                <el-option :label="t('operationLogs.actions.delete')" value="delete" />
+                <el-option
+                  v-for="a in OPERATION_ACTIONS"
+                  :key="a"
+                  :label="getActionText(a)"
+                  :value="a"
+                />
               </el-select>
             </el-form-item>
           </el-col>
@@ -48,11 +50,12 @@
                 @change="handleFilterChange"
                 style="width: 100%"
               >
-                <el-option :label="t('operationLogs.resources.administrator')" value="administrator" />
-                <el-option :label="t('operationLogs.resources.order')" value="order" />
-                <el-option :label="t('operationLogs.resources.user')" value="user" />
-                <el-option :label="t('operationLogs.resources.product')" value="product" />
-                <el-option :label="t('operationLogs.resources.system_config')" value="system_config" />
+                <el-option
+                  v-for="r in OPERATION_RESOURCES"
+                  :key="r"
+                  :label="getResourceText(r)"
+                  :value="r"
+                />
               </el-select>
             </el-form-item>
           </el-col>
@@ -244,6 +247,7 @@
 
 <script setup>
 import AppIcon from '../components/AppIcon.vue'
+import { OPERATION_ACTIONS, OPERATION_RESOURCES } from '../constants/logFilters.js'
 import { ref, reactive, onMounted } from 'vue'
 
 import { ElMessage } from 'element-plus'

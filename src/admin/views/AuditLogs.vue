@@ -12,22 +12,33 @@
                 style="width: 100%"
                 @change="handleFilterChange"
               >
-                <el-option :label="t('auditLogs.actorUser')" value="user" />
-                <el-option :label="t('auditLogs.actorPartner')" value="partner" />
-                <el-option :label="t('auditLogs.actorSystem')" value="system" />
-                <el-option :label="t('auditLogs.actorAnonymous')" value="anonymous" />
+                <el-option
+                  v-for="a in AUDIT_ACTOR_TYPES"
+                  :key="a"
+                  :label="actorTypeText(a)"
+                  :value="a"
+                />
               </el-select>
             </el-form-item>
           </el-col>
 
           <el-col :span="6">
             <el-form-item :label="t('auditLogs.event')">
-              <el-input
+              <el-select
                 v-model="filters.event"
-                :placeholder="t('auditLogs.eventPlaceholder')"
+                :placeholder="t('auditLogs.allEvents')"
                 clearable
-                @keyup.enter="handleFilterChange"
-              />
+                filterable
+                style="width: 100%"
+                @change="handleFilterChange"
+              >
+                <el-option
+                  v-for="e in AUDIT_EVENTS"
+                  :key="e"
+                  :label="eventText(e)"
+                  :value="e"
+                />
+              </el-select>
             </el-form-item>
           </el-col>
 
@@ -97,7 +108,11 @@
             <span class="ml-2 text-sm text-gray-700">{{ row.actor_label || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="event" :label="t('auditLogs.event')" min-width="220" show-overflow-tooltip />
+        <el-table-column :label="t('auditLogs.event')" min-width="220" show-overflow-tooltip>
+          <template #default="{ row }">
+            {{ eventText(row.event) }}
+          </template>
+        </el-table-column>
         <el-table-column :label="t('auditLogs.resource')" min-width="150">
           <template #default="{ row }">
             <span v-if="row.resource">{{ row.resource }}<span v-if="row.resource_id" class="text-gray-400">#{{ row.resource_id }}</span></span>
@@ -146,8 +161,9 @@ import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 
 import { auditLogAPI } from '../api/auditLogs.js'
+import { AUDIT_EVENTS, AUDIT_ACTOR_TYPES } from '../constants/logFilters.js'
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 
 const logs = ref([])
 const loading = ref(false)
@@ -158,9 +174,16 @@ const pagination = reactive({ page: 1, pageSize: 50, total: 0 })
 const actorTypeText = (type) => ({
   user: t('auditLogs.actorUser'),
   partner: t('auditLogs.actorPartner'),
+  admin: t('auditLogs.actorAdmin'),
   system: t('auditLogs.actorSystem'),
   anonymous: t('auditLogs.actorAnonymous')
 }[type] || type || '-')
+
+const eventText = (event) => {
+  if (!event) return '-'
+  const key = 'auditLogs.events.' + event
+  return te(key) ? t(key) : event
+}
 
 const actorTagType = (type) => ({
   user: 'primary',
