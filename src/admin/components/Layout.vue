@@ -434,6 +434,14 @@ const getRoleText = (role) => {
   }
 }
 
+/* 窄屏（<480px）：标题文字放不下（完整要 111px，右边语言与账号占掉一半）——
+   宁可只留品牌标，也不要「商…」这种半截省略。 */
+@media (max-width: 479px) {
+  .brand-title {
+    display: none;
+  }
+}
+
 .sidebar-menu {
   border-right: none;
   height: 100%;
