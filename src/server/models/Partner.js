@@ -2,6 +2,19 @@ import { DataTypes } from 'sequelize'
 import sequelize from '../config/database.js'
 import bcrypt from 'bcrypt'
 
+/**
+ * 判断一个字符串是不是**已经** bcrypt 哈希过的值。
+ *
+ * 第 96 轮：原来只判 `startsWith('$2')` —— 而随机临时密码的字符集里有 `$`（SPECIAL）
+ * 和 `2`（DIGITS），12 位随机串有机会以 `$2` 开头（约 1/4000）。这时钩子会**跳过哈希**：
+ * 明文口令直接入库（安全问题），而且这个账号用初始密码**永远登不进去**
+ * （`validatePassword` 拿明文去 bcrypt.compare 必然 false —— partnerCsv 的 PCV-9 就是这么红的）。
+ *
+ * 现在按 bcrypt 的真实格式判断：`$2a$` / `$2b$` / `$2y$` + 两位 cost + `$` + 53 位 salt/hash，共 60 字符。
+ */
+const BCRYPT_HASH_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/
+const isBcryptHash = (v) => typeof v === 'string' && v.length === 60 && BCRYPT_HASH_RE.test(v)
+
 const Partner = sequelize.define('Partner', {
   id: {
     type: DataTypes.INTEGER,
@@ -71,12 +84,12 @@ const Partner = sequelize.define('Partner', {
   updatedAt: 'updated_at',
   hooks: {
     beforeCreate: async (row) => {
-      if (row.password && !row.password.startsWith('$2')) {
+      if (row.password && !isBcryptHash(row.password)) {
         row.password = await bcrypt.hash(row.password, 10)
       }
     },
     beforeUpdate: async (row) => {
-      if (row.changed('password') && row.password && !row.password.startsWith('$2')) {
+      if (row.changed('password') && row.password && !isBcryptHash(row.password)) {
         row.password = await bcrypt.hash(row.password, 10)
       }
     }
