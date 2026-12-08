@@ -141,7 +141,11 @@
           </template>
         </el-table-column>
         
-        <el-table-column prop="description" :label="t('operationLogs.details')" min-width="158" show-overflow-tooltip />
+        <el-table-column :label="t('operationLogs.details')" min-width="158" show-overflow-tooltip>
+          <template #default="scope">
+            <span :title="scope.row.description || ''">{{ detailText(scope.row) }}</span>
+          </template>
+        </el-table-column>
         
         <el-table-column prop="ip_address" :label="t('operationLogs.ipAddress')" width="120">
           <template #default="scope">
@@ -469,6 +473,18 @@ const getResourceText = (resource) => {
   const key = `operationLogs.resources.${resource}`
   if (te(key)) return t(key)
   return String(resource).replace(/_/g, ' ')
+}
+
+/**
+ * 「详情」列：展示本地化的「动作 · 资源」。
+ *
+ * 第 97 轮：这一列原来直接显示服务端的 description 自由文本 —— 中间件写
+ * `${action}: ${resource}`，登录等处又写中文「管理员登录」，于是任何语言下都中英混排。
+ * 原始文本保留在 title（悬停可见）与详情弹窗里，信息不丢。
+ */
+const detailText = (row) => {
+  if (!row || (!row.action && !row.resource)) return row?.description || '-'
+  return getActionText(row.action) + ' · ' + getResourceText(row.resource)
 }
 
 // 格式化日期时间
