@@ -14,7 +14,13 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
-        <h2>{{ t('login.title') }}</h2>
+        <!-- 品牌区（第 95 轮）：品牌标 + 标题，同一行、垂直居中 -->
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <AppIcon name="bag" :size="18" />
+          </span>
+          <h2 class="brand-title">{{ t('login.title') }}</h2>
+        </div>
       </div>
       <div class="header-right">
         <!-- 语言切换 -->
@@ -287,9 +293,45 @@ const getRoleText = (role) => {
   padding: 0 20px;
 }
 
-.header-left h2 {
+/* 第 95 轮：header-left 改成 flex —— 原来 display:block 时汉堡按钮与标题高度不同、
+   基线不齐（窄屏下明显错位）。品牌标 + 标题同一行、垂直居中。 */
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #fff;
+  background: linear-gradient(135deg, #2563eb 0%, #60a5fa 100%);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+}
+
+.brand-title {
   margin: 0;
-  color: #303133;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.5px;
+  color: #1f2937;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header-right {
