@@ -118,6 +118,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import dotenv from 'dotenv'
@@ -667,6 +668,67 @@ function readTail (file, lines = 5000) {
   }
 }
 
+/**
+ * 列出日志的轮转兄弟（logrotate：<name>-YYYYMMDD / <name>.1 / .gz），按 mtime 从新到旧。
+ *
+ * 第 92 轮：logrotate 用 copytruncate —— 轮转后当前文件是空的，真实记录在轮转文件里。
+ * 巡检原来只读当前文件，于是「恢复演练」误报「从没跑过」、「错误统计」漏掉轮转走的 error。
+ */
+export function listRotatedLogs (file) {
+  const dir = path.dirname(file)
+  const base = path.basename(file)
+  try {
+    return fs.readdirSync(dir)
+      .filter(n => n !== base && (n.startsWith(base + '-') || n.startsWith(base + '.')))
+      .map(n => ({ name: n, full: path.join(dir, n), mtimeMs: fs.statSync(path.join(dir, n)).mtimeMs }))
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+  } catch {
+    return []
+  }
+}
+
+/** 读日志文本；.gz 自动解压 */
+function readLogText (file) {
+  try {
+    if (file.endsWith('.gz')) return zlib.gunzipSync(fs.readFileSync(file)).toString('utf8')
+    return fs.readFileSync(file, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+function safeMtime (file) {
+  try {
+    return fs.statSync(file).mtimeMs
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * 恢复演练：取最新的非空日志。
+ * 演练服务用 tee 覆盖写 + logrotate copytruncate → 当前文件往往是空的，
+ * 最近一次演练的输出在最新的那个轮转文件里。
+ */
+export function readNewestNonEmptyLog (file, lines = 2000) {
+  const candidates = [{ full: file, mtimeMs: safeMtime(file) }, ...listRotatedLogs(file)]
+  for (const c of candidates) {
+    const text = readLogText(c.full)
+    if (text.trim()) return text.split('\n').slice(-lines).join('\n')
+  }
+  return ''
+}
+
+/**
+ * 错误统计：当前文件 + 最近几个轮转文件（旧 → 新拼接）。
+ * 只读当前文件的话，轮转走的那部分 error 会被漏掉 —— 24 小时窗口就形同虚设。
+ */
+export function readLogWithRotated (file, { lines = 20000, maxFiles = 3 } = {}) {
+  const rotated = listRotatedLogs(file).slice(0, maxFiles).reverse()
+  const parts = [...rotated.map(r => readLogText(r.full)), readLogText(file)]
+  return parts.join('\n').split('\n').slice(-lines)
+}
+
 function readJson (file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -1160,10 +1222,39 @@ async function main () {
       checks.push({ name: '每日备份', ok: r.ok, level: r.level, checkState: r.checkState, reason: r.reason })
     }
 
+    // 2.5) 上传静态目录（商品图 / 头像）
+    //    第 92 轮事故：release 里的 public/uploads 软链少了一层 .. → 断链 → 商品图全部 404，
+    //    而当时 15 项巡检全绿（没有任何一项看上传目录）。这一项就是为它加的。
+    {
+      const uploadsDir = path.join(root, 'public/uploads')
+      const productsDir = path.join(uploadsDir, 'products')
+      let ok = false
+      let reason = ''
+      try {
+        const st = fs.statSync(uploadsDir) // 断链时 statSync 直接抛 ENOENT
+        if (!st.isDirectory()) {
+          reason = 'public/uploads 不是目录'
+        } else {
+          const files = fs.readdirSync(productsDir).filter(f => /\.(webp|jpg|jpeg|png)$/i.test(f))
+          if (files.length === 0) {
+            ok = true
+            reason = 'public/uploads 可达（暂无商品图）'
+          } else {
+            const fst = fs.statSync(path.join(productsDir, files[0]))
+            ok = fst.size > 0
+            reason = ok ? `public/uploads 可达，商品图 ${files.length} 张` : `商品图 ${files[0]} 是空文件`
+          }
+        }
+      } catch (e) {
+        reason = `public/uploads 不可达：${e.code || e.message}（软链断了？商品图会 404）`
+      }
+      checks.push({ name: '上传静态目录', ok, reason })
+    }
+
     // 3) 恢复演练
     {
       const drillFile = path.join(root, 'logs/restore-drill.log')
-      const r = checkDrill(readTail(drillFile, 2000).join('\n'), {
+      const r = checkDrill(readNewestNonEmptyLog(drillFile, 2000), {
         maxDrillAgeDays: Number(process.env.HEALTHCHECK_MAX_DRILL_AGE_D || 14),
         configured: drillInstalled
       })
@@ -1175,7 +1266,7 @@ async function main () {
     //    PM2 的 out.log / err.log 是**另一个**文件，原来从不轮转也不看 ——
     //    第 73 轮加了 logrotate，日志目录大小单独有检查盯着。
     {
-      const lines = readTail(path.join(root, 'logs/combined.log'), 20000)
+      const lines = readLogWithRotated(path.join(root, 'logs/combined.log'), { lines: 20000, maxFiles: 3 })
       const r = countRecentErrors(lines, {
         windowHours: Number(process.env.HEALTHCHECK_LOG_WINDOW_H || 24)
       })

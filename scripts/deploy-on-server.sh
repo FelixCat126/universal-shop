@@ -607,19 +607,18 @@ rsync -a \
 # 4.3 共享数据软链：代码在 releases 里，**数据仍然留在 DEPLOY_PATH**（原位置不变）
 #     这样老结构（.env / database / uploads / logs / node_modules 都在 DEPLOY_PATH 下）
 #     迁过来之后，那些路径继续可用，不用搬数据、不用改 Nginx、不用改 systemd。
-link_shared () {
-  local name="$1" target="${DEPLOY_PATH}/$1" link="${RELEASE_DIR}/$1"
-  if [[ -e "$target" ]]; then
-    rm -rf "$link" 2>/dev/null || true
-    ln -s "../../$1" "$link"
-  fi
-}
-link_shared ".env"
-link_shared "database"
-link_shared "logs"
-link_shared "ssl"
-mkdir -p "${RELEASE_DIR}/public"
-link_shared "public/uploads"
+# 共享数据软链的实现在 scripts/lib/link-shared.sh（可单测）。
+# 第 92 轮事故：这里原来写死 ln -s "../../$1" —— public/uploads 比 database 多嵌套一层，
+# 少一层 .. 就指向了 releases/public/uploads（不存在）→ 商品图全部 404，而部署照样成功。
+# 现在用绝对路径建链 + 建完立即验证可达；不可达直接让部署失败（set -e）。
+DEPLOY_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${DEPLOY_SCRIPT_DIR}/lib/link-shared.sh"
+
+link_shared ".env" "${DEPLOY_PATH}" "${RELEASE_DIR}"
+link_shared "database" "${DEPLOY_PATH}" "${RELEASE_DIR}"
+link_shared "logs" "${DEPLOY_PATH}" "${RELEASE_DIR}"
+link_shared "ssl" "${DEPLOY_PATH}" "${RELEASE_DIR}"
+link_shared "public/uploads" "${DEPLOY_PATH}" "${RELEASE_DIR}"
 echo "   🔗 共享数据软链已就位（.env / database / logs / ssl / public/uploads）"
 
 if [[ ! -f "${DEPLOY_PATH}/.env" ]] && [[ -f "${RELEASE_DIR}/env.example" ]]; then

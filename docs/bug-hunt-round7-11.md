@@ -8993,3 +8993,72 @@ app.use('/api', globalLimiter)
   - `POST /api/users/forgot-password` → `503 SMS_NOT_CONFIGURED`（现在文档里有 503 了）；
   - `POST /api/users/register` 空 body → `400`，错误体带 `details`，首条 `field=nickname`（现在文档里有 `details` 了）。
 - 服务器上已发布的 `docs/openapi.json` 直接读出来核对：`ErrorEnvelope` 的键是 `success, message, code, details, field`；找回密码的 codes 是 `200/400/401/403/404/428/429/503`；`GET /api/products` 的 codes 是 `200/400/401/403/404/429` —— 文档与生产一致。
+
+### 84.19 线上事故：商品图全部 404（共享数据软链少一层 ..）+ 巡检误报「恢复演练从没跑过」
+
+**现象**：用户报「商品页图片显示不出来」。生产取证：
+
+```
+GET /api/products            → 200，image = /uploads/products/product_1777016569975-595230270.webp
+GET /uploads/products/...   → 404（application/json —— 是 Express 的 404，不是静态文件）
+```
+
+#### 84.19.1 根因：`link_shared` 写死了 `../../`
+
+`scripts/deploy-on-server.sh` 里：
+
+```
+link_shared () {
+  local name="$1" target="${DEPLOY_PATH}/$1" link="${RELEASE_DIR}/$1"
+  if [[ -e "$target" ]]; then
+    rm -rf "$link" 2>/dev/null || true
+    ln -s "../../$1" "$link"     # ← 写死两层
+  fi
+}
+```
+
+- 对 `.env` / `database` / `logs` / `ssl`（链接直接挂在 release 下）是**对的**；
+- `public/uploads` 的链接位于 `release/public/` 里，**需要三层**（`../../../public/uploads`），实际指向 `releases/public/uploads`（不存在）；
+- `app.js` 的 `express.static(path.join(projectRoot, 'public/uploads'))`（`projectRoot` = release 目录）→ 断链 → 404；
+- 共享目录里 **76 张图一直都在**（`$DEPLOY_PATH/public/uploads/products`）；nginx 不管 `/uploads`，全部落到 Express；
+- 从第 73 轮「版本目录 + 共享数据软链」上线起就断（`releases/legacy-*` 没有这个软链）。
+
+#### 84.19.2 为什么一直没人发现
+
+部署成功（`DEPLOY_EXIT=0`）、**巡检 15 项全绿**（没有任何一项看上传目录）、接口契约测试也不看图 —— 三道关都没覆盖「静态文件能不能取到」。
+
+#### 84.19.3 立即修复（生产）
+
+把当前 release 的软链改成正确的三层：`ln -sfn ../../../public/uploads public/uploads` → 图片立刻 `200 image/webp`（实测两张：37464 / 136656 字节）。
+
+#### 84.19.4 永久修复
+
+- 新增 `scripts/lib/link-shared.sh`：**绝对路径**建链（不受嵌套深度影响）+ 建完**立即验证可达**，不可达直接 `return 1`（部署脚本 `set -e` → 部署失败，静默断链变成硬失败）。
+- `scripts/deploy-on-server.sh` 改为 `source` 这个库，删掉写死的 `../../`。
+- 生产巡检新增 **「上传静态目录」** 项：`public/uploads` 必须可达（`fs.statSync` 对断链直接 ENOENT）+ 商品图可读；项数 16 → 17，`docs/production-readiness.md` 已同步（`HC-1` 门禁钉住）。
+- 新门禁 `tests/api/deploySharedLink.test.js`：
+  - `SL-1` 真跑 bash：嵌套名（`public/uploads`）建出来的链必须能读到共享数据里的文件；
+  - `SL-2` 部署脚本必须 `source` 建链库，且共享数据那一处不许再写死相对路径；
+  - `SL-3` 巡检必须有「上传静态目录」这一项（不许被顺手删掉）。
+
+#### 84.19.5 同一轮顺带抓到的第二个 bug：巡检误报「恢复演练从没跑过」
+
+修完图之后跑巡检，发现「恢复演练」变红：「没有找到恢复演练记录」。查下来：
+
+- logrotate（`copytruncate`）把 `logs/restore-drill.log` 轮转成 `restore-drill.log-20261208` 并**清空当前文件**；
+- 演练服务用 `tee` 覆盖写 → 轮转后当前文件是空的，真实记录（`✅ 演练通过：30 张表恢复内容与备份快照完全一致`）在轮转文件里；
+- 巡检只读当前文件 → **误报**。同类问题还有「接口错误」统计：只读 `combined.log`，轮转走的 10MB 历史被忽略 → 24 小时窗口形同虚设。
+
+修：巡检新增 `listRotatedLogs` / `readNewestNonEmptyLog`（演练取**最新非空**）/ `readLogWithRotated`（错误统计合并当前 + 最近 3 个轮转文件，`.gz` 自动解压），并补 `tests/api/healthCheckRotatedLogs.test.js`（`RL-1` / `RL-2` / `RL-2b` / `RL-3`）。
+
+本地端到端验证：模拟「当前文件空 + 记录在轮转文件」→ `✅ 恢复演练 —— 最近一次恢复演练 2 天前，通过`；断链 → `❌ 上传静态目录 —— public/uploads 不可达：ENOENT（软链断了？商品图会 404）`。
+
+#### 84.19.6 回归
+
+- api：**226 文件 / 1635 例**全绿（含新增 `SL-1~SL-3`、`RL-1~RL-3`）。
+- integration：**13 文件 / 105 例**全绿。
+- vue：**57 文件 / 335 例**全绿。
+- e2e：**260 通过 / 1 skipped / 1 失败**（262 例，17.2 分钟）。
+
+  失败的是 `journeyCustomer.spec.js` 的 `CJ-1`（3.2 分钟超时）—— **单独复跑 4 passed（27.5 秒）**。这份 spec 最近三次整轮里 flaky 了两次（上次是同文件的 `CJ-2`），整轮耗时也从 14 分钟涨到 17 分钟，属于负载下的偶发超时；本轮没有改任何运行时代码（只改了部署脚本 / 巡检脚本 / 文档 / 测试）。
+
