@@ -422,6 +422,18 @@ const getRoleText = (role) => {
   background: #f2f4f7;
 }
 
+/* 第 95 轮：小屏才显示汉堡按钮与遮罩。
+   必须放在上面的基础规则**之后**且选择器更具体 —— 否则同特异性的
+   `display: none`（在文件更靠后）会把这里的 display 盖掉。 */
+@media (max-width: 767px) {
+  .header-left .sidebar-toggle {
+    display: inline-flex;
+  }
+  .layout .sidebar-overlay {
+    display: block;
+  }
+}
+
 .sidebar-menu {
   border-right: none;
   height: 100%;
