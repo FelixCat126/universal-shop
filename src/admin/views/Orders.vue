@@ -398,12 +398,14 @@
               v-model="fulfillForm.tracking_number"
               size="small"
               :placeholder="t('orders.trackingNumberPlaceholder')"
+              @input="fulfillTouched.tracking_number = true"
             />
           </div>
           <div class="w-full sm:w-56">
             <label class="block text-xs text-gray-500 mb-1">{{ t('orders.adminNote') }}</label>
             <el-input
               v-model="fulfillForm.admin_note"
+              @input="fulfillTouched.admin_note = true"
               size="small"
               :placeholder="t('orders.adminNotePlaceholder')"
             />
@@ -703,11 +705,20 @@ const allowedNextStatuses = computed(() =>
   selectedOrder.value ? (ORDER_STATUS_TRANSITIONS[selectedOrder.value.status] || []) : []
 )
 
+/**
+ * 用户是否已经动过这两个输入框。
+ *
+ * 第 96 轮：详情是**异步**拉回来的，回来时如果运营已经在填单号 / 备注，
+ * 直接覆盖会把刚敲的内容清掉（e2e 的 AF-2 偶发失败就是这个：单号丢了、备注还在）。
+ * 所以只覆盖「用户还没动过」的字段。
+ */
+const fulfillTouched = reactive({ tracking_number: false, admin_note: false })
+
 /** 打开详情时把履约信息带进表单 */
 const fillFulfillForm = (order) => {
   fulfillForm.status = ''
-  fulfillForm.tracking_number = order?.tracking_number || ''
-  fulfillForm.admin_note = order?.admin_note || ''
+  if (!fulfillTouched.tracking_number) fulfillForm.tracking_number = order?.tracking_number || ''
+  if (!fulfillTouched.admin_note) fulfillForm.admin_note = order?.admin_note || ''
 }
 
 /** 提交履约操作 */
@@ -1181,6 +1192,10 @@ const viewOrderDetail = async (order) => {
   showDetailModal.value = true
   selectedOrder.value = null
   detailLoading.value = true
+  // 新开一次详情：重置「用户动过」标记（保存后刷新也会走这里，
+  // 那样正好让刚保存的值回显出来）
+  fulfillTouched.tracking_number = false
+  fulfillTouched.admin_note = false
   try {
     const response = await adminStore.apiRequest(`/api/admin/orders/${order.id}`, {
       method: 'GET'
