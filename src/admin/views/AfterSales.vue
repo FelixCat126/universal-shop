@@ -83,7 +83,7 @@
                 {{ formatTime(row.created_at) }}
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.actions')" width="240" fixed="right">
+            <el-table-column :label="t('common.actions')" width="240" fixed="right" class-name="col-actions">
               <template #default="{ row }">
                 <!--
                   审核是**资损级写操作**（同意 = 订单取消 + 收积分 + 收券），

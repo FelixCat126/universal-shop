@@ -60,7 +60,7 @@
             <span class="operators-last-login-text">{{ formatLastLogin(row.last_login_at) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('operators.actions')" width="176" fixed="right">
+        <el-table-column :label="t('operators.actions')" width="240" fixed="right" class-name="col-actions">
           <template #default="{ row }">
             <el-button 
               size="small" 

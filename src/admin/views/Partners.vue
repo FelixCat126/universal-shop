@@ -73,7 +73,7 @@
         <el-table-column prop="last_login_at" :label="t('partnersMgmt.lastLogin')" min-width="160">
           <template #default="{ row }">{{ formatDateTime(row.last_login_at) }}</template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" width="200" fixed="right">
+        <el-table-column :label="t('common.actions')" width="200" fixed="right" class-name="col-actions">
           <template #default="{ row }">
             <el-button type="primary" link size="small" :disabled="loading" @click="openEdit(row)">{{ t('partnersMgmt.edit') }}</el-button>
             <el-button type="warning" link size="small" :disabled="loading" @click="openPwd(row)">{{ t('partnersMgmt.resetPwd') }}</el-button>

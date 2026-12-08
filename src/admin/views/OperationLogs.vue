@@ -152,7 +152,7 @@
           </template>
         </el-table-column>
         
-        <el-table-column :label="t('common.actions')" width="120" fixed="right">
+        <el-table-column :label="t('common.actions')" width="120" fixed="right" class-name="col-actions">
           <template #default="scope">
             <el-button 
               v-if="scope.row.old_data || scope.row.new_data"

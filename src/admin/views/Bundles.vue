@@ -108,7 +108,7 @@
               </template>
             </el-table-column>
 
-            <el-table-column :label="t('bundles.actions')" width="170" fixed="right">
+            <el-table-column :label="t('bundles.actions')" width="170" fixed="right" class-name="col-actions">
               <template #default="scope">
                 <div class="action-buttons">
                   <el-button size="small" :disabled="loading" @click="editBundle(scope.row)">

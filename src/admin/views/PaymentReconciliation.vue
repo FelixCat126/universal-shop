@@ -111,7 +111,7 @@
         <el-table-column :label="t('reconciliation.sweptAt')" width="170">
           <template #default="{ row }">{{ formatTime(row.swept_at) }}</template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" width="200" fixed="right">
+        <el-table-column :label="t('common.actions')" width="200" fixed="right" class-name="col-actions">
           <template #default="{ row }">
             <el-button size="small" type="primary" :disabled="loading" @click="openDetail(row)">
               {{ t('reconciliation.viewDetail') }}

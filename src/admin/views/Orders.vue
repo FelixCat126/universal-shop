@@ -319,7 +319,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column :label="t('orders.actions')" width="110" align="center" fixed="right">
+        <el-table-column :label="t('orders.actions')" width="110" align="center" fixed="right" class-name="col-actions">
           <template #default="scope">
             <!--
               加载中禁用（第 86 轮 · M6）：表格里的行可能还是**旧筛选结果**，

@@ -215,7 +215,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('users.actions')" width="110" align="center" fixed="right">
+          <el-table-column :label="t('users.actions')" width="110" align="center" fixed="right" class-name="col-actions">
             <template #default="scope">
               <!-- 加载中禁用（第 86 轮 · M6）：旧行还在时操作会作用在错的行上 -->
               <el-dropdown trigger="click" :disabled="isLoading" @command="(cmd) => handleUserAction(cmd, scope.row)">

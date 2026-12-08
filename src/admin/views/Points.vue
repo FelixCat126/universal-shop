@@ -139,7 +139,7 @@
               </template>
             </el-table-column>
 
-            <el-table-column :label="t('common.actions')" width="190" align="center" fixed="right">
+            <el-table-column :label="t('common.actions')" width="190" align="center" fixed="right" class-name="col-actions">
               <template #default="scope">
                 <el-button size="small" :disabled="isLoading" @click="openTransactions(scope.row)">
                   {{ t('points.viewTransactions') }}

@@ -120,7 +120,7 @@
               </template>
             </el-table-column>
 
-            <el-table-column :label="t('coupons.actions')" width="290" fixed="right">
+            <el-table-column :label="t('coupons.actions')" width="290" fixed="right" class-name="col-actions">
               <template #default="scope">
                 <div class="action-buttons">
                   <el-button size="small" :disabled="loading" @click="showInstances(scope.row)">
@@ -456,7 +456,7 @@
             <span class="validity-text">{{ scope.row.used_at || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('coupons.actions')" width="100" align="center" fixed="right">
+        <el-table-column :label="t('coupons.actions')" width="100" align="center" fixed="right" class-name="col-actions">
           <template #default="scope">
             <el-button
               v-if="scope.row.status === 'unused'"

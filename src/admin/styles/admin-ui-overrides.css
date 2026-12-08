@@ -331,3 +331,39 @@ html body #app .sidebar-menu .el-menu-item:hover,
 html body #app .sidebar-menu .el-sub-menu__title:hover {
   background-color: rgba(255, 255, 255, 0.06) !important;
 }
+
+/**
+ * ============================================================================
+ * 表格操作列（第 96 轮）
+ * ============================================================================
+ *
+ * 改前实测（生产）：操作员管理页的操作列 176px 里塞了 4 个按钮（约 244px）→
+ * 折成两行、第二行还被行高裁掉一截（就是「按钮变形」）。
+ *
+ * 根因有两个：
+ *   1. 操作列的按钮是 inline-block，列宽不够就**换行**；
+ *   2. Element Plus 给相邻按钮加 `margin-left: 12px`，4 个按钮就多出 36px。
+ *
+ * 这里统一：操作列的单元格改成一行 flex（不换行）、间距统一 6px、按钮不许被压缩。
+ * 列宽不够时**横向溢出**（表格自己滚动），而不是把按钮挤成两行。
+ * 各页的操作列需要加 `class-name="col-actions"` 才会命中。
+ */
+html body #app .el-table .col-actions .cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* EP 的相邻按钮 margin-left: 12px 在这里由 gap 统一接管 */
+html body #app .el-table .col-actions .cell > .el-button {
+  margin-left: 0 !important;
+  flex-shrink: 0;
+}
+
+/* 按钮文字永远不折行（列宽不够时溢出，而不是把按钮撑成两行） */
+html body #app .el-table .col-actions .cell .el-button {
+  white-space: nowrap;
+}

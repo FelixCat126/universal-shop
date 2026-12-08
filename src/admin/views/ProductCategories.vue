@@ -55,7 +55,7 @@
             <el-table-column prop="id" label="ID" width="80" />
             <el-table-column prop="name" :label="t('categories.name')" min-width="200" />
             <el-table-column prop="sort_order" :label="t('categories.sortOrder')" width="120" />
-            <el-table-column :label="t('common.actions')" width="200" fixed="right">
+            <el-table-column :label="t('common.actions')" width="200" fixed="right" class-name="col-actions">
               <template #default="{ row }">
                 <el-button size="small" type="primary" :disabled="loading" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
                 <el-button size="small" type="danger" :disabled="loading" @click="removeRow(row)">{{ t('common.delete') }}</el-button>
