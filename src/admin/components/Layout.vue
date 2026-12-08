@@ -6,11 +6,11 @@
         <!-- 小屏抽屉开关：侧边栏在小屏上会占掉一半屏幕，必须能收起来 -->
         <button
           type="button"
-          class="sidebar-toggle md:hidden"
+          class="sidebar-toggle"
           :aria-label="t('menu.toggleSidebar')"
           @click="toggleSidebar"
         >
-          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg class="sidebar-toggle-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
@@ -62,9 +62,10 @@
 
     <el-container class="layout-inner">
       <!-- 侧边栏 -->
-      <el-aside width="200px" class="sidebar" :class="{ 'sidebar-open': sidebarOpen }">
+      <el-aside width="216px" class="sidebar" :class="{ 'sidebar-open': sidebarOpen }">
         <el-menu
           :default-active="activeMenuPath"
+          :default-openeds="openedGroups"
           class="sidebar-menu"
           background-color="#304156"
           text-color="#bfcbd9"
@@ -141,12 +142,21 @@
       <!-- 小屏抽屉的遮罩 -->
       <div
         v-if="sidebarOpen"
-        class="sidebar-overlay md:hidden"
+        class="sidebar-overlay"
         @click="sidebarOpen = false"
       />
 
       <el-main class="main-content">
-        <router-view />
+        <!--
+          第 93 轮：页面级切换动画挪到内层 router-view。
+          App.vue 那层 Transition 现在包的是常驻的 Layout（key 稳定了），
+          页面切换的淡入淡出必须由这里负责，否则会连侧边栏一起重挂载。
+        -->
+        <router-view v-slot="{ Component, route }">
+          <Transition name="admin-page">
+            <component :is="Component" :key="route.path" class="page-shell" />
+          </Transition>
+        </router-view>
       </el-main>
     </el-container>
   </el-container>
@@ -172,6 +182,29 @@ const adminStore = useAdminStore()
 
 /** 与高亮索引一致（嵌套路由通常为 /dashboard 等无前缀路径） */
 const activeMenuPath = computed(() => route.path)
+
+/**
+ * 当前路由所属的菜单分组（el-sub-menu 的 index）。
+ * 直接进深链（比如刷新在 /products）时，父菜单也必须展开；
+ * 有了它就不依赖「先点开父菜单再点子项」这条路径。
+ */
+const GROUP_BY_PATH = {
+  '/products': '/products-menu',
+  '/product-categories': '/products-menu',
+  '/promotions': '/marketing',
+  '/bundles': '/marketing',
+  '/coupon-templates': '/marketing',
+  '/partners': '/partner-wholesale',
+  '/partner-orders': '/partner-wholesale',
+  '/operators': '/system',
+  '/operation-logs': '/system',
+  '/audit-logs': '/system',
+  '/system-config': '/system'
+}
+const openedGroups = computed(() => {
+  const g = GROUP_BY_PATH[route.path]
+  return g ? [g] : []
+})
 
 /** el-sub-menu 仅用于展开的占位 index，不能做 router.push（否则跳转到不存在的路由） */
 const submenuGroupIndices = new Set(['/products-menu', '/marketing', '/partner-wholesale', '/system'])
@@ -298,10 +331,16 @@ const getRoleText = (role) => {
     top: 0;
     bottom: 0;
     left: 0;
-    width: 200px;
+    width: 216px;
     transform: translateX(-100%);
     transition: transform 0.25s ease;
     z-index: 2001;
+  }
+  .sidebar-toggle {
+    display: inline-flex;
+  }
+  .sidebar-overlay {
+    display: block;
   }
   .sidebar.sidebar-open {
     transform: translateX(0);
@@ -315,8 +354,9 @@ const getRoleText = (role) => {
   }
 }
 
+/* 桌面端不显示汉堡按钮：后台没引 Tailwind，md:hidden 不生效 → 原来桌面也显示 */
 .sidebar-toggle {
-  display: inline-flex;
+  display: none;
   align-items: center;
   justify-content: center;
   width: 36px;
@@ -326,6 +366,16 @@ const getRoleText = (role) => {
   color: #606266;
   touch-action: manipulation;
 }
+.sidebar-toggle-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* 遮罩同理：桌面端不显示（md:hidden 不生效） */
+.sidebar-overlay {
+  display: none;
+}
+
 .sidebar-toggle:hover {
   background: #f2f4f7;
 }

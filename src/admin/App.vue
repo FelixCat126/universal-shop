@@ -28,7 +28,15 @@
     <div class="route-stage">
       <router-view v-slot="{ Component, route }">
         <Transition name="admin-page">
-          <component :is="Component" :key="route.path" class="page-shell" />
+          <!--
+          第 93 轮：key 必须是**布局**的标识，不能是 route.path。
+          Layout 本身就是路由组件（父路由 path: '/'），原来用 route.path 做 key →
+          每切一个页面整个 Layout 被卸载重建：侧边栏连同已展开的子菜单一起消失，
+          新挂载的再把当前项的父菜单展开 —— 就是「点一次收起来再打开一次」。
+          用 route.matched[0].path（父路由）做 key：后台各页共用同一个 Layout，
+          侧边栏保持挂载、展开状态原样保留；登录 / 改密页仍然各自独立。
+        -->
+        <component :is="Component" :key="route.matched[0]?.path ?? route.path" class="page-shell" />
         </Transition>
       </router-view>
     </div>

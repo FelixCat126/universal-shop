@@ -288,3 +288,46 @@ html body .el-checkbox__original:focus-visible + .el-checkbox__inner {
 html body .el-checkbox__label {
   pointer-events: none;
 }
+
+/**
+ * ============================================================================
+ * 侧边菜单：图标与文字的空隙 + 尺寸（第 93 轮）
+ * ============================================================================
+ *
+ * 改前实测（生产）：图标与文字间距 0px、图标 14×14、菜单项高 56px、侧栏 200px。
+ * 症状是图标和文字贴在一起、图标比文字还小一号，视觉上很挤。
+ *
+ * 这里只动侧边菜单，不碰全局的 el-menu 默认值（门户/合作方端不用这个文件）。
+ */
+
+/* 图标与文字之间留 10px；图标放大到 18px（与 14px 文字搭配更稳） */
+html body #app .sidebar-menu .el-menu-item > .app-icon,
+html body #app .sidebar-menu .el-sub-menu__title > .app-icon {
+  margin-right: 10px;
+  width: 18px;
+  height: 18px;
+}
+
+/* 菜单项高度 56px → 46px：一屏能多放两条，密度更接近常见后台 */
+html body #app .sidebar-menu .el-menu-item,
+html body #app .sidebar-menu .el-sub-menu__title {
+  height: 46px;
+  line-height: 46px;
+  font-size: 14px;
+}
+
+/* 二级菜单没有图标：文字左边缘与一级（有图标）的文字对齐（20 + 18 + 10 = 48） */
+html body #app .sidebar-menu .el-sub-menu .el-menu-item {
+  padding-left: 48px !important;
+}
+
+/* 选中项给一层淡蓝底，光靠文字变色在深色侧栏上不够醒目 */
+html body #app .sidebar-menu .el-menu-item.is-active {
+  background-color: rgba(64, 158, 255, 0.16) !important;
+}
+
+/* 悬停态：比默认更明显一点 */
+html body #app .sidebar-menu .el-menu-item:hover,
+html body #app .sidebar-menu .el-sub-menu__title:hover {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
