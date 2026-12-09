@@ -15,9 +15,95 @@ import { respondDbError } from '../utils/dbInputError.js'
 import { safeCompareSecret } from '../utils/secretCompare.js'
 import { csvCell } from '../utils/csvExporter.js'
 import { getBusinessTimezone, localDateKey } from '../utils/businessTimezone.js'
+import { buildCreatedAtRange, parseSuccessFilter } from '../utils/logDateRange.js'
 
 /** CSV 导出行数上限（与用户/合作方导出同口径） */
 const CSV_EXPORT_ROW_LIMIT = 50000
+
+/**
+ * 日志查询条件构造（第 98 轮）
+ * =================================
+ *
+ * 列表与导出**共用**同一套条件 —— 审计最怕「页面上看到的是一批、导出的是另一批」。
+ *
+ * 与第 97 轮之前的三处行为差异，都是为了「审计员看到的 = 实际筛出来的」：
+ *
+ * 1. **日期区间按业务时区的整日**（原来结束日整天被漏，且两端按 UTC 解析偏 7 小时）；
+ * 2. **action / event 精确匹配**（原来是 LIKE 模糊）。下拉里选「订单支付确认」
+ *    （`order.payment.confirm`）时，LIKE 会把「订单支付确认（幂等命中）」
+ *    （`order.payment.confirm.idempotent_hit`）一并捞进来 —— 审计结论直接错；
+ * 3. 非法日期 / 非法 success 值**报 400**，不静默忽略（静默忽略 = 审计员以为筛过了）。
+ */
+const buildAuditLogWhere = (tz, query = {}) => {
+  const { actor_type, event, resource, actor, ip } = query
+  const where = {}
+  if (actor_type) where.actor_type = String(actor_type).trim()
+  if (event) where.event = String(event).trim()
+  if (resource) where.resource = String(resource).trim()
+  if (actor) {
+    const kw = likeContains(String(actor).trim())
+    where[Op.or] = [
+      { actor_label: { [Op.like]: kw } },
+      { actor_id: { [Op.like]: kw } }
+    ]
+  }
+  if (ip) where.ip_address = { [Op.like]: likeContains(String(ip).trim()) }
+
+  const success = parseSuccessFilter(query.success)
+  if (!success.ok) return success
+  if (success.value !== null) where.success = success.value
+
+  const range = buildCreatedAtRange(tz, query)
+  if (!range.ok) return range
+  if (range.where) where.created_at = range.where
+
+  return { ok: true, where }
+}
+
+const buildOperationLogWhere = (tz, query = {}) => {
+  const { admin_id, action, resource, keyword, ip } = query
+  const where = {}
+  if (admin_id) where.admin_id = admin_id
+  if (action) where.action = String(action).trim()
+  if (resource) where.resource = String(resource).trim()
+  /**
+   * 关键词（第 98 轮）：动作 / 描述 / 资源 ID 三处模糊匹配。
+   *
+   * 以前 `keyword` 这个参数**根本没实现**（取了没用）——
+   * `tests/api/supplement.p0.critical.test.js` 的 P0-22 断言 `keyword=create` 返回 2 条，
+   * 实际是「参数被忽略 → 返回全部」碰巧通过。审计员搜一个词却拿到全量数据，
+   * 比没有搜索更危险（会误以为「只有这两条」）。
+   */
+  if (keyword) {
+    const kw = likeContains(String(keyword).trim())
+    where[Op.or] = [
+      { action: { [Op.like]: kw } },
+      { description: { [Op.like]: kw } },
+      { resource_id: { [Op.like]: kw } }
+    ]
+  }
+  if (ip) where.ip_address = { [Op.like]: likeContains(String(ip).trim()) }
+
+  const range = buildCreatedAtRange(tz, query)
+  if (!range.ok) return range
+  if (range.where) where.created_at = range.where
+
+  return { ok: true, where }
+}
+
+/** 条件构造失败 → 400（客户端错误，不是服务端故障） */
+const respondBadFilter = (res, result) => res.status(400).json({
+  success: false,
+  message: result.message,
+  code: result.code
+})
+
+/** 审计/操作日志的时间列统一输出 ISO 8601（UTC），前端按业务时区展示 */
+const isoTime = (value) => {
+  if (!value) return ''
+  const d = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(d.getTime()) ? String(value) : d.toISOString()
+}
 
 class AdministratorController {
   // 管理员登录
@@ -568,15 +654,11 @@ class AdministratorController {
    */
   static async getAuditLogs (req, res) {
     try {
-      const { actor_type, event, resource, start_date, end_date } = req.query
+      const tz = await getBusinessTimezone()
+      const built = buildAuditLogWhere(tz, req.query)
+      if (!built.ok) return respondBadFilter(res, built)
       const { page, pageSize, limit, offset } = resolvePagination(req.query, { defaultPageSize: 50 })
-      const where = {}
-      if (actor_type) where.actor_type = actor_type
-      if (event) where.event = { [Op.like]: likeContains(event) }
-      if (resource) where.resource = resource
-      if (start_date && end_date) {
-        where.created_at = { [Op.between]: [new Date(start_date), new Date(end_date)] }
-      }
+      const where = built.where
       /**
        * 第 49 轮：裁掉 `user_agent`（没人看、很长）。
        * `detail` 保留 —— 它才是审计日志的**内容**（超时删单的订单号/金额/原因就在里面），
@@ -596,12 +678,92 @@ class AdministratorController {
           total: count,
           page,
           pageSize,
-          totalPages: Math.ceil(count / pageSize)
+          totalPages: Math.ceil(count / pageSize),
+          // 前端按这个时区渲染时间列，保证「界面上看到的日期」与「筛选用的日期」同一口径
+          timezone: tz
         }
       })
     } catch (e) {
       logger.error('读取行为审计日志失败', { err: e?.message, stack: e?.stack })
       return res.status(500).json({ success: false, message: '读取行为审计日志失败' })
+    }
+  }
+
+  /**
+   * 单条行为审计详情（第 98 轮）：带 `user_agent`。
+   *
+   * 列表为了省带宽裁掉了 UA（500 字符、没人逐行看），但**取证时要 UA**：
+   * 「这次登录失败是不是同一个人/同一个客户端」只有 UA + IP 能回答。
+   * 与操作日志的详情接口同一套模式（列表不带大字段，点开按需取）。
+   */
+  static async getAuditLogDetail (req, res) {
+    try {
+      const id = parseId(req.params.id)
+      if (!id) {
+        return res.status(400).json({ success: false, message: '无效的日志 ID' })
+      }
+      const row = await AuditLog.findByPk(id)
+      if (!row) {
+        return res.status(404).json({ success: false, message: '日志不存在' })
+      }
+      return res.json({ success: true, data: row })
+    } catch (e) {
+      logger.error('读取行为审计详情失败', { err: e?.message, stack: e?.stack })
+      return res.status(500).json({ success: false, message: '读取日志详情失败' })
+    }
+  }
+
+  /**
+   * 导出行为审计 CSV（第 98 轮）
+   *
+   * 之前行为审计**只能看、不能导出**：出了纠纷要留证、交给外部审计时，
+   * 运营只能截图 —— 截图既不能检索也不能复核。
+   *
+   * 口径与列表完全一致（共用 `buildAuditLogWhere`），行数上限与其它 CSV 导出相同。
+   * 导出**带 user_agent**（列表里裁掉了）：交给审计的证据要完整。
+   */
+  static async exportAuditLogs (req, res) {
+    try {
+      const tz = await getBusinessTimezone()
+      const built = buildAuditLogWhere(tz, req.query)
+      if (!built.ok) return respondBadFilter(res, built)
+      const rows = await AuditLog.findAll({
+        where: built.where,
+        order: [['created_at', 'DESC']],
+        limit: CSV_EXPORT_ROW_LIMIT
+      })
+      const header = [
+        'id', 'created_at', 'actor_type', 'actor_id', 'actor_label',
+        'event', 'resource', 'resource_id', 'success', 'ip_address', 'user_agent', 'detail'
+      ]
+      const lines = [header.join(',')]
+      for (const row of rows) {
+        const raw = row.toJSON()
+        lines.push(header.map(col => {
+          switch (col) {
+            case 'id': return String(raw.id ?? '')
+            case 'created_at': return csvCell(isoTime(raw.created_at))
+            case 'actor_type': return csvCell(raw.actor_type)
+            case 'actor_id': return raw.actor_id == null ? '' : csvCell(raw.actor_id)
+            case 'actor_label': return csvCell(raw.actor_label)
+            case 'event': return csvCell(raw.event)
+            case 'resource': return csvCell(raw.resource)
+            case 'resource_id': return raw.resource_id == null ? '' : csvCell(raw.resource_id)
+            case 'success': return raw.success ? 'true' : 'false'
+            case 'ip_address': return csvCell(raw.ip_address)
+            case 'user_agent': return csvCell(raw.user_agent)
+            case 'detail': return csvCell(raw.detail == null ? '' : JSON.stringify(raw.detail))
+            default: return ''
+          }
+        }).join(','))
+      }
+      const filename = `audit-logs-${localDateKey(tz, new Date())}.csv`
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+      return res.send('\ufeff' + lines.join('\r\n'))
+    } catch (e) {
+      logger.error('导出行为审计 CSV 失败', { err: e?.message, stack: e?.stack })
+      return res.status(500).json({ success: false, message: '导出失败' })
     }
   }
 
@@ -615,37 +777,42 @@ class AdministratorController {
    */
   static async exportOperationLogs (req, res) {
     try {
-      const { admin_id, action, resource, start_date, end_date } = req.query
-      const where = {}
-      if (admin_id) where.admin_id = admin_id
-      if (action) where.action = { [Op.like]: likeContains(action) }
-      if (resource) where.resource = resource
-      if (start_date && end_date) {
-        where.created_at = { [Op.between]: [new Date(start_date), new Date(end_date)] }
-      }
+      const tz = await getBusinessTimezone()
+      const built = buildOperationLogWhere(tz, req.query)
+      if (!built.ok) return respondBadFilter(res, built)
       const rows = await OperationLog.findAll({
-        where,
+        where: built.where,
         order: [['created_at', 'DESC']],
         limit: CSV_EXPORT_ROW_LIMIT
       })
-      const header = ['id', 'admin_id', 'admin_username', 'action', 'resource', 'resource_id', 'created_at']
+      /**
+       * 第 98 轮补列：原来只导 7 列，**没有 IP、没有描述、没有 UA** ——
+       * 交给审计时最关键的三项（谁在哪个 IP、做了什么、用的什么客户端）全缺，
+       * 导出的文件只能当流水看，不能当证据。
+       */
+      const header = [
+        'id', 'created_at', 'admin_id', 'admin_username', 'action', 'resource',
+        'resource_id', 'description', 'ip_address', 'user_agent'
+      ]
       const lines = [header.join(',')]
       for (const row of rows) {
         const raw = row.toJSON()
         lines.push(header.map(col => {
           switch (col) {
             case 'id': return String(raw.id ?? '')
+            case 'created_at': return csvCell(isoTime(raw.created_at))
             case 'admin_id': return String(raw.admin_id ?? '')
             case 'admin_username': return csvCell(raw.admin_username)
             case 'action': return csvCell(raw.action)
             case 'resource': return csvCell(raw.resource)
-            case 'resource_id': return raw.resource_id == null ? '' : String(raw.resource_id)
-            case 'created_at': return csvCell(raw.created_at)
+            case 'resource_id': return raw.resource_id == null ? '' : csvCell(raw.resource_id)
+            case 'description': return csvCell(raw.description)
+            case 'ip_address': return csvCell(raw.ip_address)
+            case 'user_agent': return csvCell(raw.user_agent)
             default: return ''
           }
         }).join(','))
       }
-      const tz = await getBusinessTimezone()
       const filename = `operation-logs-${localDateKey(tz, new Date())}.csv`
       res.setHeader('Content-Type', 'text/csv; charset=utf-8')
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
@@ -680,19 +847,13 @@ class AdministratorController {
 
   static async getOperationLogs(req, res) {
     try {
-      const { admin_id, action, resource, start_date, end_date } = req.query
+      const tz = await getBusinessTimezone()
+      const built = buildOperationLogWhere(tz, req.query)
+      if (!built.ok) return respondBadFilter(res, built)
       // 该端点分页参数名为 limit：统一 clamp（下限 1、上限 100、非法回退默认）
       const { page, pageSize, limit, offset } = resolvePagination(req.query, { pageSizeKey: 'limit', defaultPageSize: 50 })
 
-      const where = {}
-      if (admin_id) where.admin_id = admin_id
-      if (action) where.action = { [Op.like]: likeContains(action) }
-      if (resource) where.resource = resource
-      if (start_date && end_date) {
-        where.created_at = {
-          [Op.between]: [new Date(start_date), new Date(end_date)]
-        }
-      }
+      const where = built.where
 
       /**
        * 第 49 轮：列表**不带** `old_data` / `new_data`（两个 JSONB 快照，
@@ -712,7 +873,10 @@ class AdministratorController {
           logs: rows,
           total: count,
           page,
-          totalPages: Math.ceil(count / pageSize)
+          pageSize,
+          totalPages: Math.ceil(count / pageSize),
+          // 与行为审计同口径：前端按业务时区渲染时间列
+          timezone: tz
         }
       })
     } catch (error) {

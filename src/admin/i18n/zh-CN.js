@@ -594,6 +594,10 @@ export default {
     actorAdmin: '管理员',
     events: {
       'admin.login.fail': '管理员登录失败',
+      'order.create': '用户下单',
+      'order.create.guest': '游客下单',
+      'partner_order.payment.confirm': '合作方订单支付确认',
+      'partner_order.payment.confirm.idempotent_hit': '合作方订单支付确认（幂等命中）',
       'order.create.deduplicated': '下单（幂等命中）',
       'order.payment.confirm': '订单支付确认',
       'order.payment.confirm.idempotent_hit': '订单支付确认（幂等命中）',
@@ -614,6 +618,22 @@ export default {
       'user.register.success': '用户注册成功',
 
     },
+    resources: {
+      administrator: '管理员',
+      order: '订单',
+      partner_order: '合作方订单',
+      payment_reconciliation_record: '支付对账记录',
+      user: '用户'
+    },
+    allResources: '全部资源',
+    allResults: '全部结果',
+    actorPlaceholder: '用户名 / 手机号 / ID',
+    ipPlaceholder: 'IP（支持前缀）',
+    detail: '详情',
+    viewDetails: '查看详情',
+    exportCsv: '导出 CSV',
+    totalCount: '共 {count} 条',
+    timezoneNote: '时间按业务时区 {tz} 显示',
     title: '行为审计日志',
     total: '共',
     actorType: '主体类型',
@@ -624,6 +644,7 @@ export default {
     actorAnonymous: '匿名',
     actor: '操作主体',
     event: '事件',
+    eventRaw: '事件名（原始值）',
     eventPlaceholder: '事件名（支持模糊匹配）',
     resource: '资源',
     resourcePlaceholder: '资源类型，如 order',
@@ -634,7 +655,10 @@ export default {
     ip: 'IP',
     time: '时间',
     messages: {
-      loadFailed: '加载行为审计日志失败'
+      loadFailed: '加载行为审计日志失败',
+      exportSuccess: '行为审计已导出',
+      exportFailed: '导出行为审计失败',
+      detailFailed: '读取日志详情失败'
     }
   },
 
@@ -723,6 +747,7 @@ export default {
     },
     resources: {
       after_sale: '售后',
+      audit_logs: '行为审计',
       bundle: '组合套餐',
       coupon_instance: '券实例',
       coupon_template: '券模板',
@@ -748,6 +773,12 @@ export default {
       orders: '订单',
       payment_qrcode: '支付二维码'
     },
+    keyword: '关键词',
+    keywordPlaceholder: '描述或资源 ID',
+    ipPlaceholder: 'IP（支持前缀）',
+    description: '操作描述',
+    totalCount: '共 {count} 条',
+    timezoneNote: '时间按业务时区 {tz} 显示',
     messages: {
       exportSuccess: '操作日志已导出',
       exportFailed: '导出操作日志失败',

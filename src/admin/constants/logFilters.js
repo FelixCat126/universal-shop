@@ -68,6 +68,7 @@ export const OPERATION_ACTIONS = [
 export const OPERATION_RESOURCES = [
   "administrator",
   "after_sale",
+  "audit_logs",
   "bundle",
   "coupon_instance",
   "coupon_template",
@@ -92,7 +93,9 @@ export const OPERATION_RESOURCES = [
 
 export const AUDIT_EVENTS = [
   "admin.login.fail",
+  "order.create",
   "order.create.deduplicated",
+  "order.create.guest",
   "order.payment.confirm",
   "order.payment.confirm.idempotent_hit",
   "order.timeout.swept",
@@ -101,6 +104,8 @@ export const AUDIT_EVENTS = [
   "partner.password.changed",
   "partner_order.create",
   "partner_order.create.idempotent_hit",
+  "partner_order.payment.confirm",
+  "partner_order.payment.confirm.idempotent_hit",
   "partner_order.timeout.swept",
   "reconciliation.reviewed",
   "user.delete_account.admin",
@@ -113,3 +118,19 @@ export const AUDIT_EVENTS = [
 ]
 
 export const AUDIT_ACTOR_TYPES = ['user', 'partner', 'admin', 'system', 'anonymous']
+
+/**
+ * 行为审计的「资源」下拉（第 98 轮）
+ *
+ * 原来这里是自由文本输入 + 后端精确匹配：运营不知道库里有哪些资源名，
+ * 只能靠猜（猜错就一条都筛不出来，还以为"没有这类记录"）。
+ * 取值从 src/server 里 AuditLog 写入点的 `resource: '...'` 扫出来，
+ * 由 tests/api/adminLogI18n.test.js 对账。
+ */
+export const AUDIT_RESOURCES = [
+  "administrator",
+  "order",
+  "partner_order",
+  "payment_reconciliation_record",
+  "user"
+]

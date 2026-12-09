@@ -9281,3 +9281,157 @@ AF-2 的失败细节很具体：状态更新成功（已发货）、内部备注
   - zh-CN → `管理员登录失败`；en-US → `Admin Login Failed`；th-TH → `ผู้ดูแลเข้าสู่ระบบไม่สำเร็จ`；
   - 主体类型下拉出现「管理员 / Administrator / ผู้ดูแลระบบ」；
   - 操作日志「操作」列：zh「登录」/ en「Login」/ th「เข้าสู่ระบบ」。
+
+### 84.24 操作日志与行为审计：检索/翻页/展示字段优化 + 两个导出（第 98 轮）
+
+**用户要求**：不合并两张表；改为优化这两个功能（排版布局、检索、后台翻页、展示字段），目标是「审计人员一眼能看明白」；并新增这两个功能的导出。
+
+排查后确认这四件事都成立，而且**优化过程中挖出 4 个真 bug**（其中 2 个是既有门禁的盲区）。
+
+#### 84.24.1 真 bug ①：日期区间把结束日整天漏掉，且按 UTC 解析
+
+两个列表与两个导出的日期筛选原来都是：
+
+```js
+if (start_date && end_date) {
+  where.created_at = { [Op.between]: [new Date(start_date), new Date(end_date)] }
+}
+```
+
+三个问题叠在一起：
+
+1. `new Date('2026-12-08')` 是当天 **00:00** → 「12-01 ~ 12-08」实际只覆盖到 8 号零点，**8 号白天的记录一条都查不到**。审计按天取证时，漏掉的正好是最近那一天；
+2. 按 **UTC** 解析，而业务时区是 `Asia/Bangkok`（UTC+7）→ 区间两端各偏 7 小时，与运营在界面上看到的日历日对不上（`businessTimezone.js` 明确要求日期筛选与统计日分桶同口径，日志页是漏改的一处）；
+3. 必须两端都给 → 只选开始日期等于没筛。
+
+修：新增 `src/server/utils/logDateRange.js`（`buildCreatedAtRange` / `parseSuccessFilter`），按业务时区取整日 `00:00:00.000 ~ 23:59:59.999`，支持单端；非法日期（`2026-13-01`、`2026-02-31`、`abc`）、起止颠倒、非法 `success` 一律 **400**，不静默忽略（静默忽略 = 审计员以为筛过了）。列表与导出共用同一套条件构造器。
+
+**反向验证**：把 `buildCreatedAtRange` 改回旧的 UTC between → LQ-1 由 `['after-start','before-end']` 变成 `[]`（当天记录全丢），LQ-12 同时红；恢复后全绿。
+
+#### 84.24.2 真 bug ②：事件筛选 LIKE 模糊 → 审计结论直接错
+
+行为审计的事件筛选是 `event LIKE '%值%'`。下拉里选「订单支付确认」（`order.payment.confirm`）时，**幂等命中那批**（`order.payment.confirm.idempotent_hit`，前者是它的子串）会被一起捞进来。
+
+修：`event` / `action` / `resource` 全部改精确匹配（前端下拉本来就是精确值）。
+
+**反向验证**：改回 LIKE → LQ-4 由 1 条变 2 条（`expected [ …(2) ] to deeply equal [ 'order.payment.confirm' ]`）。
+
+#### 84.24.3 真 bug ③：`keyword` 参数根本没实现，既有测试是「假通过」
+
+`tests/api/supplement.p0.critical.test.js` 的 P0-22 断言 `GET /operation-logs?keyword=create` 返回 2 条 —— 但控制器里**压根没读 `keyword`**，返回的是全量。测试碰巧绿，审计员搜一个词却拿到全部数据，比没有搜索更危险（会误以为「只有这两条」）。
+
+修：`keyword` 真正实现为 **动作 / 描述 / 资源 ID** 三处模糊匹配；P0-22 保持绿且语义变真；LQ-9 额外钉住「没命中必须是 0 条，不能回退成全量」。
+
+#### 84.24.4 真 bug ④：4 个最关键的事件从不在下拉里（门禁扫描盲区）
+
+`adminLogI18n.test.js` 的扫描只匹配 `event: '字面量'`，**看不见三元表达式**：
+
+```js
+event: isGuestOrder ? 'order.create.guest' : 'order.create'
+event: affected === 1 ? 'partner_order.payment.confirm' : 'partner_order.payment.confirm.idempotent_hit'
+```
+
+实测：旧扫描 19 个事件、新扫描 23 个，漏掉的正是 `order.create`、`order.create.guest`、`partner_order.payment.confirm`、`partner_order.payment.confirm.idempotent_hit` —— 也就是说**审计员按事件根本筛不到「下单」**，而门禁一直是绿的。
+
+修：扫描改为「每个 `event:` 之后 300 字符窗口里所有带点的字面量」；补齐 4 个事件的三语词条与下拉常量；新增 LG-6（行为审计的 `resource` 下拉与三语词条必须覆盖代码里全部取值）。
+
+**反向验证**：从 `AUDIT_EVENTS` 删掉 `order.create` → LG-4 红（`事件下拉缺这些值: expected [ 'order.create' ] to deeply equal []`）。
+
+#### 84.24.5 行为审计页重排（`src/admin/views/AuditLogs.vue` 整体重写）
+
+| 优化项 | 之前 | 现在 |
+|---|---|---|
+| 详情列 | **不存在**（后端注释写着「配套把 detail 做成看得见的一列」，视图里没有） | 新增「详情」列，`key=value · key=value` 摘要 + 悬停全文 |
+| 结果筛选 | 无 | 全部 / 成功 / 失败 |
+| 主体检索 | 无 | 主体（用户名/手机号/ID 模糊） |
+| IP 检索 | 无 | IP（前缀模糊） |
+| 资源筛选 | 自由文本 + 精确匹配（猜错就一条都筛不出） | 真实取值下拉（可搜索） |
+| 导出 | 无 | 「导出 CSV」按钮，口径与列表一致 |
+| 详情弹窗 | 无 | 完整字段 + `detail` JSON + **user_agent**（列表裁掉，按需取） |
+| 时间列 | `toLocaleString()`（跟浏览器时区走、格式随语言变） | 按业务时区固定 `YYYY-MM-DD HH:mm:ss`，表头标注时区 |
+| 主体配色 | `admin` 落到 `info`，与 `system` 同色 | `admin` → `warning` |
+| 分页 | `@current-change` 直接调 `loadLogs`，翻页/改页长会重复发请求 | 统一的 `handleSizeChange` / `handleCurrentChange`，页长变更回第 1 页 |
+
+#### 84.24.6 操作日志页优化（`src/admin/views/OperationLogs.vue`）
+
+- **详情列去重**：原来显示「动作 · 资源」，与左边「操作」「资源」两列完全重复（三列同信息）。改为显示服务端写入的**原始描述**（悬停全文）。
+- 新增 **关键词**（动作/描述/资源 ID）与 **IP** 检索；管理员/操作/资源三个下拉全部 `filterable`（50 个动作没法搜索就得翻半天）。
+- 时间列同样改为业务时区固定格式；表头由裸数字改为「共 N 条」+ 时区提示。
+- 操作列 / 资源列改 `min-width` + 溢出提示，长文案不再被固定宽度挤掉。
+
+#### 84.24.7 两个导出
+
+| 接口 | 变化 |
+|---|---|
+| `GET /api/admin/audit-logs/export.csv` | **新增**。12 列：`id, created_at, actor_type, actor_id, actor_label, event, resource, resource_id, success, ip_address, user_agent, detail`；带 BOM、文件名 `audit-logs-<业务日>.csv`、行数上限与其它导出同口径（50000）；**含 user_agent**（列表里裁掉了，交给审计的证据要完整） |
+| `GET /api/admin/operation-logs/export.csv` | 原来只导 7 列，**没有 IP、没有描述、没有 UA** —— 交给审计时最关键的三项全缺。补齐为 10 列，时间改 ISO 8601 |
+| `GET /api/admin/audit-logs/:id` | **新增**单条详情（带 UA），与操作日志详情同一套模式 |
+
+导出行为审计这个动作本身挂 `logOperation('export', 'audit_logs')` —— 审计员问「这份审计数据是谁导出去的」，操作日志里查得到（LQ-10）。
+
+#### 84.24.8 新门禁与回归
+
+- 新增 `tests/api/adminLogQuery.test.js`（**LQ-1 ~ LQ-12**）：日期边界（当天 00:00:01 / 23:59:59 在，次日 00:00 与前一日不在）、单端、非法参数 400、事件精确、success/actor/ip 筛选、详情带 UA 而列表不带、两个 CSV 的表头与口径、keyword、导出留痕、权限（无 token 401 / 非超管 403）、纯函数单测。
+- `adminLogI18n.test.js`：扫描升级 + 新增 **LG-6**。
+- `openapiResponseShape.test.js`：把 `audit-logs/:id` 收进 TARGETS；**OS-1 当场抓到一个契约缺口** —— 详情接口返回 `user_agent` 而文档的 `AuditLog` 组件排除了它 → 新增 `AuditLogDetail` 组件后复绿。
+- 全量回归：api **229 文件 / 1657 例**、integration **13 文件 / 105 例**、vue **57 文件 / 335 例** 全绿；e2e 见下。
+
+  e2e：**261 passed + 1 skipped**（`E2E_EXIT=0`，262 条，单 worker 14.0 分钟）。
+
+#### 84.24.9 部署与生产验证
+
+- 提交：`850dedd`（主体）→ `712c77c`（消除两处重复标签：英文审计筛选「Actor」出现两次 → 改 `Actor type`；操作日志表头「操作」与行内按钮列同名 → 改用「操作类型」）→ `d72f3f7`（审计表列宽微调：详情列 220 → 260，资源/IP/主体相应收窄，总宽不变）。
+- 最终 `current → releases/20261209124538-d72f3f7`，健康检查 `/readyz 200 OK`，`DEPLOY_EXIT=0`。
+- **生产巡检**：16 项正常（含 1 项未配置：异地备份 —— 按用户要求忽略）。
+- **生产接口契约 12/12**：
+  - 列表回传 `timezone=Asia/Bangkok`、列表不带 `user_agent`（34 行）；
+  - 最新一条（业务日 2026-12-08）按 `start_date=end_date=2026-12-08` 能查到 —— 结束日整天不再漏；
+  - 非法日期 400（`INVALID_START_DATE`）、非法 `success` 400；
+  - 详情带 `user_agent`；
+  - 审计导出 `text/csv` + `attachment; filename="audit-logs-2026-12-09.csv"` + 12 列表头；
+  - 操作日志导出表头含 `ip_address / description / user_agent`；
+  - `keyword=export` 命中 10 条、`keyword=zzz_no_such_keyword_98` 命中 **0 条**（不再回退全量）；
+  - 事件精确匹配（`user.login.success` 5 行，全部精确）。
+- **生产 UI 探针**（1440×920）：无页面报错、**无横向溢出**；
+  - 审计表列宽：时间 170 / 主体 160 / 事件 200 / 资源 110 / 结果 90 / IP 120 / **详情 260** / 操作 110，详情列完整显示 `reason=bad_password`（调整前被截成 `reason=bad_passworc`）；
+  - 表头：`共 34 条 · 时间按业务时区 Asia/Bangkok 显示`；
+  - 三语：zh「管理员登录失败 / 失败」· en「Admin Login Failed / Failed」· th「ผู้ดูแลเข้าสู่ระบบไม่สำเร็จ / ล้มเหลว」，按钮 zh「搜索/重置/导出 CSV」· en「Search/Reset/Export CSV」· th「ค้นหา/รีเซ็ต/ส่งออก CSV」；
+  - 操作日志里能看到导出留痕：`导出 · 行为审计 · export: audit_logs`。
+
+#### 84.24.10 踩的环境坑（记下来，下次在这台机器上装依赖会再遇到）
+
+第二次部署被前台 3000 秒超时打断在**本地 `npm install`** 阶段，`node_modules` 只剩 22 个包；下一次部署因此在静态检查处失败（`sh: eslint: command not found`）并被**正确中止**，生产仍停在旧版本且健康（`current` 未被切到半成品）。
+
+根因是这台机器的环境，不是项目代码：
+
+1. Command Line Tools 自带的 libc++ 头目录缺失（`/Library/Developer/CommandLineTools/usr/include/c++/v1/functional` 不存在），连 `#include <functional>` 都编不过 —— 任何原生模块都装不上；
+2. GitHub releases 从本机不可达（`curl` 返回 000），`bcrypt` 的预编译产物下不下来，npm 只能回退到源码编译，于是撞上 1。
+
+绕过办法：SDK 里其实有头文件，装依赖/部署时带上
+
+```bash
+export CXXFLAGS="-I/Library/Developer/CommandLineTools/SDKs/MacOSX14.4.sdk/usr/include/c++/v1"
+export CFLAGS="-I/Library/Developer/CommandLineTools/SDKs/MacOSX14.4.sdk/usr/include/c++/v1"
+```
+
+之后 `npm install` 正常完成（839 个包，`bcrypt_lib.node` 编出），部署恢复。**长期修法是重装 Command Line Tools**（`sudo rm -rf /Library/Developer/CommandLineTools && xcode-select --install`），这条需要用户在本机执行，未做。
+
+**已修复（第 98 轮 · 补记）**：
+
+诊断结论：CLT 的 C++ 标准库头**整套缺失** —— `/Library/Developer/CommandLineTools/usr/include/c++/v1/` 里只剩一个 2020 年的 `__cxx_version`，`functional` / `iostream` 等 192 个头全没了（所以任何 C++ 编译都 `fatal error: 'functional' file not found`）。同机 SDK 里的这套头是完整的（`MacOSX27.2.sdk/usr/include/c++/v1`，192 个，且 27.2 正是当前系统版本与 `MacOSX.sdk` 指向）。
+
+修法（**只补文件、不删除、不联网**，由用户输入密码执行）：
+
+```bash
+sudo cp -R /Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/usr/include/c++/v1/ \
+  /Library/Developer/CommandLineTools/usr/include/c++/v1/
+```
+
+验证（**全部不带任何 `CXXFLAGS` / `-I` 绕法**）：
+
+- 目录文件数 192 → **193**（SDK 的 192 个 + 原有的 `__cxx_version`）；
+- `clang++ -std=c++17` 直接编译 + 链接 + 运行通过（输出 `2`）；
+- `npm rebuild bcrypt --build-from-source` 退出码 0，`bcrypt_lib.node` 时间戳更新为重建时刻（原为 2023-08-16 的旧产物）；
+- `require('bcrypt')` 运行时自检：`hashSync` + `compareSync` 通过。
+
+结论：**上面的 `CXXFLAGS` / `CFLAGS` 绕法不再需要**，后续 `npm install` 与部署可直接跑。

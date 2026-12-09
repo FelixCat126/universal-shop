@@ -595,6 +595,10 @@ export default {
     actorAdmin: 'ผู้ดูแลระบบ',
     events: {
       'admin.login.fail': 'ผู้ดูแลเข้าสู่ระบบไม่สำเร็จ',
+      'order.create': 'ผู้ใช้สร้างคำสั่งซื้อ',
+      'order.create.guest': 'ผู้ไม่ล็อกอินสร้างคำสั่งซื้อ',
+      'partner_order.payment.confirm': 'ยืนยันการชำระเงินคำสั่งซื้อคู่ค้า',
+      'partner_order.payment.confirm.idempotent_hit': 'ยืนยันการชำระเงินคำสั่งซื้อคู่ค้าซ้ำ (ไม่ทำซ้ำ)',
       'order.create.deduplicated': 'สร้างคำสั่งซื้อซ้ำ (ตรวจพบซ้ำ)',
       'order.payment.confirm': 'ยืนยันการชำระเงินคำสั่งซื้อ',
       'order.payment.confirm.idempotent_hit': 'ยืนยันการชำระเงินซ้ำ (ไม่ทำซ้ำ)',
@@ -614,6 +618,22 @@ export default {
       'user.password_reset_link.created': 'สร้างลิงก์รีเซ็ตรหัสผ่าน',
       'user.register.success': 'ผู้ใช้สมัครสมาชิกสำเร็จ',
     },
+    resources: {
+      administrator: 'ผู้ดูแลระบบ',
+      order: 'คำสั่งซื้อ',
+      partner_order: 'คำสั่งซื้อคู่ค้า',
+      payment_reconciliation_record: 'บันทึกกระทบยอดการชำระเงิน',
+      user: 'ลูกค้า'
+    },
+    allResources: 'ทุกทรัพยากร',
+    allResults: 'ทุกผลลัพธ์',
+    actorPlaceholder: 'ชื่อผู้ใช้ / เบอร์โทร / ID',
+    ipPlaceholder: 'IP (ค้นต้นทางได้)',
+    detail: 'รายละเอียด',
+    viewDetails: 'ดูรายละเอียด',
+    exportCsv: 'ส่งออก CSV',
+    totalCount: 'ทั้งหมด {count} รายการ',
+    timezoneNote: 'เวลาแสดงตามเขตเวลาธุรกิจ {tz}',
     title: 'บันทึกการตรวจสอบ',
     total: 'ทั้งหมด',
     actorType: 'ประเภทผู้กระทำ',
@@ -624,6 +644,7 @@ export default {
     actorAnonymous: 'ไม่ระบุ',
     actor: 'ผู้กระทำ',
     event: 'เหตุการณ์',
+    eventRaw: 'ชื่อเหตุการณ์ (ค่าดิบ)',
     eventPlaceholder: 'ชื่อเหตุการณ์ (ค้นบางส่วนได้)',
     resource: 'ทรัพยากร',
     resourcePlaceholder: 'ประเภททรัพยากร เช่น order',
@@ -634,7 +655,10 @@ export default {
     ip: 'IP',
     time: 'เวลา',
     messages: {
-      loadFailed: 'โหลดบันทึกการตรวจสอบไม่สำเร็จ'
+      loadFailed: 'โหลดบันทึกการตรวจสอบไม่สำเร็จ',
+      exportSuccess: 'ส่งออกบันทึกการตรวจสอบแล้ว',
+      exportFailed: 'ส่งออกบันทึกการตรวจสอบไม่สำเร็จ',
+      detailFailed: 'โหลดรายละเอียดบันทึกไม่สำเร็จ'
     }
   },
 
@@ -723,6 +747,7 @@ export default {
     },
     resources: {
       after_sale: 'หลังการขาย',
+      audit_logs: 'บันทึกการตรวจสอบ',
       bundle: 'ชุดสินค้า',
       coupon_instance: 'คูปองที่ออกแล้ว',
       coupon_template: 'เทมเพลตคูปอง',
@@ -748,6 +773,12 @@ export default {
       orders: 'คำสั่งซื้อ',
       payment_qrcode: 'QR ชำระเงิน'
     },
+    keyword: 'คำค้น',
+    keywordPlaceholder: 'คำอธิบายหรือ ID ทรัพยากร',
+    ipPlaceholder: 'IP (ค้นต้นทางได้)',
+    description: 'คำอธิบายการดำเนินการ',
+    totalCount: 'ทั้งหมด {count} รายการ',
+    timezoneNote: 'เวลาแสดงตามเขตเวลาธุรกิจ {tz}',
     messages: {
       exportSuccess: 'ส่งออกบันทึกการดำเนินการแล้ว',
       exportFailed: 'ส่งออกบันทึกการดำเนินการไม่สำเร็จ',

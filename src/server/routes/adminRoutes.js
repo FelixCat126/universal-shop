@@ -325,6 +325,17 @@ router.get('/operation-logs', requireSuperAdmin, AdministratorController.getOper
  */
 router.get('/audit-logs', requireSuperAdmin, AdministratorController.getAuditLogs)
 /**
+ * 导出行为审计 CSV（第 98 轮）：之前只能看不能导 —— 留证/交给外部审计时只能截图。
+ *
+ * ⚠️ 静态路径 `export.csv` 必须排在 `/audit-logs/:id` 之前，否则会被当成 id。
+ *
+ * 这里额外挂 `logOperation('export', 'audit_logs')`：**导出审计日志这个动作本身也要留痕**。
+ * 审计员问「这份审计数据是谁导出去的、什么时候」，操作日志里能直接查到。
+ */
+router.get('/audit-logs/export.csv', requireSuperAdmin, exportLimiter, logOperation('export', 'audit_logs'), AdministratorController.exportAuditLogs)
+// 单条详情（带 user_agent）—— 列表裁掉了 UA，取证时按需取
+router.get('/audit-logs/:id', requireSuperAdmin, AdministratorController.getAuditLogDetail)
+/**
  * 支付对账台账（第 51 轮）
  * =========================
  *

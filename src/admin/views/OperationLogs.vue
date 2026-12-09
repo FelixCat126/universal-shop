@@ -9,6 +9,7 @@
                 v-model="filters.admin_id" 
                 :placeholder="t('operationLogs.allAdmins')" 
                 clearable 
+                filterable
                 @change="handleFilterChange"
                 style="width: 100%"
               >
@@ -28,6 +29,7 @@
                 v-model="filters.action" 
                 :placeholder="t('operationLogs.allOperations')" 
                 clearable 
+                filterable
                 @change="handleFilterChange"
                 style="width: 100%"
               >
@@ -47,6 +49,7 @@
                 v-model="filters.resource" 
                 :placeholder="t('operationLogs.allResources')" 
                 clearable 
+                filterable
                 @change="handleFilterChange"
                 style="width: 100%"
               >
@@ -71,6 +74,28 @@
                 value-format="YYYY-MM-DD"
                 @change="handleDateRangeChange"
                 style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="20">
+          <el-col :span="8">
+            <el-form-item :label="t('operationLogs.keyword')">
+              <el-input
+                v-model="filters.keyword"
+                :placeholder="t('operationLogs.keywordPlaceholder')"
+                clearable
+                @keyup.enter="handleFilterChange"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item :label="t('operationLogs.ipAddress')">
+              <el-input
+                v-model="filters.ip"
+                :placeholder="t('operationLogs.ipPlaceholder')"
+                clearable
+                @keyup.enter="handleFilterChange"
               />
             </el-form-item>
           </el-col>
@@ -100,8 +125,11 @@
     <el-card class="table-card" shadow="never">
       <template #header>
         <div class="table-header">
-          <span>{{ t('operationLogs.title') }}</span>
-          <span class="table-info">{{ pagination.total }}</span>
+          <span class="table-title">{{ t('operationLogs.title') }}</span>
+          <span class="table-meta">
+            <span class="table-info">{{ t('operationLogs.totalCount', { count: pagination.total }) }}</span>
+            <span v-if="timezone" class="table-tz">{{ t('operationLogs.timezoneNote', { tz: timezone }) }}</span>
+          </span>
         </div>
       </template>
       <el-table 
@@ -118,7 +146,8 @@
             :empty-text="t('common.noData')">
         <el-table-column prop="admin_username" :label="t('operationLogs.admin')" width="120" />
         
-        <el-table-column prop="action" :label="t('operationLogs.operation')" width="120">
+        <!-- 表头用「操作类型」：与最右侧「操作」（行内按钮列）区分开，避免两个同名表头 -->
+        <el-table-column prop="action" :label="t('operationLogs.operationType')" min-width="140" show-overflow-tooltip>
           <template #default="scope">
             <el-tag :type="getActionTagType(scope.row.action)" size="small">
               {{ getActionText(scope.row.action) }}
@@ -126,7 +155,7 @@
           </template>
         </el-table-column>
         
-        <el-table-column prop="resource" :label="t('operationLogs.resource')" width="100">
+        <el-table-column prop="resource" :label="t('operationLogs.resource')" min-width="110" show-overflow-tooltip>
           <template #default="scope">
             {{ getResourceText(scope.row.resource) }}
           </template>
@@ -141,9 +170,11 @@
           </template>
         </el-table-column>
         
-        <el-table-column :label="t('operationLogs.details')" min-width="158" show-overflow-tooltip>
+        <!-- 第 98 轮：这一列原来显示「动作 · 资源」，与左边「操作」「资源」两列**完全重复**（三列同信息），
+             审计员一眼看不出哪列才是内容。改为显示服务端写入的原始描述（title 里是全文）。 -->
+        <el-table-column :label="t('operationLogs.description')" min-width="220" show-overflow-tooltip>
           <template #default="scope">
-            <span :title="scope.row.description || ''">{{ detailText(scope.row) }}</span>
+            <span :title="scope.row.description || ''">{{ scope.row.description || '-' }}</span>
           </template>
         </el-table-column>
         
@@ -153,7 +184,7 @@
           </template>
         </el-table-column>
         
-        <el-table-column prop="created_at" :label="t('operationLogs.time')" width="180">
+        <el-table-column prop="created_at" :label="t('operationLogs.time')" width="170">
           <template #default="scope">
             {{ formatDateTime(scope.row.created_at) }}
           </template>
@@ -258,6 +289,7 @@ import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '../stores/admin.js'
+import { formatBusinessDateTime } from '../utils/datetime.js'
 
 const { t, te } = useI18n()
 
@@ -278,9 +310,14 @@ const filters = reactive({
   admin_id: '',
   action: '',
   resource: '',
+  keyword: '',
+  ip: '',
   start_date: '',
   end_date: ''
 })
+
+/** 业务时区（接口返回）：时间列与日期筛选共用同一口径 */
+const timezone = ref('')
 
 // 分页信息
 const pagination = reactive({
@@ -350,6 +387,7 @@ const loadLogs = async () => {
       logs.value = data.data.logs
       pagination.total = data.data.total
       pagination.totalPages = data.data.totalPages
+      if (data.data.timezone) timezone.value = data.data.timezone
     } else {
       if (seq !== operationLogLoadSeq) return
       ElMessage.error(t('operationLogs.messages.loadFailed') + ': ' + data.message)
@@ -425,6 +463,8 @@ const resetFilters = () => {
     admin_id: '',
     action: '',
     resource: '',
+    keyword: '',
+    ip: '',
     start_date: '',
     end_date: ''
   })
@@ -476,23 +516,12 @@ const getResourceText = (resource) => {
 }
 
 /**
- * 「详情」列：展示本地化的「动作 · 资源」。
+ * 格式化日期时间（第 98 轮）：按**业务时区**输出固定格式 YYYY-MM-DD HH:mm:ss。
  *
- * 第 97 轮：这一列原来直接显示服务端的 description 自由文本 —— 中间件写
- * `${action}: ${resource}`，登录等处又写中文「管理员登录」，于是任何语言下都中英混排。
- * 原始文本保留在 title（悬停可见）与详情弹窗里，信息不丢。
+ * 原来是 `toLocaleString()` —— 时区跟着审计员浏览器走、格式跟着语言变，
+ * 与「按业务时区切日」的日期筛选对不上（审计员会以为记录不在所筛日期内）。
  */
-const detailText = (row) => {
-  if (!row || (!row.action && !row.resource)) return row?.description || '-'
-  return getActionText(row.action) + ' · ' + getResourceText(row.resource)
-}
-
-// 格式化日期时间
-const formatDateTime = (dateString) => {
-  if (!dateString) return '-'
-  const date = new Date(dateString)
-  return date.toLocaleString()
-}
+const formatDateTime = (dateString) => formatBusinessDateTime(dateString, timezone.value)
 
 // 页面加载
 onMounted(() => {
@@ -531,10 +560,26 @@ onMounted(() => {
   color: #303133;
 }
 
+.table-title {
+  font-weight: 600;
+  color: #303133;
+}
+
+.table-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .table-info {
-  font-size: 14px;
+  font-size: 13px;
   color: #909399;
   font-weight: normal;
+}
+
+.table-tz {
+  font-size: 12px;
+  color: #a8abb2;
 }
 
 .pagination-wrapper {

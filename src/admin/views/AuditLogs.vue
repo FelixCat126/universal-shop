@@ -44,9 +44,46 @@
 
           <el-col :span="6">
             <el-form-item :label="t('auditLogs.resource')">
-              <el-input
+              <el-select
                 v-model="filters.resource"
-                :placeholder="t('auditLogs.resourcePlaceholder')"
+                :placeholder="t('auditLogs.allResources')"
+                clearable
+                filterable
+                style="width: 100%"
+                @change="handleFilterChange"
+              >
+                <el-option
+                  v-for="r in AUDIT_RESOURCES"
+                  :key="r"
+                  :label="resourceText(r)"
+                  :value="r"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="6">
+            <el-form-item :label="t('auditLogs.result')">
+              <el-select
+                v-model="filters.success"
+                :placeholder="t('auditLogs.allResults')"
+                clearable
+                style="width: 100%"
+                @change="handleFilterChange"
+              >
+                <el-option :label="t('auditLogs.success')" value="true" />
+                <el-option :label="t('auditLogs.failed')" value="false" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="20">
+          <el-col :span="6">
+            <el-form-item :label="t('auditLogs.actor')">
+              <el-input
+                v-model="filters.actor"
+                :placeholder="t('auditLogs.actorPlaceholder')"
                 clearable
                 @keyup.enter="handleFilterChange"
               />
@@ -54,28 +91,45 @@
           </el-col>
 
           <el-col :span="6">
+            <el-form-item :label="t('auditLogs.ip')">
+              <el-input
+                v-model="filters.ip"
+                :placeholder="t('auditLogs.ipPlaceholder')"
+                clearable
+                @keyup.enter="handleFilterChange"
+              />
+            </el-form-item>
+          </el-col>
+
+          <el-col :span="12">
             <el-form-item :label="t('auditLogs.dateRange')">
               <el-date-picker
                 v-model="dateRange"
                 type="daterange"
                 value-format="YYYY-MM-DD"
                 range-separator="~"
-                start-placeholder="start"
-                end-placeholder="end"
+                :start-placeholder="t('common.startDate')"
+                :end-placeholder="t('common.endDate')"
                 style="width: 100%"
                 @change="handleFilterChange"
               />
             </el-form-item>
           </el-col>
         </el-row>
+
         <div class="filter-actions">
-          <el-button type="primary" @click="loadLogs" :loading="loading">
+          <el-button type="primary" @click="handleFilterChange" :loading="loading">
             <AppIcon name="refresh" />
             {{ t('common.search') }}
           </el-button>
           <el-button @click="resetFilters">
             <AppIcon name="reset" />
             {{ t('common.reset') }}
+          </el-button>
+          <!-- 导出（第 98 轮）：口径与列表一致（同一套筛选条件），含 user_agent -->
+          <el-button @click="exportCsv" :loading="exporting">
+            <AppIcon name="download" />
+            {{ t('auditLogs.exportCsv') }}
           </el-button>
         </div>
       </el-form>
@@ -84,8 +138,11 @@
     <el-card class="table-card" shadow="never">
       <template #header>
         <div class="table-header">
-          <span>{{ t('auditLogs.title') }}</span>
-          <span class="table-info">{{ t('auditLogs.total') }} {{ pagination.total }}</span>
+          <span class="table-title">{{ t('auditLogs.title') }}</span>
+          <span class="table-meta">
+            <span class="table-info">{{ t('auditLogs.totalCount', { count: pagination.total }) }}</span>
+            <span v-if="timezone" class="table-tz">{{ t('auditLogs.timezoneNote', { tz: timezone }) }}</span>
+          </span>
         </div>
       </template>
 
@@ -95,28 +152,36 @@
         :aria-busy="loading"
         border
         stripe
+        table-layout="fixed"
         style="width: 100%"
         row-key="id"
-      
-            :empty-text="t('common.noData')">
-        <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column :label="t('auditLogs.actor')" min-width="150">
+        :empty-text="t('common.noData')"
+      >
+        <el-table-column :label="t('auditLogs.time')" width="170">
+          <template #default="{ row }">
+            <span class="cell-time">{{ formatTime(row.created_at) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('auditLogs.actor')" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag :type="actorTagType(row.actor_type)" size="small">
               {{ actorTypeText(row.actor_type) }}
             </el-tag>
-            <span class="ml-2 text-sm text-gray-700">{{ row.actor_label || '-' }}</span>
+            <span class="actor-label">{{ row.actor_label || row.actor_id || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('auditLogs.event')" min-width="220" show-overflow-tooltip>
+        <el-table-column :label="t('auditLogs.event')" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
             {{ eventText(row.event) }}
           </template>
         </el-table-column>
-        <el-table-column :label="t('auditLogs.resource')" min-width="150">
+        <el-table-column :label="t('auditLogs.resource')" min-width="110" show-overflow-tooltip>
           <template #default="{ row }">
-            <span v-if="row.resource">{{ row.resource }}<span v-if="row.resource_id" class="text-gray-400">#{{ row.resource_id }}</span></span>
-            <span v-else class="text-gray-400">-</span>
+            <span v-if="row.resource">
+              {{ resourceText(row.resource) }}
+              <span v-if="row.resource_id" class="resource-id">#{{ row.resource_id }}</span>
+            </span>
+            <span v-else class="cell-muted">-</span>
           </template>
         </el-table-column>
         <el-table-column :label="t('auditLogs.result')" width="90">
@@ -126,14 +191,29 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('auditLogs.ip')" width="140">
+        <el-table-column :label="t('auditLogs.ip')" width="120" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="text-xs text-gray-600">{{ row.ip_address || '-' }}</span>
+            <span class="cell-muted">{{ row.ip_address || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('auditLogs.time')" width="180">
+        <!-- 详情列（第 98 轮）：detail 是审计日志的**内容**（失败原因、订单号、金额都在里面），
+           之前这一列根本不存在 —— 审计员只能看到"谁做了什么"，看不到"为什么/涉及哪一单" -->
+        <el-table-column :label="t('auditLogs.detail')" min-width="260" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="text-xs text-gray-600">{{ formatTime(row.created_at) }}</span>
+            <span :title="detailTitle(row)">{{ detailSummary(row) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('common.actions')" width="110" fixed="right" class-name="col-actions">
+          <template #default="{ row }">
+            <el-button
+              type="primary"
+              size="small"
+              link
+              :disabled="loading"
+              @click="showDetail(row)"
+            >
+              {{ t('auditLogs.viewDetails') }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -146,10 +226,52 @@
           :total="pagination.total"
           layout="total, sizes, prev, pager, next, jumper"
           @size-change="handleSizeChange"
-          @current-change="loadLogs"
+          @current-change="handleCurrentChange"
         />
       </div>
     </el-card>
+
+    <!-- 详情对话框：完整字段 + detail + UA（UA 列表里裁掉了，取证时按需取） -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="t('auditLogs.viewDetails')"
+      width="60%"
+      :close-on-click-modal="false"
+    >
+      <div v-if="currentLog" v-loading="detailLoading" class="log-detail">
+        <el-descriptions :column="2" border>
+          <el-descriptions-item :label="t('auditLogs.time')">{{ formatTime(currentLog.created_at) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('auditLogs.result')">
+            <el-tag :type="currentLog.success ? 'success' : 'danger'" size="small">
+              {{ currentLog.success ? t('auditLogs.success') : t('auditLogs.failed') }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('auditLogs.actorType')">{{ actorTypeText(currentLog.actor_type) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('auditLogs.actor')">{{ currentLog.actor_label || currentLog.actor_id || '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('auditLogs.event')">{{ eventText(currentLog.event) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('auditLogs.eventRaw')">{{ currentLog.event }}</el-descriptions-item>
+          <el-descriptions-item :label="t('auditLogs.resource')">
+            {{ currentLog.resource ? resourceText(currentLog.resource) : '-' }}
+            <span v-if="currentLog.resource_id" class="resource-id">#{{ currentLog.resource_id }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('auditLogs.ip')">{{ currentLog.ip_address || '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('operationLogs.userAgent')" :span="2">
+            <div class="user-agent">{{ currentLog.user_agent || '-' }}</div>
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <div class="detail-json">
+          <h4>{{ t('auditLogs.detail') }}</h4>
+          <el-input
+            type="textarea"
+            :rows="10"
+            :value="detailJson(currentLog)"
+            readonly
+            class="data-textarea"
+          />
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -161,15 +283,25 @@ import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 
 import { auditLogAPI } from '../api/auditLogs.js'
-import { AUDIT_EVENTS, AUDIT_ACTOR_TYPES } from '../constants/logFilters.js'
+import { AUDIT_EVENTS, AUDIT_ACTOR_TYPES, AUDIT_RESOURCES } from '../constants/logFilters.js'
+import { useAdminStore } from '../stores/admin.js'
+import { formatBusinessDateTime } from '../utils/datetime.js'
 
-const { t, tm, locale } = useI18n()
+const { t, tm } = useI18n()
+const adminStore = useAdminStore()
 
 const logs = ref([])
 const loading = ref(false)
+const exporting = ref(false)
 const dateRange = ref([])
-const filters = reactive({ actor_type: '', event: '', resource: '' })
+/** 业务时区（接口返回）：时间列与日期筛选共用同一口径 */
+const timezone = ref('')
+const filters = reactive({ actor_type: '', event: '', resource: '', success: '', actor: '', ip: '' })
 const pagination = reactive({ page: 1, pageSize: 50, total: 0 })
+
+const dialogVisible = ref(false)
+const currentLog = ref(null)
+const detailLoading = ref(false)
 
 const actorTypeText = (type) => ({
   user: t('auditLogs.actorUser'),
@@ -179,6 +311,16 @@ const actorTypeText = (type) => ({
   anonymous: t('auditLogs.actorAnonymous')
 }[type] || type || '-')
 
+/** 主体类型配色：admin 之前落到 info，与 system 同色，看不出区别 */
+const actorTagType = (type) => ({
+  user: 'primary',
+  partner: 'success',
+  admin: 'warning',
+  system: 'info',
+  anonymous: 'info'
+}[type] || 'info')
+
+/** 事件名含点号，t() 会按点路径解析 → 必须用 tm() 取原始字典再按键取值 */
 const eventText = (event) => {
   if (!event) return '-'
   const dict = tm('auditLogs.events')
@@ -186,40 +328,58 @@ const eventText = (event) => {
   return typeof label === 'string' && label ? label : event
 }
 
-const actorTagType = (type) => ({
-  user: 'primary',
-  partner: 'success',
-  system: 'info',
-  anonymous: 'warning'
-}[type] || 'info')
-
-const formatTime = (dateString) => {
-  if (!dateString) return '-'
-  const d = new Date(dateString)
-  if (Number.isNaN(d.getTime())) return String(dateString)
-  return d.toLocaleString(locale.value)
+const resourceText = (resource) => {
+  if (!resource) return '-'
+  const dict = tm('auditLogs.resources')
+  const label = dict && dict[resource]
+  return typeof label === 'string' && label ? label : resource
 }
 
+/** detail 摘要：key=value 串，一眼能看出"为什么失败 / 涉及哪一单" */
+const detailSummary = (row) => {
+  const detail = row?.detail
+  if (!detail || typeof detail !== 'object') return '-'
+  const parts = Object.entries(detail).map(([k, v]) => {
+    const text = v === null || v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v))
+    return k + '=' + text
+  })
+  return parts.length ? parts.join(' · ') : '-'
+}
+
+const detailTitle = (row) => {
+  const detail = row?.detail
+  if (!detail) return ''
+  try {
+    return JSON.stringify(detail)
+  } catch {
+    return ''
+  }
+}
+
+const detailJson = (row) => {
+  const detail = row?.detail
+  if (!detail) return ''
+  try {
+    return JSON.stringify(detail, null, 2)
+  } catch {
+    return String(detail)
+  }
+}
+
+const formatTime = (value) => formatBusinessDateTime(value, timezone.value)
+
 /**
- * 请求序号守卫（第 8 轮）
- *
- * 以前这里是 `if (loading.value) return` —— **在途就丢弃新请求**：
- * 用户改了筛选条件、旧请求还在飞 → 新请求被整个丢掉 →
- * 表格显示**旧筛选结果**，而筛选器上显示的是**新条件**（对不上）。
- *
- * 现在改成序号守卫：**丢弃过期响应**，而不是丢弃新请求。
- * 与 admin Products.vue / Orders.vue 同一套模式。
+ * 请求序号守卫（第 8 轮）：**丢弃过期响应**，而不是丢弃新请求。
+ * 旧写法 `if (loading.value) return` 会让"改了筛选条件"的新请求被整个丢掉 →
+ * 表格显示旧筛选结果，而筛选器上是新条件（对不上）。
  */
 let auditLogLoadSeq = 0
 
 const loadLogs = async () => {
-  // seq 必须在 try 外声明：finally 块会访问它
   const seq = ++auditLogLoadSeq
   loading.value = true
-  // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
-  // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
+  // 筛选/翻页时先清空旧行（第 86 轮 · M6）：旧行留着 → 审计员以为那是新筛选的结果
   logs.value = []
-  // 同步清总数（第 86 轮）：否则加载窗口内「共 N 条」还是上一套筛选的结果
   pagination.total = 0
   try {
     const params = {
@@ -233,10 +393,11 @@ const loadLogs = async () => {
     }
     const res = await auditLogAPI.list(params)
     const data = res.data
-    if (seq !== auditLogLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
+    if (seq !== auditLogLoadSeq) return
     if (data.success) {
       logs.value = data.data.logs || []
       pagination.total = data.data.total || 0
+      if (data.data.timezone) timezone.value = data.data.timezone
     } else {
       if (seq !== auditLogLoadSeq) return
       ElMessage.error(data.message || t('auditLogs.messages.loadFailed'))
@@ -244,9 +405,63 @@ const loadLogs = async () => {
   } catch (error) {
     if (seq !== auditLogLoadSeq) return
     console.error('加载行为审计日志失败:', error)
-    ElMessage.error(t('auditLogs.messages.loadFailed'))
+    ElMessage.error(error?.response?.data?.message || t('auditLogs.messages.loadFailed'))
   } finally {
     if (seq === auditLogLoadSeq) loading.value = false
+  }
+}
+
+/** 导出当前筛选条件下的行为审计 CSV（第 98 轮新增） */
+const exportCsv = async () => {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const params = new URLSearchParams(
+      Object.fromEntries(Object.entries(filters).filter(([, v]) => v))
+    )
+    if (dateRange.value && dateRange.value.length === 2) {
+      params.set('start_date', dateRange.value[0])
+      params.set('end_date', dateRange.value[1])
+    }
+    const response = await adminStore.apiRequest('/api/admin/audit-logs/export.csv?' + params.toString())
+    if (!response.ok) {
+      ElMessage.error(t('auditLogs.messages.exportFailed'))
+      return
+    }
+    const blob = await response.blob()
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'audit-logs.csv'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+    ElMessage.success(t('auditLogs.messages.exportSuccess'))
+  } catch (error) {
+    console.error('导出行为审计失败:', error)
+    ElMessage.error(t('auditLogs.messages.exportFailed'))
+  } finally {
+    exporting.value = false
+  }
+}
+
+/** 查看详情：按需取（列表裁掉了 user_agent） */
+const showDetail = async (row) => {
+  currentLog.value = row
+  dialogVisible.value = true
+  detailLoading.value = true
+  try {
+    const res = await auditLogAPI.detail(row.id)
+    const data = res.data
+    if (data.success && data.data) {
+      currentLog.value = { ...currentLog.value, ...data.data }
+    }
+  } catch (error) {
+    console.error('读取行为审计详情失败:', error)
+    ElMessage.error(t('auditLogs.messages.detailFailed'))
+  } finally {
+    detailLoading.value = false
   }
 }
 
@@ -255,15 +470,19 @@ const handleFilterChange = () => {
   loadLogs()
 }
 
-const handleSizeChange = () => {
+const handleSizeChange = (size) => {
+  pagination.pageSize = size
   pagination.page = 1
   loadLogs()
 }
 
+const handleCurrentChange = (page) => {
+  pagination.page = page
+  loadLogs()
+}
+
 const resetFilters = () => {
-  filters.actor_type = ''
-  filters.event = ''
-  filters.resource = ''
+  Object.assign(filters, { actor_type: '', event: '', resource: '', success: '', actor: '', ip: '' })
   dateRange.value = []
   pagination.page = 1
   loadLogs()
@@ -271,3 +490,111 @@ const resetFilters = () => {
 
 onMounted(loadLogs)
 </script>
+
+<style scoped>
+.audit-logs {
+  padding: 0;
+}
+
+.filter-card,
+.table-card {
+  margin-bottom: 16px;
+}
+
+.filter-form .el-form-item {
+  margin-bottom: 16px;
+}
+
+.filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.table-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.table-title {
+  font-weight: 600;
+  color: #303133;
+}
+
+.table-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: #909399;
+}
+
+.table-tz {
+  font-size: 12px;
+  color: #a8abb2;
+}
+
+.pagination-wrapper {
+  margin-top: 20px;
+  display: flex;
+  justify-content: center;
+}
+
+.actor-label {
+  margin-left: 8px;
+  font-size: 13px;
+  color: #606266;
+}
+
+.resource-id {
+  margin-left: 4px;
+  font-family: monospace;
+  color: #909399;
+}
+
+.cell-time {
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  font-size: 12px;
+  color: #606266;
+}
+
+.cell-muted {
+  color: #909399;
+  font-size: 12px;
+}
+
+.log-detail {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.detail-json {
+  margin-top: 20px;
+}
+
+.detail-json h4 {
+  margin: 0 0 8px 0;
+  color: #333;
+  font-size: 14px;
+}
+
+.data-textarea {
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  font-size: 12px;
+}
+
+.user-agent {
+  max-width: 100%;
+  word-break: break-all;
+  color: #666;
+  font-size: 12px;
+  line-height: 1.4;
+}
+</style>

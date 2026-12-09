@@ -241,7 +241,8 @@ async function makeFixtures () {
   })
   const opLog = await OperationLog.create(TestDataFactory.createOperationLog(admin.id, 'os_admin'))
   ids.logId = opLog.id
-  await AuditLog.create(TestDataFactory.createAuditLog({ actor_id: user.id }))
+  const auditLog = await AuditLog.create(TestDataFactory.createAuditLog({ actor_id: user.id }))
+  ids.auditLogId = auditLog.id
   await UserPointBalance.create({ user_id: user.id, balance: 10 })
   await PointTransaction.create(TestDataFactory.createPointTransaction(user.id, { balance_after: 10 }))
 
@@ -313,6 +314,8 @@ const TARGETS = [
   { op: 'GET /api/admin/administrators', path: '/api/admin/administrators' + PAGE, token: 'admin' },
   { op: 'GET /api/admin/after-sales', path: '/api/admin/after-sales' + PAGE, token: 'admin' },
   { op: 'GET /api/admin/audit-logs', path: '/api/admin/audit-logs' + PAGE, token: 'admin' },
+  // 第 98 轮新增：单条详情（带 user_agent）
+  { op: 'GET /api/admin/audit-logs/:id', path: '/api/admin/audit-logs/${auditLogId}', token: 'admin' },
   { op: 'GET /api/admin/bundles', path: '/api/admin/bundles' + PAGE, token: 'admin' },
   { op: 'GET /api/admin/coupon-templates', path: '/api/admin/coupon-templates' + PAGE, token: 'admin' },
   { op: 'GET /api/admin/coupon-templates/:id/instances', path: '/api/admin/coupon-templates/${templateId}/instances' + PAGE, token: 'admin' },
@@ -504,6 +507,7 @@ describe('OpenAPI 响应形状 ↔ 真实响应', () => {
       { op: 'GET /api/admin/export/jobs/:id/download', reason: '二进制下载，不是 JSON 响应', reviewBy: '2027-03-31' },
       { op: 'GET /api/admin/export/orders', reason: '导出（CSV/流），不是 JSON 响应', reviewBy: '2027-03-31' },
       { op: 'GET /api/admin/export/users', reason: '导出（CSV/流），不是 JSON 响应', reviewBy: '2027-03-31' },
+      { op: 'GET /api/admin/audit-logs/export.csv', reason: 'CSV', reviewBy: '2027-03-31' },
       { op: 'GET /api/admin/operation-logs/export.csv', reason: 'CSV', reviewBy: '2027-03-31' },
       { op: 'GET /api/admin/partner-orders/export', reason: '导出（CSV/流）', reviewBy: '2027-03-31' },
       { op: 'GET /api/admin/partners/export.csv', reason: 'CSV', reviewBy: '2027-03-31' },

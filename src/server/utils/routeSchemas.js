@@ -1111,7 +1111,12 @@ export const COMPONENT_SCHEMAS = {
   AuditLog: modelToSchema(AuditLog, {
     name: 'AuditLog',
     exclude: ['user_agent'],
-    extra: { description: '行为审计日志（用户与合作方）' }
+    extra: { description: '行为审计日志（用户与合作方；列表形状：不含 user_agent）' }
+  }),
+  // 单条详情形状（第 98 轮）：比列表多 user_agent —— 取证要 UA
+  AuditLogDetail: modelToSchema(AuditLog, {
+    name: 'AuditLogDetail',
+    extra: { description: '行为审计日志详情（含 user_agent）' }
   }),
   PartnerAddress: modelToSchema(PartnerAddress, {
     name: 'PartnerAddress',
@@ -2551,13 +2556,24 @@ export const ROUTE_SCHEMAS = {
 
   /* ---------------- 日志与监控 ---------------- */
   'GET /api/admin/operation-logs': {
+    query: [
+      { name: 'admin_id', schema: { type: 'integer' }, description: '管理员 ID' },
+      { name: 'action', schema: { type: 'string' }, description: '动作（精确匹配，如 update_order_status）' },
+      { name: 'resource', schema: { type: 'string' }, description: '资源类型（精确匹配）' },
+      { name: 'keyword', schema: { type: 'string' }, description: '关键词（动作 / 描述 / 资源 ID 模糊匹配）' },
+      { name: 'ip', schema: { type: 'string' }, description: 'IP 地址（模糊匹配）' },
+      { name: 'start_date', schema: { type: 'string' }, description: '开始日期 YYYY-MM-DD（业务时区当天 00:00 起，可单独给）' },
+      { name: 'end_date', schema: { type: 'string' }, description: '结束日期 YYYY-MM-DD（业务时区当天 23:59:59 止，可单独给）' }
+    ],
     response: envelopeSchema({
       type: 'object',
       properties: {
         logs: { type: 'array', items: OperationLogSummary },
         total: { type: 'integer', description: '总条数' },
         page: { type: 'integer', description: '当前页码' },
-        totalPages: { type: 'integer', description: '总页数' }
+        pageSize: { type: 'integer', description: '每页条数' },
+        totalPages: { type: 'integer', description: '总页数' },
+        timezone: { type: 'string', description: '业务时区（前端按它渲染时间列）' }
       }
     }, '操作日志列表')
   },
@@ -2565,17 +2581,20 @@ export const ROUTE_SCHEMAS = {
   'GET /api/admin/operation-logs/:id': { response: env('OperationLog') },
   'GET /api/admin/operation-logs/export.csv': {
     produces: 'text/csv',
-    responseDescription: '操作日志 CSV（含 BOM）',
+    responseDescription: '操作日志 CSV（含 BOM；含 IP/描述/UA，筛选口径与列表一致）',
     response: { type: 'string', description: '操作日志 CSV 文件内容' }
   },
   // 行为审计日志（用户与合作方的行为；与管理员操作日志是两张表）
   'GET /api/admin/audit-logs': {
     query: [
-      { name: 'actor_type', schema: { type: 'string' }, description: '主体类型：user/partner/system/anonymous' },
-      { name: 'event', schema: { type: 'string' }, description: '事件名（模糊匹配）' },
-      { name: 'resource', schema: { type: 'string' }, description: '关联资源类型' },
-      { name: 'start_date', schema: { type: 'string' }, description: '开始日期' },
-      { name: 'end_date', schema: { type: 'string' }, description: '结束日期' }
+      { name: 'actor_type', schema: { type: 'string' }, description: '主体类型：user/partner/admin/system/anonymous' },
+      { name: 'event', schema: { type: 'string' }, description: '事件名（精确匹配，如 user.login.success）' },
+      { name: 'resource', schema: { type: 'string' }, description: '关联资源类型（精确匹配）' },
+      { name: 'actor', schema: { type: 'string' }, description: '主体标识（actor_label / actor_id 模糊匹配）' },
+      { name: 'ip', schema: { type: 'string' }, description: 'IP 地址（模糊匹配）' },
+      { name: 'success', schema: { type: 'string', enum: ['true', 'false'] }, description: '只看成功或只看失败' },
+      { name: 'start_date', schema: { type: 'string' }, description: '开始日期 YYYY-MM-DD（业务时区当天 00:00 起，可单独给）' },
+      { name: 'end_date', schema: { type: 'string' }, description: '结束日期 YYYY-MM-DD（业务时区当天 23:59:59 止，可单独给）' }
     ],
     response: envelopeSchema({
       type: 'object',
@@ -2584,9 +2603,17 @@ export const ROUTE_SCHEMAS = {
         total: { type: 'integer', description: '总条数' },
         page: { type: 'integer', description: '当前页码' },
         pageSize: { type: 'integer', description: '每页条数' },
-        totalPages: { type: 'integer', description: '总页数' }
+        totalPages: { type: 'integer', description: '总页数' },
+        timezone: { type: 'string', description: '业务时区（前端按它渲染时间列）' }
       }
     }, '行为审计日志')
+  },
+  // 单条详情：列表裁掉 user_agent，详情才带（取证需要）
+  'GET /api/admin/audit-logs/:id': { response: env('AuditLogDetail') },
+  'GET /api/admin/audit-logs/export.csv': {
+    produces: 'text/csv',
+    responseDescription: '行为审计 CSV（含 BOM；筛选口径与列表一致，含 user_agent）',
+    response: { type: 'string', description: '行为审计 CSV 文件内容' }
   },
   'GET /api/admin/metrics': { response: envelopeSchema(AdminRuntimeMetrics) },
 

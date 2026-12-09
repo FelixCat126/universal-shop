@@ -595,6 +595,10 @@ export default {
     actorAdmin: 'Administrator',
     events: {
       'admin.login.fail': 'Admin Login Failed',
+      'order.create': 'Order Created',
+      'order.create.guest': 'Guest Order Created',
+      'partner_order.payment.confirm': 'Partner Order Payment Confirmed',
+      'partner_order.payment.confirm.idempotent_hit': 'Partner Order Payment Confirmed (idempotent)',
       'order.create.deduplicated': 'Order Created (deduplicated)',
       'order.payment.confirm': 'Order Payment Confirmed',
       'order.payment.confirm.idempotent_hit': 'Order Payment Confirmed (idempotent)',
@@ -614,9 +618,25 @@ export default {
       'user.password_reset_link.created': 'Password Reset Link Created',
       'user.register.success': 'User Registered',
     },
+    resources: {
+      administrator: 'Administrator',
+      order: 'Order',
+      partner_order: 'Partner order',
+      payment_reconciliation_record: 'Payment reconciliation record',
+      user: 'Customer'
+    },
+    allResources: 'All resources',
+    allResults: 'All results',
+    actorPlaceholder: 'Username / phone / ID',
+    ipPlaceholder: 'IP (prefix match)',
+    detail: 'Detail',
+    viewDetails: 'View details',
+    exportCsv: 'Export CSV',
+    totalCount: '{count} in total',
+    timezoneNote: 'Times shown in business timezone {tz}',
     title: 'Audit trail',
     total: 'Total',
-    actorType: 'Actor',
+    actorType: 'Actor type',
     allActorTypes: 'All actors',
     actorUser: 'Customer',
     actorPartner: 'Partner',
@@ -624,6 +644,7 @@ export default {
     actorAnonymous: 'Anonymous',
     actor: 'Actor',
     event: 'Event',
+    eventRaw: 'Event name (raw)',
     eventPlaceholder: 'Event name (partial match)',
     resource: 'Resource',
     resourcePlaceholder: 'Resource type, e.g. order',
@@ -634,7 +655,10 @@ export default {
     ip: 'IP',
     time: 'Time',
     messages: {
-      loadFailed: 'Failed to load the audit trail'
+      loadFailed: 'Failed to load the audit trail',
+      exportSuccess: 'Audit trail exported',
+      exportFailed: 'Failed to export the audit trail',
+      detailFailed: 'Failed to load the log detail'
     }
   },
 
@@ -723,6 +747,7 @@ export default {
     },
     resources: {
       after_sale: 'After-sale',
+      audit_logs: 'Audit trail',
       bundle: 'Bundle',
       coupon_instance: 'Coupon Instance',
       coupon_template: 'Coupon Template',
@@ -748,6 +773,12 @@ export default {
       orders: 'Orders',
       payment_qrcode: 'Payment QR Code'
     },
+    keyword: 'Keyword',
+    keywordPlaceholder: 'Description or resource ID',
+    ipPlaceholder: 'IP (prefix match)',
+    description: 'Description',
+    totalCount: '{count} in total',
+    timezoneNote: 'Times shown in business timezone {tz}',
     messages: {
       exportSuccess: 'Operation logs exported',
       exportFailed: 'Failed to export operation logs',

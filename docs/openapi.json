@@ -1749,7 +1749,7 @@
       "AuditLog": {
         "type": "object",
         "title": "AuditLog",
-        "description": "行为审计日志（用户与合作方）",
+        "description": "行为审计日志（用户与合作方；列表形状：不含 user_agent）",
         "properties": {
           "id": {
             "type": "integer"
@@ -1800,6 +1800,79 @@
           "ip_address": {
             "type": "string",
             "maxLength": 45,
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "actor_type",
+          "event",
+          "success",
+          "created_at"
+        ]
+      },
+      "AuditLogDetail": {
+        "type": "object",
+        "title": "AuditLogDetail",
+        "description": "行为审计日志详情（含 user_agent）",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "actor_type": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "事件主体类型：user/partner/system/anonymous"
+          },
+          "actor_id": {
+            "type": "string",
+            "maxLength": 50,
+            "nullable": true,
+            "description": "事件主体 ID（用户/合作方主键），匿名/系统可空"
+          },
+          "actor_label": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true,
+            "description": "冗余存储用户名/手机号脱敏，便于日志检索"
+          },
+          "event": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "事件名，如 user.login.success, order.create, partner.payment.confirm"
+          },
+          "resource": {
+            "type": "string",
+            "maxLength": 50,
+            "nullable": true,
+            "description": "关联资源类型，如 order, address, partner_order"
+          },
+          "resource_id": {
+            "type": "string",
+            "maxLength": 80,
+            "nullable": true,
+            "description": "关联资源 ID"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "事件是否成功"
+          },
+          "detail": {
+            "type": "object",
+            "nullable": true,
+            "description": "附加上下文（少量字段，避免存敏感数据）"
+          },
+          "ip_address": {
+            "type": "string",
+            "maxLength": 45,
+            "nullable": true
+          },
+          "user_agent": {
+            "type": "string",
+            "maxLength": 500,
             "nullable": true
           },
           "created_at": {
@@ -4840,7 +4913,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "主体类型：user/partner/system/anonymous"
+            "description": "主体类型：user/partner/admin/system/anonymous"
           },
           {
             "name": "event",
@@ -4849,7 +4922,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "事件名（模糊匹配）"
+            "description": "事件名（精确匹配，如 user.login.success）"
           },
           {
             "name": "resource",
@@ -4858,7 +4931,38 @@
             "schema": {
               "type": "string"
             },
-            "description": "关联资源类型"
+            "description": "关联资源类型（精确匹配）"
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "主体标识（actor_label / actor_id 模糊匹配）"
+          },
+          {
+            "name": "ip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "IP 地址（模糊匹配）"
+          },
+          {
+            "name": "success",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "只看成功或只看失败"
           },
           {
             "name": "start_date",
@@ -4867,7 +4971,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "开始日期"
+            "description": "开始日期 YYYY-MM-DD（业务时区当天 00:00 起，可单独给）"
           },
           {
             "name": "end_date",
@@ -4876,7 +4980,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "结束日期"
+            "description": "结束日期 YYYY-MM-DD（业务时区当天 23:59:59 止，可单独给）"
           }
         ],
         "responses": {
@@ -4924,6 +5028,10 @@
                         "totalPages": {
                           "type": "integer",
                           "description": "总页数"
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "description": "业务时区（前端按它渲染时间列）"
                         }
                       }
                     }
@@ -4932,6 +5040,184 @@
                     "success",
                     "message"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或凭证失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-schema": "defined",
+        "x-generated-from": "express-route-table"
+      }
+    },
+    "/api/admin/audit-logs/{id}": {
+      "get": {
+        "summary": "GET /api/admin/audit-logs/:id",
+        "tags": [
+          "管理端"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "统一响应信封",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "description": "是否成功"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "提示信息"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "错误码（失败时可选）"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AuditLogDetail"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或凭证失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-schema": "defined",
+        "x-generated-from": "express-route-table"
+      }
+    },
+    "/api/admin/audit-logs/export.csv": {
+      "get": {
+        "summary": "GET /api/admin/audit-logs/export.csv",
+        "tags": [
+          "管理端"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "行为审计 CSV（含 BOM；筛选口径与列表一致，含 user_agent）",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "description": "行为审计 CSV 文件内容"
                 }
               }
             }
@@ -8471,7 +8757,71 @@
         "tags": [
           "管理端"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "admin_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "管理员 ID"
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "动作（精确匹配，如 update_order_status）"
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "资源类型（精确匹配）"
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "关键词（动作 / 描述 / 资源 ID 模糊匹配）"
+          },
+          {
+            "name": "ip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "IP 地址（模糊匹配）"
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "开始日期 YYYY-MM-DD（业务时区当天 00:00 起，可单独给）"
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "结束日期 YYYY-MM-DD（业务时区当天 23:59:59 止，可单独给）"
+          }
+        ],
         "responses": {
           "200": {
             "description": "成功",
@@ -8569,9 +8919,17 @@
                           "type": "integer",
                           "description": "当前页码"
                         },
+                        "pageSize": {
+                          "type": "integer",
+                          "description": "每页条数"
+                        },
                         "totalPages": {
                           "type": "integer",
                           "description": "总页数"
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "description": "业务时区（前端按它渲染时间列）"
                         }
                       }
                     }
@@ -8752,7 +9110,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "操作日志 CSV（含 BOM）",
+            "description": "操作日志 CSV（含 BOM；含 IP/描述/UA，筛选口径与列表一致）",
             "content": {
               "text/csv": {
                 "schema": {

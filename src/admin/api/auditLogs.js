@@ -10,9 +10,17 @@
 import api from './index.js'
 
 export const auditLogAPI = {
-  /** 列表（可按主体类型/事件/资源/日期筛选；分页参数名与操作日志一致） */
+  /** 列表（可按主体类型/事件/资源/主体/IP/结果/日期筛选；分页参数名与操作日志一致） */
   list (params = {}) {
     return api.get('/admin/audit-logs', { params })
+  },
+
+  /**
+   * 单条详情（第 98 轮）：列表裁掉了 `user_agent`，取证时按需取。
+   * @param {number|string} id
+   */
+  detail (id) {
+    return api.get(`/admin/audit-logs/${id}`)
   }
 }
 

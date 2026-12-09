@@ -430,7 +430,7 @@ export interface OperationLog {
 }
 
 /**
- * 行为审计日志（用户与合作方）
+ * 行为审计日志（用户与合作方；列表形状：不含 user_agent）
  */
 export interface AuditLog {
   id?: number
@@ -443,6 +443,24 @@ export interface AuditLog {
   success: boolean
   detail?: Record<string, unknown> | null
   ip_address?: string | null
+  created_at: string
+}
+
+/**
+ * 行为审计日志详情（含 user_agent）
+ */
+export interface AuditLogDetail {
+  id?: number
+  actor_type: string
+  actor_id?: string | null
+  actor_label?: string | null
+  event: string
+  resource?: string | null
+  resource_id?: string | null
+  success: boolean
+  detail?: Record<string, unknown> | null
+  ip_address?: string | null
+  user_agent?: string | null
   created_at: string
 }
 
