@@ -62,6 +62,24 @@ ssh root@<host> 'nginx -t && systemctl reload nginx'
    而静态文件是 nginx 直接吐的，绕过了它。
    放在 server 块内，**只影响本站点**。
 
+## 第 100 轮：限流回 429 + 放宽动态限流（治 NAT 误伤）
+
+两个改动（都只动 `eshop.conf`）：
+
+1. **`limit_req_status 429`**（原来默认 503）
+   503 的语义是「服务不可用」—— 监控会把限流超限当成"服务挂了"告警；
+   429 Too Many Requests 才是 RFC 6585 的正确语义，
+   也与应用层 express-rate-limit 的 429 对齐。
+
+2. **rate 30r/s → 100r/s，burst 50 → 200**
+   限流按 `$binary_remote_addr`（客户端 IP）算，而泰国移动网络大量用户
+   共用运营商 NAT 的少数出口 IP —— 30r/s 时几十个用户同时逛就能把一个
+   IP 打满，**正常顾客被拒**。实测：放宽后 60 并发动态请求全 200
+   （放宽前 7 个被拒）；400 连发仍会得到 183 个 429（滥用照拦）。
+
+   敏感路径的防滥用**不靠这里**：loginLimiter / passwordResetLimiter /
+   exportLimiter 在应用层按端点独立计数，这里只是兜底。
+
 ## 第 99 轮：静态资源不再被限流
 
 **症状**：管理端商品列表页打开后，有的样式没生效、商品图裂开；

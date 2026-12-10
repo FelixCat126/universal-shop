@@ -9,6 +9,10 @@
  *   PL-2 **详情页描述折叠**：长描述收起 + 有"展开"按钮；短描述不出现按钮
  *        （描述越长，购买按钮被推得越远 —— 而运营正要补描述，描述会变长）
  *   PL-3 **订单列表的"再来一单"**：触控热区 ≥ 40px（原来只有 28px）
+ *   PL-4 **卡片不渲染描述**（第 100 轮）：描述的「品牌/口味」标题里已有、
+ *        「品类/口气数」对同系列全部相同 —— 卡片上这段两行文字没有提供
+ *        任何一个标题给不了的信息，却把价格往下推了约 40px。
+ *        完整描述仍在详情页（PL-2 不受影响）。
  */
 import { test, expect } from '@playwright/test'
 
@@ -161,6 +165,73 @@ test.describe('门户：列表页 / 描述折叠 / 再来一单', () => {
         `订单列表按钮「${s.text}」的 min-height 应 ≥ 40px（手机上按不准；` +
         '注意不能用量到的渲染高度判断 —— flex 行会把按钮拉伸，量不出真实可点范围）'
       ).toBeGreaterThanOrEqual(40)
+    }
+  })
+
+  /**
+   * PL-4（第 100 轮）：**商品卡不渲染描述段**。
+   *
+   * 取一个有描述的商品，取它描述的**中段**（避开品牌/口味等标题里出现的词），
+   * 断言列表里对应卡片上**找不到**这段文字 —— 描述只属于详情页。
+   * 反向对照：同一段文字在**详情页**必须存在（说明不是数据没了）。
+   */
+  test('PL-4 商品卡不渲染描述（描述只属于详情页）', async ({ page, request }) => {
+    // 自造一个**带描述**的在售夹具（测试库的种子商品没有描述，直接找会 skip）
+    const admin = await request.post('/api/admin/login', {
+      data: { username: 'e2e_admin', password: 'E2eAdmin#2026' }
+    })
+    const adminToken = (await admin.json()).data.token
+    const cats = await request.get('/api/product-categories')
+    const cat = ((await cats.json())?.data || [])[0]
+    const desc = '自有品牌系列说明文字，这一段只应该出现在详情页里而不是卡片上。'
+    const created = await request.post('/api/products', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      data: {
+        name: 'PL-4 描述冗余商品',
+        category_id: cat.id,
+        price: 66,
+        stock: 500,
+        status: 'active',
+        description: desc
+      }
+    })
+    expect(created.status(), '造夹具失败').toBe(201)
+    const productId = (await created.json()).data.id
+
+    try {
+      // 描述中段：避开开头（那里可能与标题风格重复），取中段 12 个字符
+      const mid = desc.slice(Math.floor(desc.length * 0.4), Math.floor(desc.length * 0.4) + 12)
+      expect(mid.length).toBe(12)
+
+      // 列表：卡片上不该出现这段文字
+      await page.goto('/portal/products')
+      await page.waitForLoadState('domcontentloaded')
+      await page.waitForTimeout(1500)
+      const cardText = await page.evaluate(() => {
+        const card = Array.from(document.querySelectorAll('a[href*="/portal/products/"]'))
+          .find((a) => (a.textContent || '').includes('PL-4 描述冗余商品'))
+        return card ? card.innerText : null
+      })
+      expect(cardText, '列表里应能看到这个夹具商品').toBeTruthy()
+      expect(
+        cardText.includes(mid),
+        `商品卡的描述仍是冗余的（卡片上出现了描述中段："${mid}"）—— ` +
+        '第 100 轮已把描述从卡片上移除（品牌/口味标题里已有，品类/口气数同系列全部相同）'
+      ).toBe(false)
+
+      // 反向对照：详情页必须有（数据没丢，只是不再在卡片上重复）
+      await page.goto(`/portal/products/${productId}`)
+      await page.waitForLoadState('domcontentloaded')
+      await page.waitForTimeout(1500)
+      await expect(
+        page.locator('.prose p').first(),
+        '详情页应仍渲染完整描述'
+      ).toContainText(mid.slice(0, 8))
+    } finally {
+      // 用完即删（软删）—— 不占首页第一屏，不影响别人数商品
+      await request.delete(`/api/products/${productId}`, {
+        headers: { Authorization: `Bearer ${adminToken}` }
+      }).catch(() => {})
     }
   })
 })

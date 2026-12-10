@@ -305,14 +305,19 @@
               {{ getCurrentLanguageValue(product, 'name') }}
             </h3>
 
-            <!-- 描述为空时不渲染：否则每张卡都白占一行（生产商品的 description 多为空） -->
-            <p
-              v-if="getCurrentLanguageValue(product, 'description')"
-              class="text-gray-600 text-sm mb-3 line-clamp-2 shrink-0"
-            >
-              {{ getCurrentLanguageValue(product, 'description') }}
-            </p>
-            
+            <!--
+              第 100 轮：卡片**不再渲染描述**。
+
+              为什么是冗余：现在的描述是「品牌（Salt hub）· 品类 · 口味 · 口气数」——
+              品牌与口味**标题里已经有了**（标题格式就是「口味 - 系列」），
+              品类与口气数对同一个系列的所有商品**完全相同**。
+              也就是说卡片上这段两行的文字，没有提供任何一个标题给不了的信息，
+              却把价格往下推了 ~40px（首屏能看到的价格行因此变少）。
+
+              完整描述仍然在**详情页**（PL-2 的折叠逻辑不受影响）。
+              将来上新系列、需要把「口气数」做成卡片上的结构化角标时，
+              应该加一个独立字段，而不是复用自由文本的 description。
+            -->
             <div class="mt-auto pt-2 border-t border-gray-100">
               <div class="mb-4 space-y-2">
                 <!-- 主价居左；有积分则所需积分居右（同一行） -->

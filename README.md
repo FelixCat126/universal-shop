@@ -2,7 +2,7 @@
 
 > Vue 3 + Node.js + PostgreSQL 16 全栈电商系统：用户门户 / 合作方门户（批发 + MOQ）/ 管理后台 三端独立 SPA，支持 zh-CN / en-US / th-TH 三语 + 多币种结算。
 
-[![Tests](https://img.shields.io/badge/tests-2197%2B-brightgreen)]() [![PostgreSQL](https://img.shields.io/badge/postgres-16-blue)]() [![Vue](https://img.shields.io/badge/vue-3.5-42b883)]() [![Node](https://img.shields.io/badge/node-%E2%89%A520.9-339933)]()
+[![Tests](https://img.shields.io/badge/tests-2198%2B-brightgreen)]() [![PostgreSQL](https://img.shields.io/badge/postgres-16-blue)]() [![Vue](https://img.shields.io/badge/vue-3.5-42b883)]() [![Node](https://img.shields.io/badge/node-%E2%89%A520.9-339933)]()
 
 ## 1. 项目结构
 
@@ -86,8 +86,8 @@ npm run test:coverage     # 带覆盖率（后端口径，vitest.coverage.config
 | 接口 / 单元 | `tests/api/**` | 1649 | 1649 | 230 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
 | 集成（并发 / 跨端） | `tests/integration/**` | 105 | 105 | 13 | Vitest + 真实 PG |
 | 前端单元 | `tests/vue/**` | 307 | 307 | 57 | Vitest + happy-dom（vitest.vue.config.js） |
-| E2E | `tests/e2e/**` | 136 | 272 | 50 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
-| **合计** | | **2197** | **2333** | **350** | |
+| E2E | `tests/e2e/**` | 137 | 274 | 50 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
+| **合计** | | **2198** | **2335** | **350** | |
 <!-- test-counts:end -->
 
 > 刷新数字：`node scripts/docs/gen-test-counts.mjs --write`
