@@ -1174,7 +1174,9 @@ export default {
     listingFilterAll: '全部',
     listingFilterOnShelf: '未下架',
     listingFilterDelisted: '已下架',
-    listTotal: '商品总数',
+    listTotal: '列表共',
+    listTotalHint: '当前筛选下的条数，含已删除的商品（与上方汇总条的「共 N 个商品」不是同一个口径：汇总只数未删除的）',
+    contentAllComplete: '内容完整',
     // 分类选项
     categories: {
       electronics: '电子产品',

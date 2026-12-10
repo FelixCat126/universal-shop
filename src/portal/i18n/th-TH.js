@@ -247,6 +247,7 @@ export default {
     backToLogin: 'กลับไปเข้าสู่ระบบ',
     resetPasswordFailed: 'ตั้งรหัสผ่านไม่สำเร็จ กรุณาลองใหม่ภายหลัง',
     forgotPassword: 'ลืมรหัสผ่าน?',
+    forgotPasswordContact: 'ลืมรหัสผ่าน? (ติดต่อฝ่ายบริการลูกค้า)',
     forgotPasswordHint: 'กรอกหมายเลขโทรศัพท์ที่ลงทะเบียนไว้ เราจะส่งรหัสยืนยันไปยังโทรศัพท์ของคุณ',
     sendOtp: 'ส่งรหัสยืนยัน',
     otpCode: 'รหัสยืนยันจาก SMS',

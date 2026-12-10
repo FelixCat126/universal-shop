@@ -29,6 +29,8 @@ async function loginAdmin (page) {
     localStorage.setItem('admin_token', t)
     localStorage.setItem('admin_info', JSON.stringify({ id: 1, username: 'admin', role: 'super_admin' }))
   }, token)
+  // 第 99 轮：CS-E 要用 token 造夹具/清理（原来没 return，用例里拿不到）
+  return token
 }
 
 
@@ -115,26 +117,47 @@ test.describe('内容完整度汇总条', () => {
   })
 
   /**
-   * CS-E（第 82 轮）：四个明细链接必须**带数字**。
+   * CS-E（第 82 轮）：**可见的**明细链接必须带数字。
    *
    * 第 67 轮加的四个 computed（无值 / 空串）从来没从 setup() 返回，
    * 模板里 t('products.contentDetail.*', { count }) 拿到 undefined
    * → 链接只渲染出「无泰文名」这类文字、没有数字，页面不报错。
    * 静态门禁 tests/vue/setupReturnCoverage.test.js 守成因，这条守结果。
+   *
+   * 第 99 轮起**计数为 0 的入口不再显示**（全齐时只给一个「内容完整」），
+   * 所以这条要先造一条缺内容的商品，保证**有链接可查**；
+   * 断言本身没放松 —— 仍然要求每个可见链接都带数字。
    */
-  test('CS-E 四个明细链接必须带数字', async ({ page }) => {
-    await loginAdmin(page)
-    await page.goto('/admin/products')
+  test('CS-E 可见的明细链接必须带数字', async ({ page, request }) => {
+    const token = await loginAdmin(page)
+    const createdIds = []
+    try {
+      const cats = await request.get('/api/product-categories')
+      const cat = ((await cats.json())?.data || [])[0]
+      const created = await request.post('/api/products', {
+        headers: { Authorization: `Bearer ${token}` },
+        // 泰文名给**空串**、描述不给 → 两种"缺"都各有一条可查
+        data: { name: `CS-E 缺内容 ${Date.now()}`, name_th: '', category_id: cat.id, price: 88, stock: 500, status: 'inactive' }
+      })
+      expect(created.status()).toBe(201)
+      createdIds.push((await created.json()).data.id)
 
-    const bar = page.locator('.content-summary-bar')
-    await expect(bar, '表格上方应有内容完整度汇总条').toBeVisible({ timeout: 20_000 })
+      await page.goto('/admin/products')
 
-    const links = bar.locator('.content-detail-link')
-    await expect(links, '明细链接仍是 4 个').toHaveCount(4)
+      const bar = page.locator('.content-summary-bar')
+      await expect(bar, '表格上方应有内容完整度汇总条').toBeVisible({ timeout: 20_000 })
 
-    const texts = await links.allInnerTexts()
-    for (const text of texts) {
-      expect(text, `明细链接必须带数字（只有文字 = setup() 没 return 计数）："${text}"`).toMatch(/\d/)
+      const links = bar.locator('.content-detail-link')
+      await expect
+        .poll(async () => links.count(), { timeout: 15_000 })
+        .toBeGreaterThan(0)
+
+      const texts = await links.allInnerTexts()
+      for (const text of texts) {
+        expect(text, `明细链接必须带数字（只有文字 = setup() 没 return 计数）："${text}"`).toMatch(/\d/)
+      }
+    } finally {
+      await cleanupProducts(request, createdIds, token)
     }
   })
 

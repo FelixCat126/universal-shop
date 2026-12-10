@@ -9,13 +9,42 @@ import { resolvePagination } from '../utils/pagination.js'
 import { respondDbError } from '../utils/dbInputError.js'
 
 class ProductCategoryController {
-  /** 前台 / 公共：全部类别，按排序 */
+  /**
+   * 前台 / 公共：全部类别，按排序。
+   *
+   * 每条附带 `product_count` = 该分类下**在售且未删除**的商品数（第 99 轮）。
+   *
+   * 为什么需要：顾客在首页看到 5 个分类 tab，其中 3 个点进去是**空的**
+   * （运营为将来上新品预留的分类）—— 点进去只有一个图标和一句"没有商品"，
+   * 还没有任何出口，等于死路。
+   * 有了计数，前台可以**不显示空分类**（后台仍然全列，运营要能看到才能往里加商品）。
+   */
   static async listPublic (req, res) {
     try {
       const rows = await ProductCategory.findAll({
         order: [['sort_order', 'ASC'], ['id', 'ASC']]
       })
-      return res.json({ success: true, data: rows })
+
+      // 一次分组查询拿到各分类的在售商品数（默认 paranoid=true → 已软删的不算）
+      const counts = await Product.findAll({
+        attributes: [
+          'category_id',
+          [Product.sequelize.fn('COUNT', Product.sequelize.col('id')), 'n']
+        ],
+        where: { status: 'active' },
+        group: ['category_id'],
+        raw: true
+      })
+      const countByCategory = new Map(
+        counts.map((c) => [Number(c.category_id), Number(c.n) || 0])
+      )
+
+      const data = rows.map((r) => ({
+        ...r.toJSON(),
+        product_count: countByCategory.get(Number(r.id)) || 0
+      }))
+
+      return res.json({ success: true, data })
     } catch (e) {
       logger.error('listPublic categories', { err: e?.message, stack: e?.stack })
       return res.status(500).json({ success: false, message: '获取类别列表失败' })

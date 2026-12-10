@@ -429,9 +429,23 @@
           <h3 class="text-lg font-medium text-gray-900 mb-2">
             {{ t('product.noProducts') }}
           </h3>
-          <p class="text-gray-500">
+          <p class="text-gray-500" :class="{ 'mb-5': selectedCategoryId != null }">
             {{ t('cart.emptyDesc') }}
           </p>
+          <!--
+            第 99 轮：选中了分类却是空的 → **必须给出口**。
+            以前这里只有一句话，顾客没有任何下一步动作（死路）。
+            没选分类（整个店都没货）时不显示 —— 点了也没地方去。
+          -->
+          <button
+            v-if="selectedCategoryId != null"
+            type="button"
+            data-testid="empty-show-all"
+            class="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            @click="selectCategory(null)"
+          >
+            {{ t('nav.allProducts') }}
+          </button>
         </template>
       </div>
 
@@ -775,7 +789,20 @@ const loadCategories = async () => {
   try {
     const res = await productAPI.getProductCategories()
     if (!res.data.success || !Array.isArray(res.data.data)) return
-    categories.value = res.data.data
+    const all = res.data.data
+    /**
+     * 第 99 轮：**空分类不展示给顾客**。
+     *
+     * 运营为将来上新品预留的分类（生产上 5 个里有 3 个是空的）点进去
+     * 只有一句"没有商品"，而且空状态**没有任何出口** —— 顾客只能自己猜
+     * 要去点别的 tab。
+     *
+     * 后台仍然列全部分类（运营要能看到才能往里加商品）；
+     * 这里只在接口**给了 `product_count`** 时才筛，老接口保持原行为。
+     */
+    categories.value = all.every((c) => typeof c.product_count === 'number')
+      ? all.filter((c) => c.product_count > 0)
+      : all
     /**
      * 第 43 轮：**不再自动选中第一个分类**（默认就是「全部」）。
      * 只有"用户选过的分类已经不存在"时才退回「全部」。

@@ -468,7 +468,12 @@ async function loadCategories () {
     if (!res.ok) return
     const json = await res.json()
     if (!json.success || !Array.isArray(json.data)) return
-    categories.value = json.data
+    const all = json.data
+    // 第 99 轮：**空分类不展示**（点进去是空的、且没有出口 = 死路）。
+    // 只在接口给了 product_count 时才筛，老接口保持原行为。
+    categories.value = all.every((c) => typeof c.product_count === 'number')
+      ? all.filter((c) => c.product_count > 0)
+      : all
     const ids = categories.value.map((c) => Number(c.id)).filter((n) => Number.isFinite(n))
     if (!ids.length) return
     // ⚠️ 原来这里会**自动选中第一个分类**（`selectedCategoryId.value = ids[0]`）：

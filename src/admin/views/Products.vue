@@ -80,7 +80,12 @@
       <span class="content-summary-bar__total">
         {{ t('products.contentSummaryTotal', { count: contentSummary.total }) }}
       </span>
+      <!-- 第 99 轮：全都齐了 → 一个正向结论，而不是一排 0 -->
+      <span v-if="allContentComplete" class="content-chip is-complete" data-testid="content-all-complete">
+        {{ t('products.contentAllComplete') }}
+      </span>
       <button
+        v-if="chipVisible('missing_name_th', contentSummary.missingNameTh)"
         type="button"
         class="content-chip"
         :class="{ 'is-active': searchForm.content === 'missing_name_th' }"
@@ -91,6 +96,7 @@
         <span class="content-chip__count">{{ contentSummary.missingNameTh }}</span>
       </button>
       <button
+        v-if="chipVisible('missing_description', contentSummary.missingDescription)"
         type="button"
         class="content-chip"
         :class="{ 'is-active': searchForm.content === 'missing_description' }"
@@ -111,6 +117,7 @@
         拆出来的"空串"那一档永远是 0 —— 摆两个恒为 0 的入口只会误导运营。
       -->
       <button
+        v-if="chipVisible('missing_description_th', contentSummary.missingDescriptionTh)"
         type="button"
         class="content-chip"
         :class="{ 'is-active': searchForm.content === 'missing_description_th' }"
@@ -121,6 +128,7 @@
         <span class="content-chip__count">{{ contentSummary.missingDescriptionTh }}</span>
       </button>
       <button
+        v-if="chipVisible('missing_description_en', contentSummary.missingDescriptionEn)"
         type="button"
         class="content-chip"
         :class="{ 'is-active': searchForm.content === 'missing_description_en' }"
@@ -138,6 +146,7 @@
       -->
       <span class="content-summary-bar__detail">
         <button
+          v-if="chipVisible('no_name_th', noNameThCount)"
           type="button"
           class="content-detail-link"
           :class="{ 'is-active': searchForm.content === 'no_name_th' }"
@@ -146,6 +155,7 @@
           {{ t('products.contentDetail.noNameTh', { count: noNameThCount }) }}
         </button>
         <button
+          v-if="chipVisible('blank_name_th', blankNameThCount)"
           type="button"
           class="content-detail-link"
           :class="{ 'is-active': searchForm.content === 'blank_name_th' }"
@@ -154,6 +164,7 @@
           {{ t('products.contentDetail.blankNameTh', { count: blankNameThCount }) }}
         </button>
         <button
+          v-if="chipVisible('no_description', noDescriptionCount)"
           type="button"
           class="content-detail-link"
           :class="{ 'is-active': searchForm.content === 'no_description' }"
@@ -162,6 +173,7 @@
           {{ t('products.contentDetail.noDescription', { count: noDescriptionCount }) }}
         </button>
         <button
+          v-if="chipVisible('blank_description', blankDescriptionCount)"
           type="button"
           class="content-detail-link"
           :class="{ 'is-active': searchForm.content === 'blank_description' }"
@@ -203,7 +215,7 @@
         <template #header>
           <div class="table-header">
             <span>{{ t('products.title') }}</span>
-            <span class="table-info">{{ t('products.listTotal') }} {{ totalProducts }}</span>
+            <span class="table-info" :title="t('products.listTotalHint')">{{ t('products.listTotal') }} {{ totalProducts }}</span>
           </div>
         </template>
         <div class="table-wrapper">
@@ -470,7 +482,7 @@
 
         <el-table-column :label="t('common.createTime')" width="96" min-width="90">
           <template #default="scope">
-            <span class="create-time">{{ formatDate(scope.row.created_at) }}</span>
+            <span class="create-time" :title="formatDate(scope.row.created_at)">{{ formatDateShort(scope.row.created_at) }}</span>
           </template>
         </el-table-column>
 
@@ -876,6 +888,26 @@ export default {
     const blankNameThCount = computed(() => contentSummary.value?.blankNameTh || 0)
     const blankDescriptionCount = computed(() => contentSummary.value?.blankDescription || 0)
 
+    /**
+     * 第 99 轮：**计数为 0 的入口不显示**（除非它正是当前筛选）。
+     *
+     * 为什么：内容补齐之后，汇总条上会摆着 8 个"0"——
+     * 「缺泰文名 0」「缺描述 0」「无泰文名 0」「泰文名为空串 0」……
+     * 运营真正要看的是"**还差什么**"，摆一排 0 只会让人以为哪里坏了。
+     *
+     * 例外：它正是当前筛选时必须留着，否则运营**没法把筛选取消掉**。
+     */
+    const chipVisible = (key, count) =>
+      Number(count) > 0 || searchForm.content === key
+
+    /** 四个"缺"口径全为 0 → 内容已经完整 */
+    const allContentComplete = computed(() => {
+      const sum = contentSummary.value
+      if (!sum || !Number(sum.total)) return false
+      return ['missingNameTh', 'missingDescription', 'missingDescriptionTh', 'missingDescriptionEn']
+        .every((k) => Number(sum[k] || 0) === 0)
+    })
+
     const toggleContentFilter = (value) => {
       searchForm.content = searchForm.content === value ? '' : value
       currentPage.value = 1
@@ -984,6 +1016,22 @@ export default {
         day: '2-digit',
         hour: '2-digit',
         minute: '2-digit'
+      })
+    }
+
+    /**
+     * 列表里只显示**日期**（第 99 轮）。
+     *
+     * 原来显示到分钟，可这一列只有 96px 宽 → 实际渲染成 "2026/04/…"
+     * （时间被截断，运营看到的日期是**残缺的**）。
+     * 现在格子里放日期，完整时间挂 title（悬停可见）。
+     */
+    const formatDateShort = (date) => {
+      if (!date) return '-'
+      return new Date(date).toLocaleDateString('zh-CN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
       })
     }
 
@@ -1654,6 +1702,8 @@ export default {
        * 第 67 轮"把缺拆成无值 / 空串"在界面上因此一直没生效（只有筛选能用）。
        */
       noNameThCount,
+      chipVisible,           // 第 99 轮：计数为 0 的入口不显示
+      allContentComplete,    // 第 99 轮：全齐时给一个正向结论
       blankNameThCount,
       noDescriptionCount,
       blankDescriptionCount,
@@ -1676,6 +1726,7 @@ export default {
       toggleContentFilter,   // 点汇总条上的数字 → 切筛选（第 62 轮）
       getDiscountPrice,
       formatDate,
+      formatDateShort,       // 第 99 轮：列表格子只显示日期（完整时间挂 title）
       isDelisted,
       tableRowClassName,
       handleProductAction,
@@ -1989,6 +2040,13 @@ export default {
 .stock-number {
   font-weight: 500;
   min-width: 30px;
+}
+
+.content-chip.is-complete {
+  background: #f0f9eb;
+  border-color: #e1f3d8;
+  color: #529b2e;
+  cursor: default;
 }
 
 .create-time {

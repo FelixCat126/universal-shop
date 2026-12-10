@@ -139,6 +139,7 @@ export default {
     backToLogin: 'Back to login',
     resetPasswordFailed: 'Could not reset the password. Please try again later.',
     forgotPassword: 'Forgot password?',
+    forgotPasswordContact: 'Forgot password? (contact support)',
     forgotPasswordHint: 'Enter your registered phone number and we will send you a verification code',
     sendOtp: 'Send code',
     otpCode: 'Verification code',

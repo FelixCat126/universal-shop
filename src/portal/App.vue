@@ -44,10 +44,19 @@
     >
       <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div class="flex items-center justify-between gap-2 sm:gap-4 h-16 min-w-0">
-          <!-- 网站标题（窄屏可截断避免顶栏爆裂） -->
+          <!--
+            品牌区（第 99 轮）：原来这里显示的是 `nav.home`（"首页"）——
+            整个顶栏最显眼的位置写着"首页"，顾客**看不到店名**。
+            现在显示站点名（与 <title> 后缀、og:site_name 同一个来源）。
+            窄屏靠 truncate 兜底，不会把右侧按钮挤爆。
+          -->
           <div class="min-w-0 shrink">
-            <router-link :to="{ name: 'Home' }" class="block truncate py-1 text-lg sm:text-xl font-bold text-gray-900 hover:text-blue-600">
-              {{ t('nav.home') }}
+            <router-link
+              :to="{ name: 'Home' }"
+              data-testid="brand"
+              class="block truncate py-1 text-lg sm:text-xl font-bold text-gray-900 hover:text-blue-600"
+            >
+              {{ SITE.name }}
             </router-link>
           </div>
           
@@ -274,7 +283,7 @@ import { useToast } from './composables/useToast.js'
 import CookieBanner from './components/CookieBanner.vue'
 import i18n from './i18n'
 import { fetchAndApplyCurrencyUnit } from '../utils/currencyI18n.js'
-import { setPageSeo } from './utils/seo.js'
+import { setPageSeo, SITE } from './utils/seo.js'
 import { ensureLocale, resolveLocale } from './i18n/index.js'
 import { usePortalCurrencyStore } from './stores/portalCurrency.js'
 

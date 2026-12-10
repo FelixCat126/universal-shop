@@ -1174,7 +1174,9 @@ export default {
     listingFilterAll: 'ทั้งหมด',
     listingFilterOnShelf: 'ยังไม่ถอด',
     listingFilterDelisted: 'ถอดแล้ว',
-    listTotal: 'จำนวนสินค้า',
+    listTotal: 'รายการทั้งหมด',
+    listTotalHint: 'จำนวนแถวภายใต้ตัวกรองปัจจุบัน รวมสินค้าที่ลบแล้ว (ต่างจาก "สินค้า N รายการ" ด้านบนซึ่งนับเฉพาะที่ยังไม่ถูกลบ)',
+    contentAllComplete: 'ข้อมูลครบถ้วน',
     // 分类选项
     categories: {
       electronics: 'อิเล็กทรอนิกส์',

@@ -1174,7 +1174,9 @@ export default {
     listingFilterAll: 'All',
     listingFilterOnShelf: 'On shelf',
     listingFilterDelisted: 'Delisted',
-    listTotal: 'Total',
+    listTotal: 'Rows',
+    listTotalHint: 'Rows under the current filter, including deleted products (different from the "N products" above, which counts only non-deleted ones)',
+    contentAllComplete: 'All content complete',
     // Category options
     categories: {
       electronics: 'Electronics',

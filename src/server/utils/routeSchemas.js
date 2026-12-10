@@ -2003,7 +2003,25 @@ export const ROUTE_SCHEMAS = {
     }, '批量补内容结果')
   },
   'POST /api/products/bulk': { request: ref('ProductBulkRequest'), response: envelopeSchema(ProductBulkResult) },
-  'GET /api/product-categories': { response: envArray('ProductCategory') },
+  'GET /api/product-categories': {
+    response: envelopeSchema({
+      type: 'array',
+      items: {
+        allOf: [
+          { $ref: '#/components/schemas/ProductCategory' },
+          {
+            type: 'object',
+            properties: {
+              product_count: {
+                type: 'integer',
+                description: '该分类下在售且未删除的商品数（第 99 轮；前台据此不展示空分类）'
+              }
+            }
+          }
+        ]
+      }
+    })
+  },
   'GET /api/admin/product-categories': { response: envelopeSchema(AdminProductCategoryList) },
   'GET /api/products/export.csv': {
     query: [

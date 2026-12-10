@@ -2,7 +2,8 @@
 
 ## 这是什么
 
-`conf.d/` 是**生产机 `/etc/nginx/conf.d/` 的快照**（2026-11-23 采集）。
+- `conf.d/` ← 生产机 `/etc/nginx/conf.d/` 的快照（2026-11-23 采集，eshop.conf 于 2026-12-10 更新）
+- `snippets/` ← 生产机 `/etc/nginx/snippets/` 的快照（第 99 轮新增，见下）
 
 ## 为什么要有它
 
@@ -31,8 +32,13 @@
 
 ```bash
 scp deploy/nginx/conf.d/*.conf root@<host>:/etc/nginx/conf.d/
+scp deploy/nginx/snippets/*.conf root@<host>:/etc/nginx/snippets/
 ssh root@<host> 'nginx -t && systemctl reload nginx'
 ```
+
+**必须先 `nginx -t`**：测试不过就别 reload。
+（`reload` 失败时 nginx 会继续用内存里的旧配置，看起来"没事"，
+但磁盘上的坏配置会在**下次重启时**让 nginx 起不来。）
 
 **服务器上的才是权威**，仓库这份是**快照**。两者不一致时以服务器为准，
 但差异本身通常意味着"有人改了服务器没同步仓库" —— 那是需要补的债。
@@ -55,6 +61,45 @@ ssh root@<host> 'nginx -t && systemctl reload nginx'
    Express 的 `compression()` 只管得到达应用层的响应，
    而静态文件是 nginx 直接吐的，绕过了它。
    放在 server 块内，**只影响本站点**。
+
+## 第 99 轮：静态资源不再被限流
+
+**症状**：管理端商品列表页打开后，有的样式没生效、商品图裂开；
+浏览器控制台报
+`Refused to apply style from '.../Products-xxx.css' because its MIME type ('text/html')`。
+
+**根因**：`limit_req` 挂在 `location /` 上，**连 JS/CSS/图片一起限**
+（`rate=30r/s burst=50`）。一个商品列表页一加载就是 17 张图 + 十几个分包
+≈ 50 个并发请求 —— 实测 60 个并发里有 **8 个被 503 打掉**，
+而 nginx 的 `limit_req` 超限默认回 **503 + HTML 错误页**，
+于是浏览器拿到的是 HTML 而不是 CSS。
+
+**改法**：静态路径各自一个 `location ^~`，**不带** `limit_req`：
+
+```nginx
+location ^~ /portal/assets/  { include /etc/nginx/snippets/eshop-proxy-common.conf; }
+location ^~ /admin/assets/   { include /etc/nginx/snippets/eshop-proxy-common.conf; }
+location ^~ /partner/assets/ { include /etc/nginx/snippets/eshop-proxy-common.conf; }
+location ^~ /uploads/        { include /etc/nginx/snippets/eshop-proxy-common.conf; }
+
+location / {
+    limit_req zone=eshop_rate_limit burst=50 nodelay;
+    include /etc/nginx/snippets/eshop-proxy-common.conf;
+}
+```
+
+动态请求（页面 + `/api`）**仍然限流** —— 改完复测：静态 60 并发全 200，
+`/api/products` 60 并发仍有 7 个被限。
+
+### `snippets/eshop-proxy-common.conf` 为什么不在 `conf.d/`
+
+`/etc/nginx/conf.d/` 是 nginx 在 **http 层** include 的，
+而 `proxy_pass` 只允许出现在 `location` 里 → 放进去 `nginx -t` 直接报
+`"proxy_pass" directive is not allowed here`。
+所以它放在 `/etc/nginx/snippets/`，只被各个 `location` include。
+
+抽成一份是为了让"不限流的 location"与主 location **共用同一套反代参数**
+—— 两处各写一份，以后改超时/头就会漏掉一边。
 
 ## 证书
 

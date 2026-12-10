@@ -107,13 +107,22 @@
             </div>
 
             <div class="text-sm">
-              <!-- 短信通道未配置时不展示入口：后端必然返回 503，展示即死链 -->
+              <!--
+                第 99 轮：入口**常显**（原来短信没配就整个藏掉）。
+                
+                藏掉的理由当时是"后端必然 503 = 死链"，但第 55 轮起
+                找回密码页已经有 `smsNotConfigured` 提示 + 禁用提交按钮 ——
+                它现在会**告诉顾客该怎么办**（联系客服重置），不是死链。
+                藏起来反而让顾客盯着登录框、不知道还有没有救。
+                
+                短信未开通时把文案换成"（联系客服重置）"，点进去之前就说清楚。
+              -->
               <router-link
-                v-if="smsConfigured"
                 to="/forgot-password"
-                class="font-medium text-blue-600 hover:text-blue-500 transition-colors"
+                data-testid="forgot-password-link"
+                class="font-medium text-blue-600 hover:text-blue-500 transition-colors inline-flex items-center min-h-[44px] sm:min-h-[32px]"
               >
-                {{ t('user.forgotPassword') }}
+                {{ smsConfigured ? t('user.forgotPassword') : t('user.forgotPasswordContact') }}
               </router-link>
             </div>
           </div>

@@ -21960,7 +21960,20 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/ProductCategory"
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/ProductCategory"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "product_count": {
+                                "type": "integer",
+                                "description": "该分类下在售且未删除的商品数（第 99 轮；前台据此不展示空分类）"
+                              }
+                            }
+                          }
+                        ]
                       }
                     }
                   },

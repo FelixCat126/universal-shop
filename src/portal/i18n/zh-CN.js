@@ -247,6 +247,7 @@ export default {
     backToLogin: '返回登录',
     resetPasswordFailed: '重置密码失败，请稍后再试',
     forgotPassword: '忘记密码？',
+    forgotPasswordContact: '忘记密码？（联系客服重置）',
     forgotPasswordHint: '输入注册手机号，我们会把验证码发到你的手机上',
     sendOtp: '发送验证码',
     otpCode: '短信验证码',
