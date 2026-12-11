@@ -1148,6 +1148,20 @@
             "type": "boolean",
             "description": "首次登录必须改密（CSV 批量导入 / 管理端重置密码后置位）"
           },
+          "credit_limit": {
+            "type": "string",
+            "multipleOf": 0.01,
+            "description": "授信额度（THB），0 表示仅现结"
+          },
+          "credit_used": {
+            "type": "string",
+            "multipleOf": 0.01,
+            "description": "已用授信额度（THB）"
+          },
+          "billing_cycle_days": {
+            "type": "integer",
+            "description": "账期天数，0 表示现结"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -1164,6 +1178,9 @@
           "is_active",
           "token_version",
           "must_reset_password",
+          "credit_limit",
+          "credit_used",
+          "billing_cycle_days",
           "created_at",
           "updated_at"
         ]
@@ -13678,6 +13695,10 @@
                         "outOfStock": {
                           "type": "integer",
                           "description": "零库存商品数"
+                        },
+                        "stagnantProducts": {
+                          "type": "integer",
+                          "description": "30日滞销商品数"
                         }
                       }
                     }

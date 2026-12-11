@@ -470,7 +470,8 @@ const AdminStatsOverview = {
     pendingShipment: { type: 'integer', description: '待发货订单数' },
     pendingPayment: { type: 'integer', description: '待支付订单数' },
     lowStock: { type: 'integer', description: '库存偏低商品数' },
-    outOfStock: { type: 'integer', description: '零库存商品数' }
+    outOfStock: { type: 'integer', description: '零库存商品数' },
+    stagnantProducts: { type: 'integer', description: '30日滞销商品数' }
   }
 }
 

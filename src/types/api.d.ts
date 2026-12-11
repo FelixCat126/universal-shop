@@ -288,6 +288,9 @@ export interface Partner {
   last_login_at?: string | null
   token_version: number
   must_reset_password: boolean
+  credit_limit: string
+  credit_used: string
+  billing_cycle_days: number
   created_at: string
   updated_at: string
 }
