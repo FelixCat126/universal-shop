@@ -21,6 +21,15 @@
         {{ t('common.reload') }}
       </button>
     </div>
+    <!-- 断网提示：弱网/离线时提醒用户，避免操作无反馈 -->
+    <div
+      v-if="isOffline"
+      class="bg-red-50 border-b border-red-200 px-4 py-2 text-center text-xs font-medium text-red-700"
+      role="status"
+      aria-live="polite"
+    >
+      {{ t('common.networkUnstable') }}
+    </div>
     <!-- 需要设置密码：横幅提示（不打断当前流程） -->
     <div
       v-if="userStore.mustResetPassword"
@@ -325,6 +334,9 @@ async function loadUnreadCount () {
 }
 
 const portalCurrency = usePortalCurrencyStore()
+const isOffline = ref(typeof navigator !== 'undefined' ? !navigator.onLine : false)
+const onOnline = () => { isOffline.value = false }
+const onOffline = () => { isOffline.value = true }
 
 // 响应式数据
 const currentLanguage = computed({
@@ -364,6 +376,8 @@ const onScroll = () => {
 onUnmounted(() => {
   window.removeEventListener('app:password-change-required', onPasswordChangeRequired)
   window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('online', onOnline)
+  window.removeEventListener('offline', onOffline)
   if (unreadTimer) {
     clearInterval(unreadTimer)
     unreadTimer = null
@@ -610,6 +624,8 @@ onMounted(async () => {
   }, 60_000)
 
   window.addEventListener('app:password-change-required', onPasswordChangeRequired)
+  window.addEventListener('online', onOnline)
+  window.addEventListener('offline', onOffline)
   // 顶栏滚动监听
   window.addEventListener('scroll', onScroll, { passive: true })
 

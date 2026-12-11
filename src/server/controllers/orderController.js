@@ -16,8 +16,13 @@ import { createUserAddress } from '../services/addressService.js'
 import { grantRegisterGiftCoupons } from '../services/couponService.js'
 import { thbToBillingAmount, normalizeCheckoutCurrency } from '../utils/exchangeRates.js'
 import * as pointsService from '../services/pointsService.js'
-import { notifyUser, notifyUsers } from '../services/notificationService.js'
-import { isSmsChannelConfigured, sendSms, SMS_EVENTS, getBusinessSmsPolicy } from '../services/smsService.js'
+import {
+  sendOrderStatusSms,
+  sendOrderStatusSmsBatch,
+  notifyOrderStatusChanged,
+  notifyOrderStatusChangedBatch
+} from '../services/orderNotificationService.js'
+import { exportAdminOrders } from '../services/orderExportService.js'
 import { priceOrder, getPointsEarnRate, calcPointsEarn, loadNormalizedExchangeRates, PRICING_ENGINE_VERSION } from '../services/pricingEngine.js'
 import { applyCreatedBetween } from '../utils/dateFilters.js'
 import { getBusinessTimezone, startOfBusinessDay } from '../utils/businessTimezone.js'
@@ -26,7 +31,6 @@ import AuditLog from '../models/AuditLog.js'
 import PointTransaction from '../models/PointTransaction.js'
 import UserPointBalance from '../models/UserPointBalance.js'
 import { resolvePagination } from '../utils/pagination.js'
-import { sanitizeCell } from '../utils/sanitizeCell.js'
 import { withDeadlockRetry } from '../utils/dbRetry.js'
 import { statusText } from '../utils/orderStatusText.js'
 import { logger } from '../utils/logger.js'
@@ -2648,57 +2652,13 @@ class OrderController {
   }
 
   // 管理员导出订单
-  static async exportOrders(req, res) {
+  static async exportOrders (req, res) {
     try {
-      const { status, startDate, endDate } = req.query
-
-      let where = {}
-      if (status) {
-        // 与列表接口一致：支持逗号分隔的多个状态
-        const statusList = String(status)
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-        if (statusList.length > 0) {
-          where.status = { [Op.in]: statusList }
-        }
-      }
-      // 同列表：日期走 applyCreatedBetween，导出与列表口径一致（见 getAllOrders 处的说明）
-      where = applyCreatedBetween(where, { start_date: startDate, end_date: endDate }, { timezone: await getBusinessTimezone() })
-
-      const orders = await Order.findAll({
-        where,
-        include: [
-          {
-            model: User,
-            as: 'user',
-            attributes: ['nickname', 'phone']
-          }
-        ],
-        order: [['created_at', 'DESC']],
-        // 安全上限：防止无上限 findAll 拖垮内存
-        limit: 50000
-      })
-
-      // 简化的CSV导出（用户可控字段过 sanitizeCell，防 Excel 公式注入）
-      const csvData = orders.map(order => ({
-        订单号: order.order_no,
-        用户昵称: sanitizeCell(order.user?.nickname) || '未知',
-        用户手机: sanitizeCell(order.user?.phone) || '未知',
-        总金额: order.total_amount,
-        支付方式: order.payment_method === 'cod' ? '货到付款' : '在线付款',
-        订单状态: order.status === 'completed' ? '已完成' : order.status,
-        联系人: sanitizeCell(order.contact_name),
-        联系电话: sanitizeCell(order.contact_phone),
-        收货地址: sanitizeCell(order.delivery_address),
-        创建时间: order.created_at
-      }))
-
+      const csvData = await exportAdminOrders(req.query)
       res.json({
         success: true,
         data: csvData
       })
-
     } catch (error) {
       logger.error('导出订单失败', { err: error?.message, stack: error?.stack })
       res.status(500).json({
@@ -2706,205 +2666,6 @@ class OrderController {
         message: '导出订单失败'
       })
     }
-  }
-}
-
-/**
- * 订单状态 → 短信事件（只发用户真正关心的几档）
- *
- * 状态机：pending(待支付) → paid(已支付) → shipping(备货中) → shipped(已发货)
- *        → delivered(已送达) → completed(已完成)，cancelled 为终态。
- *
- * 为什么 `shipping`（备货中）**不发**：货还没交给快递，
- * 说"已发货"是骗用户。等 `shipped`（已发货 + 记了物流单号）再发。
- *
- * 为什么 `shipped` 对应"已发货"而不是"已送达"：
- * 已发货 = 包裹交给快递（用户最想知道的是"什么时候到、运单号多少"）；
- * 已送达 = 客户已签收（delivered / completed 才是这一档）。
- * 写反了的话，用户收到的第一条短信就是"您的订单已送达"—— 而包裹还在路上。
- */
-const ORDER_SMS_EVENT_BY_STATUS = {
-  shipped: SMS_EVENTS.ORDER_SHIPPED,
-  delivered: SMS_EVENTS.ORDER_DELIVERED,
-  completed: SMS_EVENTS.ORDER_DELIVERED,
-  cancelled: SMS_EVENTS.ORDER_CANCELLED
-}
-
-/**
- * 订单状态变更 → 短信（第 55 轮）
- *
- * 只发**收件人真正关心**的几档：发货 / 送达 / 取消。
- * 中间状态（paid 等）不发 —— 那是系统内部状态，用户不需要知道。
- *
- * 两道闸（都在 smsService 里）：
- *   - 业务短信总开关 + 事件白名单（运营可调）
- *   - 同号码同模板的冷却（订单状态连跳时不刷屏、也不烧钱）
- *
- * 失败**不影响**业务：sendSms 内部吞异常并留痕。
- */
-async function sendOrderStatusSms (orderId, status) {
-  try {
-    const event = ORDER_SMS_EVENT_BY_STATUS[status]
-    if (!event) return
-
-    // 通道没配 → 一条也发不出去，连策略都不用读（省一次查询）
-    if (!isSmsChannelConfigured()) return
-
-    const { enabled, events } = await getBusinessSmsPolicy()
-    if (!enabled || !events.includes(event)) return
-
-    const order = await Order.findByPk(orderId, {
-      attributes: ['id', 'order_no', 'contact_name', 'contact_phone', 'tracking_number'],
-      paranoid: false
-    })
-    if (!order || !order.contact_phone) return
-
-    await sendSms({
-      phone: order.contact_phone,
-      template: event,
-      // dedupeKey = 订单号：同一订单的重复事件被冷却挡，
-      // 不同订单（哪怕同一号码、5 分钟内先后发货）互不影响。
-      dedupeKey: order.order_no,
-      vars: {
-        order_no: order.order_no,
-        contact_name: order.contact_name || '',
-        tracking_number: order.tracking_number || ''
-      }
-    })
-  } catch (error) {
-    // 双保险：sendSms 内部已吞过一次，这里再兜一层
-    logger.error('发订单状态短信失败（不影响业务）', { orderId, status, err: error?.message })
-  }
-}
-
-/**
- * 批量订单状态变更 → 短信（第 55 轮）
- *
- * 一次查完所有订单（不是逐单查）—— 与站内通知的批量路径同一口径。
- * 调用方把已查到的订单传进来时直接复用，不再查第二次。
- */
-async function sendOrderStatusSmsBatch (orderIds, status, orders = null) {
-  try {
-    const event = ORDER_SMS_EVENT_BY_STATUS[status]
-    if (!event) return
-
-    const ids = (orderIds || []).map(Number).filter(Number.isInteger)
-    if (!ids.length) return
-
-    // 通道没配 → 一条也发不出去，连策略都不用读（省一次查询）
-    if (!isSmsChannelConfigured()) return
-
-    const { enabled, events } = await getBusinessSmsPolicy()
-    if (!enabled || !events.includes(event)) return
-
-    // 调用方传了订单就直接复用（站内通知刚查过同一批）——
-    // 批量操作的查询数有门禁，每条查询都要有理由。
-    const list = Array.isArray(orders) && orders.length
-      ? orders
-      : await Order.findAll({
-        where: { id: { [Op.in]: ids } },
-        attributes: ['id', 'order_no', 'contact_name', 'contact_phone', 'tracking_number'],
-        paranoid: false
-      })
-
-    for (const order of list) {
-      if (!order.contact_phone) continue
-      await sendSms({
-        phone: order.contact_phone,
-        template: event,
-        dedupeKey: order.order_no,
-        vars: {
-          order_no: order.order_no,
-          contact_name: order.contact_name || '',
-          tracking_number: order.tracking_number || ''
-        }
-      })
-    }
-  } catch (error) {
-    logger.error('批量发订单状态短信失败（不影响业务）', { count: orderIds?.length, status, err: error?.message })
-  }
-}
-
-/**
- * 批量订单状态变更 → 站内通知（第 54 轮）
- *
- * 一次查询拿全部订单，再批量写通知 —— 逐单查会让查询数随订单数线性膨胀。
- */
-async function notifyOrderStatusChangedBatch (orderIds, status) {
-  try {
-    const ids = (orderIds || []).map(Number).filter(Number.isInteger)
-    if (!ids.length) return null
-
-    const NOTIFIABLE = new Set(['shipping', 'shipped', 'delivered', 'completed', 'cancelled'])
-    if (!NOTIFIABLE.has(status)) return null
-
-    // 一次查完（不是 N 次）
-    const orders = await Order.findAll({
-      where: { id: { [Op.in]: ids } },
-      // 多取两列：短信那边要收件人姓名与手机号，复用同一批数据
-      attributes: ['id', 'order_no', 'user_id', 'total_amount_thb', 'tracking_number', 'contact_name', 'contact_phone'],
-      paranoid: false
-    })
-
-    // 短信那边复用这份订单（省一次查询）
-    await notifyUsers({
-      userIds: orders.map((o) => o.user_id).filter(Boolean),
-      type: 'order_status',
-      data: {
-        order_no: orders[0]?.order_no || '',
-        status,
-        amount: Number(orders[0]?.total_amount_thb) || 0,
-        currency: 'THB'
-      },
-      link: orders[0] ? `/portal/orders/${orders[0].id}` : null
-    })
-
-    // 把查到的订单交回去：短信那边复用，省一次查询
-    return { orders }
-  } catch (error) {
-    logger.error('批量发订单状态通知失败（不影响业务）', { count: orderIds?.length, status, err: error?.message })
-    return null
-  }
-}
-
-/**
- * 订单状态变更 → 站内通知（第 54 轮）
- *
- * 为什么单独抽出来：单条改状态与批量改状态都要发，抽出来避免两处逻辑漂移。
- *
- * 只通知**对用户有意义**的状态变化（发货/送达/完成/取消），
- * 其余中间状态不发，避免通知变成噪音。
- *
- * 注意：**用户自己取消订单**（cancelOrder）不发通知 —— 他刚点的取消，
- * 再弹一条"您的订单已取消"只是噪音。删单（deleteOrder）同样不发。
- *
- * 失败不影响业务：notifyUser 内部吞异常（best-effort）。
- */
-async function notifyOrderStatusChanged (orderId, status) {
-  try {
-    const NOTIFIABLE = new Set(['shipping', 'shipped', 'delivered', 'completed', 'cancelled'])
-    if (!NOTIFIABLE.has(status)) return
-
-    const order = await Order.findByPk(orderId, {
-      attributes: ['id', 'order_no', 'user_id', 'status', 'total_amount_thb', 'tracking_number'],
-      paranoid: false
-    })
-    if (!order || !order.user_id) return
-
-    await notifyUser({
-      userId: order.user_id,
-      type: 'order_status',
-      data: {
-        order_no: order.order_no,
-        status,
-        tracking_number: order.tracking_number || null,
-        amount: Number(order.total_amount_thb) || 0,
-        currency: 'THB'
-      },
-      link: `/portal/orders/${order.id}`
-    })
-  } catch (error) {
-    logger.error('发订单状态通知失败（不影响业务）', { orderId, status, err: error?.message })
   }
 }
 

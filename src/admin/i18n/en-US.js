@@ -381,6 +381,7 @@ export default {
     pendingPayment: 'Awaiting Payment',
     lowStock: 'Low Stock',
     outOfStock: 'Out of Stock',
+    stagnantProducts: 'Stagnant (30d)',
     goHandle: 'Handle',
     allTime: 'All-Time Totals'
   },

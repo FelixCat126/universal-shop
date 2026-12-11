@@ -6,6 +6,29 @@
 import { ValidationError, UniqueConstraintError, ForeignKeyConstraintError } from 'sequelize'
 import { logger } from '../utils/logger.js'
 
+const ALERT_THROTTLE_MS = 60_000
+const lastAlertByKey = new Map()
+
+function notify5xxAlert (err, req) {
+  const webhookUrl = process.env.ALERT_WEBHOOK_URL
+  if (!webhookUrl || process.env.NODE_ENV === 'test') return
+  const key = `${req.method}:${req.originalUrl}:${err?.name || 'Error'}`
+  const now = Date.now()
+  if (lastAlertByKey.size > 200) lastAlertByKey.clear()
+  if (now - (lastAlertByKey.get(key) || 0) < ALERT_THROTTLE_MS) return
+  lastAlertByKey.set(key, now)
+
+  fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: `[Universal Shop 5xx] ${req.method} ${req.originalUrl} -> ${err?.name || 'Error'}: ${err?.message || 'unknown'}`,
+      timestamp: new Date().toISOString()
+    }),
+    signal: AbortSignal.timeout(3000)
+  }).catch(() => {})
+}
+
 class ApiError extends Error {
   constructor(message, statusCode = 500, code = null) {
     super(message)
@@ -112,6 +135,7 @@ export const errorHandler = (err, req, res, _next) => {
   }
 
   // 默认服务器错误：客户端永远只看到通用提示
+  notify5xxAlert(err, req)
   const message = process.env.NODE_ENV === 'production'
     ? '服务器内部错误'
     : err.message || '未知错误'

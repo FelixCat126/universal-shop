@@ -194,6 +194,32 @@
               <AppIcon name="warning" :size="32" color="#909399"/>
             </div>
           </el-card>
+          <el-card
+            class="stats-card stats-card--action admin-stagger"
+            shadow="hover"
+            :style="{ '--ui-stagger-index': 10 }"
+            :class="{ 'stats-card--zero': !overviewStats.stagnantProducts }"
+            role="button"
+            tabindex="0"
+            :aria-label="t('dashboard.stagnantProducts')"
+            @click="router.push('/products')"
+            @keydown.enter.prevent="router.push('/products')"
+            @keydown.space.prevent="router.push('/products')"
+          >
+            <div class="stats-content">
+              <div class="stats-value">
+                <CountUp :value="overviewStats.stagnantProducts || 0" />
+              </div>
+              <div class="stats-label">{{ t('dashboard.stagnantProducts') }}</div>
+              <div v-if="overviewStats.stagnantProducts" class="stats-action-hint">
+                {{ t('dashboard.goHandle') }}
+                <AppIcon name="arrowRight" />
+              </div>
+            </div>
+            <div class="stats-icon">
+              <AppIcon name="box" :size="32" color="#E6A23C"/>
+            </div>
+          </el-card>
       </div>
     </section>
 

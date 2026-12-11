@@ -139,4 +139,10 @@ ensureLocale(i18n.global.locale.value).finally(() => {
   app.mount('#app')
 })
 
+if (import.meta.env.PROD && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/portal/sw.js').catch(() => {})
+  })
+}
+
 // 应用已挂载到DOM

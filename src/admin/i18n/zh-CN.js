@@ -380,6 +380,7 @@ export default {
     pendingPayment: '待支付',
     lowStock: '低库存',
     outOfStock: '缺货',
+    stagnantProducts: '30日滞销',
     goHandle: '去处理',
     allTime: '累计数据'
   },

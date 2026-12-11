@@ -381,6 +381,7 @@ export default {
     pendingPayment: 'รอชำระเงิน',
     lowStock: 'สต็อกต่ำ',
     outOfStock: 'สินค้าหมด',
+    stagnantProducts: 'ค้างสต็อก (30 วัน)',
     goHandle: 'ไปจัดการ',
     allTime: 'ยอดรวมทั้งหมด'
   },

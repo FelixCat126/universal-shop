@@ -76,6 +76,27 @@ const Partner = sequelize.define('Partner', {
     allowNull: false,
     defaultValue: false,
     comment: '首次登录必须改密（CSV 批量导入 / 管理端重置密码后置位）'
+  },
+  credit_limit: {
+    type: DataTypes.DECIMAL(12, 2),
+    allowNull: false,
+    defaultValue: 0,
+    validate: { min: 0 },
+    comment: '授信额度（THB），0 表示仅现结'
+  },
+  credit_used: {
+    type: DataTypes.DECIMAL(12, 2),
+    allowNull: false,
+    defaultValue: 0,
+    validate: { min: 0 },
+    comment: '已用授信额度（THB）'
+  },
+  billing_cycle_days: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0,
+    validate: { min: 0, max: 365 },
+    comment: '账期天数，0 表示现结'
   }
 }, {
   tableName: 'partners',

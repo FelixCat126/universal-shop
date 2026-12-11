@@ -27,6 +27,7 @@
 
           <el-form-item :label="t('orders.search')">
             <el-input
+              ref="searchInputRef"
               v-model="filters.keyword"
               :placeholder="t('orders.searchPlaceholder')"
               clearable
@@ -434,6 +435,21 @@
 
       <div v-loading="detailLoading" class="order-detail-loading-wrap">
         <div v-if="selectedOrder" class="order-detail-container">
+        <!-- 订单状态流转时间线 -->
+        <div class="mb-4 px-2 py-3 bg-gray-50 rounded border border-gray-100">
+          <el-steps
+            :active="orderTimelineActive"
+            :process-status="selectedOrder.status === 'cancelled' ? 'error' : 'finish'"
+            finish-status="success"
+            align-center
+          >
+            <el-step
+              v-for="st in orderTimelineSteps"
+              :key="st"
+              :title="getStatusText(st)"
+            />
+          </el-steps>
+        </div>
         <!-- 订单状态和基本信息卡片 -->
         <el-row :gutter="20" class="detail-row">
           <el-col :span="16">
@@ -651,6 +667,18 @@ const orderLineImgFallback =
   'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgdmlld0JveD0iMCAwIDIwMCAyMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMjAwIiBmaWxsPSIjRjNGNEY2Ii8+CjxwYXRoIGQ9Ik02MCA2MEgxNDBWMTQwSDYwVjYwWiIgc3Ryb2tlPSIjOUI5QkEwIiBzdHJva2Utd2lkdGg9IjIiIGZpbGw9Im5vbmUiLz4KPGNpcmNsZSBjeD0iODAiIGN5PSI4MCIgcj0iMTAiIGZpbGw9IiM5QjlCQTAiLz4KPHBhdGggZD0iTTkwIDEwMEwxMjAgNzBMMTMwIDgwTDEyMCAxMDBMOTAgMTAwWiIgZmlsbD0iIzlCOUJBMCIvPgo8L3N2Zz4K'
 
 const { t, locale } = useI18n()
+const searchInputRef = ref(null)
+const orderTimelineSteps = computed(() => {
+  if (selectedOrder.value?.status === 'cancelled') {
+    return ['pending', 'cancelled']
+  }
+  return ['pending', 'paid', 'shipping', 'shipped', 'delivered', 'completed']
+})
+const orderTimelineActive = computed(() => {
+  const st = selectedOrder.value?.status
+  const idx = orderTimelineSteps.value.indexOf(st)
+  return idx >= 0 ? idx : 0
+})
 const route = useRoute()
 const router = useRouter()
 
@@ -1403,13 +1431,23 @@ useAutoRefresh(loadOrders, {
   shouldRefresh: () => !showDetailModal.value
 })
 
+const handleGlobalKeydown = (e) => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+  const tag = (e.target?.tagName || '').toLowerCase()
+  if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return
+  e.preventDefault()
+  searchInputRef.value?.focus?.()
+}
+
 // 组件挂载时加载数据
 onMounted(() => {
   syncFiltersFromRoute()
   loadOrders()
+  window.addEventListener('keydown', handleGlobalKeydown)
 })
 onUnmounted(() => {
   if (searchTimeout) clearTimeout(searchTimeout)
+  window.removeEventListener('keydown', handleGlobalKeydown)
 })
 </script>
 

@@ -373,11 +373,22 @@ class StatisticsController {
          * 形状保持 { low, out }，调用方不用改。
          */
         (async () => {
-          const [low, out] = await Promise.all([
+          const thirtyDaysAgo = businessDayStartDaysAgo(tz, new Date(), 30)
+          const [low, out, stagnant] = await Promise.all([
             Product.count({ where: { stock: { [Op.gt]: 0, [Op.lte]: 10 } } }),
-            Product.count({ where: { stock: 0 } })
+            Product.count({ where: { stock: 0 } }),
+            Product.count({
+              where: {
+                status: 'active',
+                stock: { [Op.gt]: 0 },
+                created_at: { [Op.lt]: thirtyDaysAgo },
+                [Op.and]: sequelize.literal(
+                  `NOT EXISTS (SELECT 1 FROM order_items oi INNER JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = "Product"."id" AND o.created_at >= ${sequelize.escape(thirtyDaysAgo.toISOString())} AND o.status <> 'cancelled')`
+                )
+              }
+            })
           ])
-          return { low, out }
+          return { low, out, stagnant }
         })()
       ])
     ])
@@ -391,11 +402,12 @@ class StatisticsController {
       activeUsers: Number(userStats?.active || 0),
       todayOrders: Number(todayStats?.orders || 0),
       todayAmount: formatAmount(todayStats?.amount || 0),
-      // actionable 只有两项：[0]=订单侧计数（待发货/待支付），[1]=商品侧计数（低库存/缺货）
+      // actionable 只有两项：[0]=订单侧计数（待发货/待支付），[1]=商品侧计数（低库存/缺货/滞销）
       pendingShipment: Number(actionable[0]?.shipment || 0),
       pendingPayment: Number(actionable[0]?.payment || 0),
       lowStock: Number(actionable[1]?.low || 0),
-      outOfStock: Number(actionable[1]?.out || 0)
+      outOfStock: Number(actionable[1]?.out || 0),
+      stagnantProducts: Number(actionable[1]?.stagnant || 0)
     }
   }
 

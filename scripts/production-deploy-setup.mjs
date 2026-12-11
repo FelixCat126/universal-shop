@@ -40,8 +40,12 @@ try {
    *   （DDL 等 AccessExclusiveLock 时不能被业务连接的 15s 杀掉）。
    */
   await withSchemaLock(sequelize, async (facade) => {
-    await facade.sync({ alter: false, transaction: facade.pinnedTransaction })
-    await prepareSchema()
+    if (process.env.MIGRATION_ONLY !== '1') {
+      await facade.sync({ alter: false, transaction: facade.pinnedTransaction })
+      await prepareSchema()
+    } else {
+      console.log('⏭️  MIGRATION_ONLY=1：跳过 sync 与 prepareSchema，仅执行版本化迁移')
+    }
 
     const migrationResult = await runMigrations({ sequelize: facade })
     if (migrationResult.failed) {

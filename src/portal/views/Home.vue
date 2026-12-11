@@ -174,6 +174,18 @@
             <XMarkIcon class="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+        <div v-if="searchHistory.length > 0 && !searchQuery" class="mt-2 flex flex-wrap items-center gap-1.5">
+          <button
+            v-for="kw in searchHistory"
+            :key="kw"
+            type="button"
+            class="inline-flex items-center gap-1 rounded-full bg-gray-100 hover:bg-gray-200 px-2.5 py-1 text-xs text-gray-600 transition-colors"
+            @click="applySearchHistory(kw)"
+          >
+            <MagnifyingGlassIcon class="h-3 w-3 text-gray-400" aria-hidden="true" />
+            <span>{{ kw }}</span>
+          </button>
+        </div>
       </div>
 
       <!-- 搜索结果数：搜的时候告诉用户"命中多少"，避免"结果没变"被误读成没搜到 -->
@@ -208,6 +220,18 @@
             @click="selectCategory(c.id)"
           >
             {{ c.name }}
+          </button>
+        </div>
+        <div v-if="searchHistory.length > 0 && !searchQuery" class="mt-2 flex flex-wrap items-center gap-1.5">
+          <button
+            v-for="kw in searchHistory"
+            :key="kw"
+            type="button"
+            class="inline-flex items-center gap-1 rounded-full bg-gray-100 hover:bg-gray-200 px-2.5 py-1 text-xs text-gray-600 transition-colors"
+            @click="applySearchHistory(kw)"
+          >
+            <MagnifyingGlassIcon class="h-3 w-3 text-gray-400" aria-hidden="true" />
+            <span>{{ kw }}</span>
           </button>
         </div>
       </div>
@@ -1200,8 +1224,34 @@ function abortSearch () {
   }
 }
 
+const SEARCH_HISTORY_KEY = 'universal_shop_search_history'
+const loadSearchHistory = () => {
+  try {
+    const raw = localStorage.getItem(SEARCH_HISTORY_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter((s) => typeof s === 'string' && s.trim()).slice(0, 6) : []
+  } catch {
+    return []
+  }
+}
+const searchHistory = ref(loadSearchHistory())
+const recordSearchHistory = (kw) => {
+  const clean = String(kw || '').trim()
+  if (!clean) return
+  const next = [clean, ...searchHistory.value.filter((x) => x !== clean)].slice(0, 6)
+  searchHistory.value = next
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next))
+  } catch { /* 隐私模式忽略 */ }
+}
+const applySearchHistory = (kw) => {
+  searchQuery.value = kw
+  searchNow()
+}
+
 /** 回车：立刻搜索（不等防抖） */
 function searchNow () {
+  recordSearchHistory(searchQuery.value)
   clearTimeout(searchDebounceTimer)
   abortSearch()
   searching.value = true

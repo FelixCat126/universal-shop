@@ -246,9 +246,15 @@ if [[ "${DEPLOY_SKIP_TESTS:-0}" != "1" ]]; then
   fi
   echo "✅ Redis 可达（${REDIS_URL_FOR_TESTS}）"
   echo "🧪 回归门禁：integration + api + vue..."
-  if ! npm run test:regression; then
+  if [[ "${DEPLOY_FAST:-0}" == "1" ]]; then
+    echo "⚡ DEPLOY_FAST=1：执行快速冒烟门禁（Vue 全量 + 核心契约/安全测试）..."
+    if ! npm run test:vue || ! npx vitest --run tests/api/securityHardening.test.js tests/api/openapiContract.test.js; then
+      echo "❌ 快速门禁未通过 —— 已中止部署"
+      exit 1
+    fi
+  elif ! npm run test:regression; then
     echo "❌ 回归未通过 —— 已中止部署"
-    echo "   （确实需要跳过：DEPLOY_SKIP_TESTS=1）"
+    echo "   （确实需要跳过：DEPLOY_SKIP_TESTS=1；快速冒烟：DEPLOY_FAST=1）"
     exit 1
   fi
   echo "✅ 回归通过"
