@@ -1,3 +1,7 @@
+// CACHE_NAME 由 scripts/build/stamp-sw-cache.mjs 在 build:portal 之后
+// 盖上构建时间戳（universal-shop-portal-v1-<buildId>）——
+// 每次部署缓存名变化，activate 会清掉旧版本缓存，防止用户机器上
+// 历史哈希资源无限累积（第 104 轮）。
 const CACHE_NAME = 'universal-shop-portal-v1'
 
 self.addEventListener('install', () => {

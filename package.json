@@ -15,7 +15,7 @@
     "dev:both": "npm run clean && concurrently \"npm run dev:portal\" \"npm run dev:admin\"",
     "dev:all": "npm run clean && concurrently \"npm run dev:server\" \"npm run dev:portal\" \"npm run dev:admin\" \"npm run dev:partner\"",
     "build": "vite build",
-    "build:portal": "vite build",
+    "build:portal": "vite build && node scripts/build/stamp-sw-cache.mjs",
     "build:admin": "vite build --config vite.admin.config.js",
     "build:partner": "vite build --config vite.partner.config.js",
     "build:both": "npm run build:portal && npm run build:admin",
