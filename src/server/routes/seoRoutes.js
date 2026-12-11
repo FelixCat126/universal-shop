@@ -77,6 +77,17 @@ function urlEntry ({ loc, lastmod, changefreq, priority }) {
 let sitemapCache = null
 const SITEMAP_CACHE_MS = 60 * 60 * 1000
 
+/**
+ * 测试用：清掉进程内的 sitemap 缓存。
+ *
+ * sitemap 有 1 小时的进程内缓存 —— 测试里同一条请求第二次会拿到
+ * **上一个用例的数据**（表现为"刚删的商品还在 sitemap 里"，其实是缓存）。
+ * 测试的 beforeEach 调这个即可（生产路径不受影响）。
+ */
+export function resetSitemapCacheForTests () {
+  sitemapCache = null
+}
+
 router.get('/sitemap.xml', async (req, res) => {
   try {
     if (sitemapCache && sitemapCache.expiresAt > Date.now()) {
@@ -123,13 +134,31 @@ router.get('/sitemap.xml', async (req, res) => {
     }))
 
     // 4) 分类（第 68 轮：改指到列表页的 category 参数）
+    //
+    // 第 101 轮：**只输出有在售商品的分类**。
+    //
+    // 为什么：第 99 轮起前台已不展示空分类（点进去只有一句"没有商品"），
+    // 且 /portal/?category=X 对不存在的分类会**回落到「全部」**（NE-2）——
+    // 也就是说空分类的 URL 在站内已无入口、内容又与 /portal/products 完全相同。
+    // 把它们留在 sitemap 里 = 主动向搜索引擎广告一批
+    // 「孤儿 + 重复内容」URL，稀释整站的抓取配额与质量分。
+    //
+    // 后台仍列全部分类（运营要能看到才能往里加商品），这里只影响 sitemap。
     const categories = await ProductCategory.findAll({
-      attributes: ['id', 'name', 'updated_at'],
+      attributes: [
+        'id',
+        'name',
+        'updated_at',
+        [Product.sequelize.literal(
+          `(SELECT COUNT(*) FROM products p WHERE p.category_id = "ProductCategory"."id" AND p.status = 'active' AND p.deleted_at IS NULL)`
+        ), 'product_count']
+      ],
       order: [['sort_order', 'ASC'], ['id', 'ASC']],
       limit: 1000,
       raw: true
     })
     for (const c of categories) {
+      if (Number(c.product_count) === 0) continue
       entries.push(urlEntry({
         loc: `${SITE_URL}/portal/products?category=${c.id}`,
         changefreq: 'weekly',
