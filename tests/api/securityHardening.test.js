@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest'
 import crypto from 'crypto'
+import sharp from 'sharp'
 import request from 'supertest'
 import app from '@server/app.js'
 import AuditLog from '@server/models/AuditLog.js'
@@ -32,12 +33,12 @@ beforeEach(async () => {
 // 验证码答案已移到服务端存储（token 不再携带答案），测试从受控接口读取
 const decodeTargetX = async (token) => _getCaptchaAnswerForTests(token)
 
-// 解出 data URL 里的 SVG 原文
-const decodeSvg = (dataUrl) =>
-  decodeURIComponent(dataUrl.slice('data:image/svg+xml;utf8,'.length))
+// 解出 data URL 里的 PNG 二进制
+const decodePng = (dataUrl) =>
+  Buffer.from(dataUrl.slice('data:image/png;base64,'.length), 'base64')
 
 describe('T-S1 GET /api/security/captcha', async () => {
-  it('应返回滑块拼图契约字段', async () => {
+  it('应返回滑块拼图契约字段（PNG 位图）', async () => {
     const res = await request(app).get('/api/security/captcha')
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
@@ -45,9 +46,9 @@ describe('T-S1 GET /api/security/captcha', async () => {
     expect(typeof d.token).toBe('string')
     expect(d.token.length).toBeGreaterThan(10)
     expect(typeof d.bg).toBe('string')
-    expect(d.bg.startsWith('data:image/svg+xml;utf8,')).toBe(true)
+    expect(d.bg.startsWith('data:image/png;base64,')).toBe(true)
     expect(typeof d.piece).toBe('string')
-    expect(d.piece.startsWith('data:image/svg+xml;utf8,')).toBe(true)
+    expect(d.piece.startsWith('data:image/png;base64,')).toBe(true)
     expect(d.width).toBe(300)
     expect(d.height).toBe(150)
     expect(d.pieceWidth).toBe(44)
@@ -57,26 +58,23 @@ describe('T-S1 GET /api/security/captcha', async () => {
     expect(d.expires_in_ms).toBe(5 * 60 * 1000)
   })
 
-  it('背景 SVG 应在 (targetX, y) 处画缺口，且每次图案不同', async () => {
+  it('背景与拼图块应为有效 PNG 且每次图案不同，且不泄露明文坐标', async () => {
     const r1 = await request(app).get('/api/security/captcha')
     const r2 = await request(app).get('/api/security/captcha')
     const d1 = r1.body.data
-    const bgSvg = decodeSvg(d1.bg)
-    expect(bgSvg).toContain(`translate(${await decodeTargetX(d1.token)} ${d1.y})`)
-    expect(bgSvg).toContain('stroke-dasharray')
+    const bgMeta = await sharp(decodePng(d1.bg)).metadata()
+    const pieceMeta = await sharp(decodePng(d1.piece)).metadata()
+    expect(bgMeta.format).toBe('png')
+    expect(bgMeta.width).toBe(300)
+    expect(bgMeta.height).toBe(150)
+    expect(pieceMeta.format).toBe('png')
+    expect(pieceMeta.width).toBe(44)
+    expect(pieceMeta.height).toBe(44)
+    // 不得在响应体里暴露 SVG translate 明文坐标
+    expect(d1.bg).not.toContain('translate(')
+    expect(d1.bg).not.toContain('<svg')
     // nonce 派生随机装饰：两次颁发的背景不应相同
     expect(d1.bg).not.toBe(r2.body.data.bg)
-  })
-
-  it('缺口与拼图块应使用同一形状 path', async () => {
-    const res = await request(app).get('/api/security/captcha')
-    const d = res.body.data
-    // 注意要匹配 " d="（带前导空格），否则会先命中 gradient 的 id="g" / id="p"
-    const mBg = decodeSvg(d.bg).match(/\sd="([^"]+)"/)
-    const mPiece = decodeSvg(d.piece).match(/\sd="([^"]+)"/)
-    expect(mBg).not.toBeNull()
-    expect(mPiece).not.toBeNull()
-    expect(mBg[1]).toBe(mPiece[1])
   })
 })
 

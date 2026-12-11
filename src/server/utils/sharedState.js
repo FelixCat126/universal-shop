@@ -100,8 +100,15 @@ class MemoryStore {
 
   key (key) { return `${this.namespace}:${key}` }
 
-  /** 容量保护：超限则淘汰最旧的若干条目 */
+  /** 容量保护：先清理已过期条目，仍超限再淘汰最旧的若干条目 */
   _evictIfNeeded () {
+    if (this.map.size <= MEMORY_STORE_MAX_ENTRIES) return
+    const now = Date.now()
+    for (const [k, row] of this.map.entries()) {
+      if (row.expiresAt && row.expiresAt <= now) {
+        this.map.delete(k)
+      }
+    }
     if (this.map.size <= MEMORY_STORE_MAX_ENTRIES) return
     // Map 保持插入序，迭代前若干个即最旧条目
     const toRemove = this.map.size - MEMORY_STORE_MAX_ENTRIES

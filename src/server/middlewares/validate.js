@@ -318,3 +318,20 @@ export const loginSchema = Joi.object({
 })
   .or('email', 'phone')
   .with('phone', 'country_code')
+
+// 通用路径参数 :id 校验（防非整数或超出 PG INT4 范围触发 22P02/22003 → 500）
+export const idParamSchema = Joi.object({
+  id: Joi.number().integer().min(1).max(2147483647).required()
+})
+
+// 购物车加购（与 portalOrderItemSchema 口径一致：product_id 与 bundle_id 二选一）
+export const cartAddSchema = Joi.object({
+  product_id: Joi.number().integer().min(1).max(2147483647).empty([null, '']).optional(),
+  bundle_id: Joi.number().integer().min(1).max(2147483647).empty([null, '']).optional(),
+  quantity: Joi.number().integer().min(1).max(5000).default(1)
+}).xor('product_id', 'bundle_id')
+
+// 购物车修改数量
+export const cartUpdateSchema = Joi.object({
+  quantity: Joi.number().integer().min(1).max(5000).required()
+})

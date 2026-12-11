@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import sharp from 'sharp'
 import { createSharedStore } from './sharedState.js'
 import { logger } from './logger.js'
 import { JWT_SECRET } from '../config/jwtSecret.js'
@@ -121,12 +122,15 @@ const rngFromNonce = (nonce) => {
 const piecePath = () =>
   'M 7 1 H 27 Q 33 1 33 7 V 15 A 7 7 0 0 1 33 29 V 37 Q 33 43 27 43 H 7 Q 1 43 1 37 V 7 Q 1 1 7 1 Z'
 
-const toDataUrl = (svg) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+const toPngDataUrl = async (svg) => {
+  const pngBuffer = await sharp(Buffer.from(svg, 'utf8')).png().toBuffer()
+  return `data:image/png;base64,${pngBuffer.toString('base64')}`
+}
 
 /**
  * 生成背景 SVG：渐变底 + 若干伪随机圆形/色块装饰 + (targetX, y) 处拼图缺口
  */
-const buildBackgroundSvg = (nonce, targetX, y) => {
+const buildBackgroundPng = async (nonce, targetX, y) => {
   const rand = rngFromNonce(nonce)
   const hue = Math.floor(rand() * 360)
   const hue2 = (hue + 40 + Math.floor(rand() * 80)) % 360
@@ -161,13 +165,13 @@ const buildBackgroundSvg = (nonce, targetX, y) => {
     `<path d="${piecePath()}" fill="rgba(0,0,0,0.45)" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-dasharray="5 3"/>` +
     '</g>' +
     '</svg>'
-  return toDataUrl(svg)
+  return toPngDataUrl(svg)
 }
 
 /**
- * 生成拼图块 SVG：与缺口同一形状，渐变填充 + 实线描边，视觉上可嵌入缺口
+ * 生成拼图块 PNG：与缺口同一形状，渐变填充 + 实线描边，视觉上可嵌入缺口
  */
-const buildPieceSvg = (nonce) => {
+const buildPiecePng = async (nonce) => {
   const rand = rngFromNonce(nonce)
   // 与背景取互补色，保证拼图块在背景上清晰可见
   const hue = (Math.floor(rand() * 360) + 180) % 360
@@ -179,7 +183,7 @@ const buildPieceSvg = (nonce) => {
     '</linearGradient></defs>' +
     `<path d="${piecePath()}" fill="url(#p)" stroke="hsl(${hue}, 85%, 32%)" stroke-width="2" stroke-linejoin="round"/>` +
     '</svg>'
-  return toDataUrl(svg)
+  return toPngDataUrl(svg)
 }
 
 /**
@@ -203,10 +207,15 @@ export async function issueCaptcha () {
   // 答案存服务端，随 TTL 自动过期
   await captchaAnswers.set(nonce, { targetX, ts }, TTL_MS)
 
+  const [bg, piece] = await Promise.all([
+    buildBackgroundPng(nonce, targetX, y),
+    buildPiecePng(nonce)
+  ])
+
   return {
     token,
-    bg: buildBackgroundSvg(nonce, targetX, y),
-    piece: buildPieceSvg(nonce),
+    bg,
+    piece,
     y,
     width: WIDTH,
     height: HEIGHT,
