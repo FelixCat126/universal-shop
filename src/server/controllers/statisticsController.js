@@ -349,12 +349,12 @@ class StatisticsController {
           attributes: [
             [
               sequelize.literal(
-                `COUNT(*) FILTER (WHERE status IN ('paid', 'shipping'))`
+                'COUNT(*) FILTER (WHERE status IN (\'paid\', \'shipping\'))'
               ),
               'shipment'
             ],
             [
-              sequelize.literal(`COUNT(*) FILTER (WHERE status = 'pending')`),
+              sequelize.literal('COUNT(*) FILTER (WHERE status = \'pending\')'),
               'payment'
             ]
           ],

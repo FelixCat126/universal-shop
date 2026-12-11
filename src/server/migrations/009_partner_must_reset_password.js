@@ -18,13 +18,13 @@ export default {
   name: '009_partner_must_reset_password',
   async up (queryInterface, sequelize) {
     await sequelize.query(
-      `ALTER TABLE partners ADD COLUMN IF NOT EXISTS must_reset_password BOOLEAN NOT NULL DEFAULT FALSE`
+      'ALTER TABLE partners ADD COLUMN IF NOT EXISTS must_reset_password BOOLEAN NOT NULL DEFAULT FALSE'
     )
     console.log('✅ partners 已加 must_reset_password')
   },
   async down (queryInterface, sequelize) {
     await sequelize.query(
-      `ALTER TABLE partners DROP COLUMN IF EXISTS must_reset_password`
+      'ALTER TABLE partners DROP COLUMN IF EXISTS must_reset_password'
     )
   }
 }

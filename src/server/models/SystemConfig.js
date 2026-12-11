@@ -92,18 +92,18 @@ SystemConfig.getConfig = async function(key, defaultValue = null) {
     if (config) {
       // 根据类型返回相应格式的值
       switch (config.config_type) {
-        case 'json':
-          try {
-            value = JSON.parse(config.config_value)
-          } catch {
-            value = CONFIG_MISS
-          }
-          break
-        case 'boolean':
-          value = config.config_value === 'true'
-          break
-        default:
-          value = config.config_value
+      case 'json':
+        try {
+          value = JSON.parse(config.config_value)
+        } catch {
+          value = CONFIG_MISS
+        }
+        break
+      case 'boolean':
+        value = config.config_value === 'true'
+        break
+      default:
+        value = config.config_value
       }
     }
 
@@ -142,16 +142,16 @@ SystemConfig.getConfigs = async function(keys) {
     configs.forEach(config => {
       let value = config.config_value
       switch (config.config_type) {
-        case 'json':
-          try {
-            value = JSON.parse(config.config_value)
-          } catch {
-            value = null
-          }
-          break
-        case 'boolean':
-          value = config.config_value === 'true'
-          break
+      case 'json':
+        try {
+          value = JSON.parse(config.config_value)
+        } catch {
+          value = null
+        }
+        break
+      case 'boolean':
+        value = config.config_value === 'true'
+        break
       }
       result[config.config_key] = value
     })
@@ -232,16 +232,16 @@ SystemConfig.getAllConfigs = async function() {
       
       // 根据类型转换值
       switch (config.config_type) {
-        case 'json':
-          try {
-            value = JSON.parse(value)
-          } catch {
-            value = null
-          }
-          break
-        case 'boolean':
-          value = value === 'true'
-          break
+      case 'json':
+        try {
+          value = JSON.parse(value)
+        } catch {
+          value = null
+        }
+        break
+      case 'boolean':
+        value = value === 'true'
+        break
       }
       
       result[config.config_key] = {

@@ -18,16 +18,16 @@ export const PORTAL_CURRENCIES = [
 /** @param {'THB'|'USD'|'CNY'|'MYR'} code */
 export function symbolForCurrencyCode (code) {
   switch (code) {
-    case 'THB':
-      return '฿'
-    case 'USD':
-      return '$'
-    case 'CNY':
-      return '¥'
-    case 'MYR':
-      return 'RM'
-    default:
-      return ''
+  case 'THB':
+    return '฿'
+  case 'USD':
+    return '$'
+  case 'CNY':
+    return '¥'
+  case 'MYR':
+    return 'RM'
+  default:
+    return ''
   }
 }
 

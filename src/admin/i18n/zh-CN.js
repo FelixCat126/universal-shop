@@ -43,19 +43,19 @@ export default {
 
   // 修改本人密码（强制改密 / 常规改密共用）
   password: {
-    changeTitle: "修改登录密码",
-    forcedNotice: "当前仍在使用初始密码，请先修改后再使用后台",
-    oldPassword: "原密码",
-    newPassword: "新密码",
-    confirmPassword: "确认新密码",
-    submit: "确认修改",
-    success: "密码修改成功，请重新登录",
-    failed: "密码修改失败",
-    oldPasswordRequired: "请填写原密码",
-    newPasswordRequired: "请填写新密码",
-    confirmPasswordRequired: "请再次填写新密码",
-    mismatch: "两次输入的新密码不一致",
-    policyHint: "新密码至少 8 位，且需同时包含英文字母与数字",
+    changeTitle: '修改登录密码',
+    forcedNotice: '当前仍在使用初始密码，请先修改后再使用后台',
+    oldPassword: '原密码',
+    newPassword: '新密码',
+    confirmPassword: '确认新密码',
+    submit: '确认修改',
+    success: '密码修改成功，请重新登录',
+    failed: '密码修改失败',
+    oldPasswordRequired: '请填写原密码',
+    newPasswordRequired: '请填写新密码',
+    confirmPasswordRequired: '请再次填写新密码',
+    mismatch: '两次输入的新密码不一致',
+    policyHint: '新密码至少 8 位，且需同时包含英文字母与数字'
   },
 
   // 通用
@@ -220,7 +220,7 @@ export default {
     confirmDelete: '确认删除该合作方账号？删除后其将无法登录。',
     deleteOk: '已删除',
     deleteFailed: '删除失败',
-    csvHint: 'CSV 第一行必须是表头，支持的列：id / login / display_name / account_kind / discount_percent / is_active。带 id 的行会更新对应合作方，不带 id 的行会新建。新建时会生成随机初始密码（导入结果里显示一次，**请线下告知对方**，对方登录后可自行修改）。',
+    csvHint: 'CSV 第一行必须是表头，支持的列：id / login / display_name / account_kind / discount_percent / is_active。带 id 的行会更新对应合作方，不带 id 的行会新建。新建时会生成随机初始密码（导入结果里显示一次，**请线下告知对方**，对方登录后可自行修改）。'
   },
 
   partnerOrdersMgmt: {
@@ -615,7 +615,7 @@ export default {
       'user.login.success': '用户登录成功',
       'user.password.reset': '用户密码重置',
       'user.password_reset_link.created': '生成用户改密链接',
-      'user.register.success': '用户注册成功',
+      'user.register.success': '用户注册成功'
 
     },
     resources: {
@@ -938,10 +938,10 @@ export default {
     copyOrderNo: '点击复制订单号',
     copyTrackingNo: '点击复制物流单号',
     copyFailed: '复制失败，请手动选中复制',
-    quickTo: "标记为",
-    quickConfirm: "确认把该订单标记为「{status}」？",
-    quickTitle: "改订单状态",
-    quickDone: "已标记为「{status}」",
+    quickTo: '标记为',
+    quickConfirm: '确认把该订单标记为「{status}」？',
+    quickTitle: '改订单状态',
+    quickDone: '已标记为「{status}」',
     trackingNumber: '物流单号',
     trackingNumberPlaceholder: '快递单号（选填）',
     shippedAt: '发货时间',
@@ -1074,7 +1074,7 @@ export default {
     noProblems: '没有有问题的行',
     done: '导入完成：新建 {create} 个，更新 {update} 个',
     template: '下载模板',
-    tip: '建议先「导出 CSV」拿到当前数据作为模板，在 Excel 里改完再导回来。',
+    tip: '建议先「导出 CSV」拿到当前数据作为模板，在 Excel 里改完再导回来。'
   },
   products: {
     bulkFillContent: '批量补内容',
@@ -1091,7 +1091,7 @@ export default {
       noNameTh: '无泰文名 {count}',
       blankNameTh: '泰文名为空串 {count}',
       noDescription: '无描述 {count}',
-      blankDescription: '描述为空串 {count}',
+      blankDescription: '描述为空串 {count}'
     },
     contentSummaryTotal: '共 {count} 个商品',
     contentFilter: '内容完整度',
@@ -1256,7 +1256,7 @@ export default {
     discount: {
       label: '折扣',
       placeholder: '折扣百分比'
-    },
+    }
   },
 
   // 促销管理页面（营销中心）

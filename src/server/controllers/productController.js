@@ -122,15 +122,15 @@ export function buildProductListWhere (query = {}, { isAdmin = false } = {}) {
   // 库存状态筛选
   if (stockStatus) {
     switch (stockStatus) {
-      case 'normal':
-        where.stock = { [Op.gt]: 10 }
-        break
-      case 'low':
-        where.stock = { [Op.and]: [{ [Op.gt]: 0 }, { [Op.lte]: 10 }] }
-        break
-      case 'out':
-        where.stock = 0
-        break
+    case 'normal':
+      where.stock = { [Op.gt]: 10 }
+      break
+    case 'low':
+      where.stock = { [Op.and]: [{ [Op.gt]: 0 }, { [Op.lte]: 10 }] }
+      break
+    case 'out':
+      where.stock = 0
+      break
     }
   }
 
@@ -230,11 +230,11 @@ class ProductController {
        */
       const order = isAdmin
         ? [
-            [sequelize.literal('(CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END)'), 'ASC'],
-            [sequelize.literal("(CASE WHEN status = 'active' THEN 0 ELSE 1 END)"), 'ASC'],
-            ['created_at', 'DESC'],
-            ['id', 'DESC']
-          ]
+          [sequelize.literal('(CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END)'), 'ASC'],
+          [sequelize.literal('(CASE WHEN status = \'active\' THEN 0 ELSE 1 END)'), 'ASC'],
+          ['created_at', 'DESC'],
+          ['id', 'DESC']
+        ]
         : [['created_at', 'DESC'], ['id', 'DESC']]
 
       /**
@@ -253,25 +253,25 @@ class ProductController {
       const listAttributes = isAdmin
         ? undefined
         : [
-            'id',
-            'name',
-            'name_th',
-            'alias',
-            'category_id',
-            'price',
-            'points',
-            'discount',
-            'stock',
-            'image',
-            'status',
-            'created_at',
-            // 摘要：LEFT 按**字符**截断（不是字节），中文不会被切坏
-            [sequelize.literal('LEFT("Product"."description", 200)'), 'description'],
-            // 多语言描述（第 79 轮）：门户按语言取 description_th / description_en，
-            // 列表接口不返回的话，卡片上就会退回基础字段（泰语顾客看到中文文案）。
-            [sequelize.literal('LEFT("Product"."description_th", 200)'), 'description_th'],
-            [sequelize.literal('LEFT("Product"."description_en", 200)'), 'description_en']
-          ]
+          'id',
+          'name',
+          'name_th',
+          'alias',
+          'category_id',
+          'price',
+          'points',
+          'discount',
+          'stock',
+          'image',
+          'status',
+          'created_at',
+          // 摘要：LEFT 按**字符**截断（不是字节），中文不会被切坏
+          [sequelize.literal('LEFT("Product"."description", 200)'), 'description'],
+          // 多语言描述（第 79 轮）：门户按语言取 description_th / description_en，
+          // 列表接口不返回的话，卡片上就会退回基础字段（泰语顾客看到中文文案）。
+          [sequelize.literal('LEFT("Product"."description_th", 200)'), 'description_th'],
+          [sequelize.literal('LEFT("Product"."description_en", 200)'), 'description_en']
+        ]
 
       /**
        * 计数**不带 JOIN**（第 56 轮）。

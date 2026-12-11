@@ -378,10 +378,10 @@ function buildDiscountSnapshot (priced, orderItems = []) {
   }))
   const coupon = priced?.applied_coupon
     ? {
-        user_coupon_id: priced.applied_coupon.user_coupon_id ?? null,
-        name: priced.applied_coupon.name,
-        amount: Number(priced.applied_coupon.amount || 0)
-      }
+      user_coupon_id: priced.applied_coupon.user_coupon_id ?? null,
+      name: priced.applied_coupon.name,
+      amount: Number(priced.applied_coupon.amount || 0)
+    }
     : null
   const lines = (orderItems || []).map(item => ({
     product_id: item.product_id,
@@ -609,18 +609,18 @@ class OrderController {
         let minLength
         let countryName
         switch (countryCode) {
-          case '+86':
-            minLength = 11
-            countryName = '中国'
-            break
-          case '+60':
-            minLength = 9
-            countryName = '马来西亚'
-            break
-          case '+66':
-            minLength = 9
-            countryName = '泰国'
-            break
+        case '+86':
+          minLength = 11
+          countryName = '中国'
+          break
+        case '+60':
+          minLength = 9
+          countryName = '马来西亚'
+          break
+        case '+66':
+          minLength = 9
+          countryName = '泰国'
+          break
         }
         
         if (phoneNumber.length < minLength) {
@@ -1952,23 +1952,23 @@ class OrderController {
       const statsPromise = cachedStats
         ? Promise.resolve(cachedStats)
         : (async () => {
-        const toFiniteNumber = (v) => {
-          const n = Number(v)
-          return Number.isFinite(n) ? n : 0
-        }
-        // "今天"按业务时区切（business_timezone 配置），不再依赖服务器本地时区
-        const todayStart = startOfBusinessDay(tz)
-        const statsWhere = { ...where }
-        delete statsWhere.status
-        /**
+          const toFiniteNumber = (v) => {
+            const n = Number(v)
+            return Number.isFinite(n) ? n : 0
+          }
+          // "今天"按业务时区切（business_timezone 配置），不再依赖服务器本地时区
+          const todayStart = startOfBusinessDay(tz)
+          const statsWhere = { ...where }
+          delete statsWhere.status
+          /**
          * 状态条件转成 SQL 片段。
          * 单值走 `status = 'x'`；多值走 `status IN ('x','y')`（值均经 escape 转义，防注入）。
          */
-        const statusSql = statusList.length > 0
-          ? `status IN (${statusList.map((s) => sequelize.escape(s)).join(', ')})`
-          : null
-        const todayLit = sequelize.escape(todayStart)
-        /**
+          const statusSql = statusList.length > 0
+            ? `status IN (${statusList.map((s) => sequelize.escape(s)).join(', ')})`
+            : null
+          const todayLit = sequelize.escape(todayStart)
+          /**
          * 金额统计口径：
          *   - **有**状态筛选 → 尊重筛选（筛 pending 就看 pending 的金额）
          *   - **无**状态筛选 → 只算真实成交（排除 pending/cancelled）
@@ -1976,29 +1976,29 @@ class OrderController {
          * 之前无筛选时不过滤状态 → 「总金额数 / 今日营收」把没付的钱和已取消的单
          * 都算进去 → 面板上的营收虚高，和订单列表的「累计消费」对不上。
          */
-        const revenueSql = statusSql || revenueStatusSql((v) => sequelize.escape(v))
-        const totalAmountFilter = ` FILTER (WHERE ${revenueSql})`
-        const todayAmountFilter = statusSql
-          ? ` FILTER (WHERE created_at >= ${todayLit} AND ${statusSql})`
-          : ` FILTER (WHERE created_at >= ${todayLit} AND ${revenueSql})`
-        const [statsRow] = await Order.findAll({
-          attributes: [
-            [sequelize.literal(`COUNT(*) FILTER (WHERE status = 'completed')`), 'completed'],
-            [sequelize.literal(`COALESCE(SUM(total_amount_thb)${totalAmountFilter}, 0)`), 'totalAmount'],
-            [sequelize.literal(`COALESCE(SUM(total_amount_thb)${todayAmountFilter}, 0)`), 'todayAmount']
-          ],
-          where: statsWhere,
-          raw: true
-        })
-        // total 由外层用 count 填（这里拿不到分页的 count）
-        const result = {
-          completed: toFiniteNumber(statsRow?.completed),
-          totalAmount: toFiniteNumber(statsRow?.totalAmount),
-          todayAmount: toFiniteNumber(statsRow?.todayAmount)
-        }
-        setCachedOrderStats(statsCacheKey, result)
-        return result
-      })()
+          const revenueSql = statusSql || revenueStatusSql((v) => sequelize.escape(v))
+          const totalAmountFilter = ` FILTER (WHERE ${revenueSql})`
+          const todayAmountFilter = statusSql
+            ? ` FILTER (WHERE created_at >= ${todayLit} AND ${statusSql})`
+            : ` FILTER (WHERE created_at >= ${todayLit} AND ${revenueSql})`
+          const [statsRow] = await Order.findAll({
+            attributes: [
+              [sequelize.literal('COUNT(*) FILTER (WHERE status = \'completed\')'), 'completed'],
+              [sequelize.literal(`COALESCE(SUM(total_amount_thb)${totalAmountFilter}, 0)`), 'totalAmount'],
+              [sequelize.literal(`COALESCE(SUM(total_amount_thb)${todayAmountFilter}, 0)`), 'todayAmount']
+            ],
+            where: statsWhere,
+            raw: true
+          })
+          // total 由外层用 count 填（这里拿不到分页的 count）
+          const result = {
+            completed: toFiniteNumber(statsRow?.completed),
+            totalAmount: toFiniteNumber(statsRow?.totalAmount),
+            todayAmount: toFiniteNumber(statsRow?.todayAmount)
+          }
+          setCachedOrderStats(statsCacheKey, result)
+          return result
+        })()
 
       /**
        * 第 49 轮：裁剪列。

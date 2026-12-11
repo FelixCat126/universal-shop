@@ -79,42 +79,42 @@ async function purgePointTransactionsWithArchive ({ where, batchSize }) {
     const deleted = await withDeadlockRetry(async () => {
       return sequelize.transaction(async (transaction) => {
       // 1) 这批要删的流水涉及哪些用户（升序 → 加锁顺序一致）
-      const userRows = await PointTransaction.findAll({
-        where,
-        attributes: ['user_id'],
-        group: ['user_id'],
-        order: [['user_id', 'ASC']],
-        transaction,
-        raw: true
-      })
-      if (!userRows.length) return 0
+        const userRows = await PointTransaction.findAll({
+          where,
+          attributes: ['user_id'],
+          group: ['user_id'],
+          order: [['user_id', 'ASC']],
+          transaction,
+          raw: true
+        })
+        if (!userRows.length) return 0
 
-      // 2) 锁住这些用户的余额行 → 并发写积分排队等待
-      await UserPointBalance.findAll({
-        where: { user_id: { [Op.in]: userRows.map((r) => r.user_id) } },
-        order: [['user_id', 'ASC']],
-        transaction,
-        lock: transaction.LOCK.UPDATE
-      })
+        // 2) 锁住这些用户的余额行 → 并发写积分排队等待
+        await UserPointBalance.findAll({
+          where: { user_id: { [Op.in]: userRows.map((r) => r.user_id) } },
+          order: [['user_id', 'ASC']],
+          transaction,
+          lock: transaction.LOCK.UPDATE
+        })
 
-      // 3) 汇总即将被删的流水净额（此时并发写积分已被行锁挡住）
-      const sums = await PointTransaction.findAll({
-        where,
-        attributes: ['user_id', [fn('SUM', col('delta')), 'net']],
-        group: ['user_id'],
-        transaction,
-        raw: true
-      })
+        // 3) 汇总即将被删的流水净额（此时并发写积分已被行锁挡住）
+        const sums = await PointTransaction.findAll({
+          where,
+          attributes: ['user_id', [fn('SUM', col('delta')), 'net']],
+          group: ['user_id'],
+          transaction,
+          raw: true
+        })
 
-      // 4) 记进余额行（不存在余额行的用户跳过 —— 余额为 0，归档净额无意义）
-      for (const row of sums) {
-        const net = Number(row.net) || 0
-        if (net === 0) continue
-        await UserPointBalance.update(
-          { archived_delta: literal(`COALESCE(archived_delta, 0) + ${net}`) },
-          { where: { user_id: row.user_id }, transaction }
-        )
-      }
+        // 4) 记进余额行（不存在余额行的用户跳过 —— 余额为 0，归档净额无意义）
+        for (const row of sums) {
+          const net = Number(row.net) || 0
+          if (net === 0) continue
+          await UserPointBalance.update(
+            { archived_delta: literal(`COALESCE(archived_delta, 0) + ${net}`) },
+            { where: { user_id: row.user_id }, transaction }
+          )
+        }
 
         // 5) 删除
         return PointTransaction.destroy({ where, limit: batchSize, transaction })

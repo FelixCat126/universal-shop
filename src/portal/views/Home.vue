@@ -746,7 +746,7 @@ const mapProductRow = (product) => ({
   image_url: product.image || defaultImage,
   category_id: product.category_id,
   category: product.category,
-  points: product.points != null ? Number(product.points) : 0,
+  points: product.points != null ? Number(product.points) : 0
 })
 
 const loadBundles = async () => {

@@ -48,7 +48,7 @@ export const bundleAPI = {
   // 获取套餐列表（含组件摘要、单独购买总价、可售套数）
   getBundles (params = {}) {
     return api.get('/bundles', { params })
-  },
+  }
 
   // 第 46 轮：删掉无人调用的 getBundle（门户只用列表）
 }

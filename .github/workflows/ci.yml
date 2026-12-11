@@ -5,11 +5,9 @@ name: 持续集成 (CI)
 #   1. CI 的 PG 镜像缺 pg_trgm → 现在服务起来后**显式建扩展**（不依赖镜像里带不带）
 #   2. sharp 的 high 漏洞 → 现在官方源审计已不再报 sharp；剩下的 tar（安装期依赖）
 #      走 .github/scripts/audit-gate.mjs 的**可审计白名单**（带复查期限，过期即失败）
+# 已按需求停用 push / pull_request 自动触发，仅保留手动触发（workflow_dispatch）
 on:
-  push:
-    branches: [ main, develop ]
-  pull_request:
-    branches: [ main, develop ]
+  workflow_dispatch:
 
 concurrency:
   group: ci-{{ github.workflow }}-{{ github.ref }}

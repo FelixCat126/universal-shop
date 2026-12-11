@@ -127,7 +127,7 @@ const router = createRouter({
           component: () => import('../views/Operators.vue'),
           meta: { titleKey: 'route.operators', requiresAuth: true, permission: 'administrators', keepScroll: true }
         },
-                {
+        {
           // 行为审计日志（第 46 轮）：用户与合作方的行为（登录/下单/改密…）
           // 之前 AuditLog 只写不读 → 合作方行为在运营侧完全无痕
           path: '/audit-logs',
@@ -135,7 +135,7 @@ const router = createRouter({
           component: () => import('../views/AuditLogs.vue'),
           meta: { titleKey: 'route.auditLogs', requiresAuth: true, keepScroll: true, requiresSuperAdmin: true }
         },
-{
+        {
           path: '/operation-logs',
           name: 'OperationLogs',
           component: () => import('../views/OperationLogs.vue'),

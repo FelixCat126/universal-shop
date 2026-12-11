@@ -359,102 +359,102 @@ export async function importUserCsv (buffer, options = {}) {
    */
   const transaction = await sequelize.transaction()
   try {
-  for (const row of rows) {
-    if (invalidRows.has(row.rowNumber)) continue
-    const { values, errors } = validateUserRow(row.cells, existing)
-    if (errors.length > 0) {
-      failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: errors.join('；') })
-      continue
-    }
-    // 每行一个保存点：行内报错时只回滚这一行（PG 里事务一旦报错就整体 aborted）
-    const sp = await sequelize.transaction({ transaction })
-    let rowFailed = false
-    try {
-      if (values.id != null) {
-        if (!existing.ids.has(values.id)) {
-          failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: `id ${values.id} 的用户不存在` })
-        } else {
-        // 只写 CSV 里**出现过**的列 —— 缺省值不等于"运营要清空这一列"
-        const patch = {}
-        if (present.has('nickname')) patch.nickname = values.nickname
-        if (present.has('email')) patch.email = values.email
-        if (present.has('phone')) patch.phone = values.phone
-        if (present.has('country_code')) patch.country_code = values.country_code
-        if (present.has('referral_code')) patch.referral_code = values.referral_code
-        if (present.has('is_active')) patch.is_active = values.is_active
-
-        const [affected] = await User.update(
-          patch,
-          { where: { id: values.id }, transaction }
-        )
-        if (!affected) {
-          failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: `id ${values.id} 的用户不存在` })
-        } else {
-          updated.push({ rowNumber: row.rowNumber, id: values.id, nickname: values.nickname })
-        }
-        }
-      } else {
-        const initialPassword = generateTemporaryPassword()
-        // 用户名不给就按**系统既有约定**生成（与注册路径一致：country_code+phone）
-        const username = values.username || `${values.country_code}${values.phone}`
-        const user = await User.create({
-          nickname: values.nickname,
-          username,
-          email: values.email,
-          phone: values.phone,
-          country_code: values.country_code,
-          referral_code: values.referral_code,
-          is_active: values.is_active,
-          password: initialPassword,
-          // 邀请流程：首次登录必须改密（用户自己设最终密码）
-          must_reset_password: true
-        }, { transaction })
-        created.push({
-          rowNumber: row.rowNumber,
-          id: user.id,
-          nickname: values.nickname,
-          username,
-          // ⚠️ 初始密码只在这里出现一次，运营要线下告知用户
-          initialPassword
-        })
+    for (const row of rows) {
+      if (invalidRows.has(row.rowNumber)) continue
+      const { values, errors } = validateUserRow(row.cells, existing)
+      if (errors.length > 0) {
+        failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: errors.join('；') })
+        continue
       }
-    } catch (e) {
-      // 回滚到本行的保存点（否则整个事务进入 aborted，后续语句全部 25P02）
-      rowFailed = true
-      await sp.rollback().catch(() => {})
-      failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: e.message })
-    }
-    // 成功则释放保存点（否则保存点会一直堆到事务结束）
-    if (!rowFailed) {
-      await sp.commit().catch(() => {})
-    }
-  }
+      // 每行一个保存点：行内报错时只回滚这一行（PG 里事务一旦报错就整体 aborted）
+      const sp = await sequelize.transaction({ transaction })
+      let rowFailed = false
+      try {
+        if (values.id != null) {
+          if (!existing.ids.has(values.id)) {
+            failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: `id ${values.id} 的用户不存在` })
+          } else {
+            // 只写 CSV 里**出现过**的列 —— 缺省值不等于"运营要清空这一列"
+            const patch = {}
+            if (present.has('nickname')) patch.nickname = values.nickname
+            if (present.has('email')) patch.email = values.email
+            if (present.has('phone')) patch.phone = values.phone
+            if (present.has('country_code')) patch.country_code = values.country_code
+            if (present.has('referral_code')) patch.referral_code = values.referral_code
+            if (present.has('is_active')) patch.is_active = values.is_active
 
-  /**
+            const [affected] = await User.update(
+              patch,
+              { where: { id: values.id }, transaction }
+            )
+            if (!affected) {
+              failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: `id ${values.id} 的用户不存在` })
+            } else {
+              updated.push({ rowNumber: row.rowNumber, id: values.id, nickname: values.nickname })
+            }
+          }
+        } else {
+          const initialPassword = generateTemporaryPassword()
+          // 用户名不给就按**系统既有约定**生成（与注册路径一致：country_code+phone）
+          const username = values.username || `${values.country_code}${values.phone}`
+          const user = await User.create({
+            nickname: values.nickname,
+            username,
+            email: values.email,
+            phone: values.phone,
+            country_code: values.country_code,
+            referral_code: values.referral_code,
+            is_active: values.is_active,
+            password: initialPassword,
+            // 邀请流程：首次登录必须改密（用户自己设最终密码）
+            must_reset_password: true
+          }, { transaction })
+          created.push({
+            rowNumber: row.rowNumber,
+            id: user.id,
+            nickname: values.nickname,
+            username,
+            // ⚠️ 初始密码只在这里出现一次，运营要线下告知用户
+            initialPassword
+          })
+        }
+      } catch (e) {
+      // 回滚到本行的保存点（否则整个事务进入 aborted，后续语句全部 25P02）
+        rowFailed = true
+        await sp.rollback().catch(() => {})
+        failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: e.message })
+      }
+      // 成功则释放保存点（否则保存点会一直堆到事务结束）
+      if (!rowFailed) {
+        await sp.commit().catch(() => {})
+      }
+    }
+
+    /**
    * strict 模式：**有失败行就整批不落库**（与模式承诺一致）。
    * 之前是"成功的写了、失败的回报" —— 严格模式名不副实。
    */
-  if (mode === 'strict' && failed.length > 0) {
-    await transaction.rollback().catch(() => {})
-    throw Object.assign(
-      new Error(`导入过程中有 ${failed.length} 行失败，已整批回滚，未导入任何数据`),
-      { status: 400, preview: { ...preview, failed } }
-    )
-  }
-  await transaction.commit()
+    if (mode === 'strict' && failed.length > 0) {
+      await transaction.rollback().catch(() => {})
+      throw Object.assign(
+        new Error(`导入过程中有 ${failed.length} 行失败，已整批回滚，未导入任何数据`),
+        { status: 400, preview: { ...preview, failed } }
+      )
+    }
+    await transaction.commit()
 
-  const skipped = mode === 'skip' ? preview.invalid : []
-  return {
-    mode,
-    createdCount: created.length,
-    updatedCount: updated.length,
-    failedCount: failed.length + skipped.length,
-    created,
-    updated,
-    failed,
-    // skip 模式下"有问题被跳过"的行（strict 模式下这里恒为空）
-    skipped
-  }
+    const skipped = mode === 'skip' ? preview.invalid : []
+    return {
+      mode,
+      createdCount: created.length,
+      updatedCount: updated.length,
+      failedCount: failed.length + skipped.length,
+      created,
+      updated,
+      failed,
+      // skip 模式下"有问题被跳过"的行（strict 模式下这里恒为空）
+      skipped
+    }
   } catch (e) {
     // 任何未预期的异常（连接断开、约束冲突…）→ 整批回滚，不留半截数据
     await transaction.rollback().catch(() => {})
@@ -486,15 +486,15 @@ export async function exportUsersCsv () {
     const raw = u.toJSON()
     lines.push(CSV_COLUMNS.map(col => {
       switch (col) {
-        case 'id': return String(raw.id ?? '')
-        case 'nickname': return csvCell(raw.nickname)
-        case 'username': return csvCell(raw.username)
-        case 'email': return csvCell(raw.email)
-        case 'phone': return csvCell(raw.phone)
-        case 'country_code': return csvCell(raw.country_code)
-        case 'referral_code': return csvCell(raw.referral_code)
-        case 'is_active': return raw.is_active ? 'true' : 'false'
-        default: return ''
+      case 'id': return String(raw.id ?? '')
+      case 'nickname': return csvCell(raw.nickname)
+      case 'username': return csvCell(raw.username)
+      case 'email': return csvCell(raw.email)
+      case 'phone': return csvCell(raw.phone)
+      case 'country_code': return csvCell(raw.country_code)
+      case 'referral_code': return csvCell(raw.referral_code)
+      case 'is_active': return raw.is_active ? 'true' : 'false'
+      default: return ''
       }
     }).join(','))
   }

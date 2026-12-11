@@ -1288,41 +1288,41 @@ class UserController {
 
     // 根据国家区号进行具体验证
     switch (countryCode) {
-      case '+86': // 中国
-        // 中国手机号：11位，以1开头，第二位为3-9
-        if (!/^1[3-9]\d{9}$/.test(phone)) {
-          return {
-            isValid: false,
-            message: '中国手机号格式错误，应为11位数字，以1开头'
-          }
-        }
-        break
-        
-      case '+66': // 泰国
-        // 泰国手机号：9-10位，以6、8、9开头
-        if (!/^[689]\d{8,9}$/.test(phone)) {
-          return {
-            isValid: false,
-            message: '泰国手机号格式错误，应为9-10位数字，以6、8或9开头'
-          }
-        }
-        break
-        
-      case '+60': // 马来西亚  
-        // 马来西亚手机号：9-10位，以1开头
-        if (!/^1\d{8,9}$/.test(phone)) {
-          return {
-            isValid: false,
-            message: '马来西亚手机号格式错误，应为9-10位数字，以1开头'
-          }
-        }
-        break
-        
-      default:
+    case '+86': // 中国
+      // 中国手机号：11位，以1开头，第二位为3-9
+      if (!/^1[3-9]\d{9}$/.test(phone)) {
         return {
           isValid: false,
-          message: '不支持的国家区号'
+          message: '中国手机号格式错误，应为11位数字，以1开头'
         }
+      }
+      break
+        
+    case '+66': // 泰国
+      // 泰国手机号：9-10位，以6、8、9开头
+      if (!/^[689]\d{8,9}$/.test(phone)) {
+        return {
+          isValid: false,
+          message: '泰国手机号格式错误，应为9-10位数字，以6、8或9开头'
+        }
+      }
+      break
+        
+    case '+60': // 马来西亚  
+      // 马来西亚手机号：9-10位，以1开头
+      if (!/^1\d{8,9}$/.test(phone)) {
+        return {
+          isValid: false,
+          message: '马来西亚手机号格式错误，应为9-10位数字，以1开头'
+        }
+      }
+      break
+        
+    default:
+      return {
+        isValid: false,
+        message: '不支持的国家区号'
+      }
     }
 
     return { isValid: true }

@@ -166,34 +166,34 @@ class AfterSaleController {
        * 与订单取消/删除路径存在交叉加锁，死锁（40P01/40001）时重试而不是直接 500。
        */
       const result = await withDeadlockRetry(async () => {
-      const transaction = await sequelize.transaction()
-      try {
-      const row = await AfterSale.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE })
-      if (!row) {
-        throw httpError(404, '售后申请不存在')
-      }
+        const transaction = await sequelize.transaction()
+        try {
+          const row = await AfterSale.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE })
+          if (!row) {
+            throw httpError(404, '售后申请不存在')
+          }
 
-      const order = await Order.findByPk(row.order_id, { transaction, lock: transaction.LOCK.UPDATE })
-      if (!order) {
-        throw httpError(404, '关联订单不存在')
-      }
+          const order = await Order.findByPk(row.order_id, { transaction, lock: transaction.LOCK.UPDATE })
+          if (!order) {
+            throw httpError(404, '关联订单不存在')
+          }
 
-      if (status === 'approved') {
-        if (row.status !== 'pending') {
-          throw httpError(400, '当前售后申请不允许再次审核')
-        }
-        /**
+          if (status === 'approved') {
+            if (row.status !== 'pending') {
+              throw httpError(400, '当前售后申请不允许再次审核')
+            }
+            /**
          * 订单已被取消过（此前已回补过库存/积分）→ 拒绝再次回补，
          * 否则「取消 + 售后审批」叠加会造成库存虚增、积分被扣两次。
          * restoreOrderResources 内部还有 cancelled 幂等护栏，这里是更早的显式拦截。
          */
-        if (order.status === 'cancelled') {
-          throw httpError(400, '该订单已取消，无法再通过售后审批回补资源')
-        }
-        if (row.type === 'refund') {
-          await assertPointsCanBeRevoked(order, transaction)
-          order.items = await OrderItem.findAll({ where: { order_id: order.id }, transaction })
-          /**
+            if (order.status === 'cancelled') {
+              throw httpError(400, '该订单已取消，无法再通过售后审批回补资源')
+            }
+            if (row.type === 'refund') {
+              await assertPointsCanBeRevoked(order, transaction)
+              order.items = await OrderItem.findAll({ where: { order_id: order.id }, transaction })
+              /**
            * ⚠️ 「仅退款」**不回补库存**。
            *
            * refund 的语义是"客户不退货、只退钱"（退货是 return，走确认收货那条路）。
@@ -203,35 +203,35 @@ class AfterSaleController {
            * 积分与抵扣券照常收回（订单确实没成交，钱要退、券要还），
            * 只有库存不动。
            */
-          await restoreOrderResources(order, transaction, { restoreStock: false })
-          order.status = 'cancelled'
-          await order.save({ transaction })
-        }
-      } else if (status === 'received') {
-        if (row.status !== 'approved' || row.type !== 'return') {
-          throw httpError(400, '只有已同意的退货申请才能确认收货')
-        }
-        if (order.status === 'cancelled') {
-          throw httpError(400, '该订单已取消，无法再确认收货回补资源')
-        }
-        await assertPointsCanBeRevoked(order, transaction)
-        order.items = await OrderItem.findAll({ where: { order_id: order.id }, transaction })
-        await restoreOrderResources(order, transaction)
-        order.status = 'cancelled'
-        await order.save({ transaction })
-      } else if (status === 'rejected' && row.status !== 'pending') {
-        throw httpError(400, '当前售后申请不允许拒绝')
-      }
+              await restoreOrderResources(order, transaction, { restoreStock: false })
+              order.status = 'cancelled'
+              await order.save({ transaction })
+            }
+          } else if (status === 'received') {
+            if (row.status !== 'approved' || row.type !== 'return') {
+              throw httpError(400, '只有已同意的退货申请才能确认收货')
+            }
+            if (order.status === 'cancelled') {
+              throw httpError(400, '该订单已取消，无法再确认收货回补资源')
+            }
+            await assertPointsCanBeRevoked(order, transaction)
+            order.items = await OrderItem.findAll({ where: { order_id: order.id }, transaction })
+            await restoreOrderResources(order, transaction)
+            order.status = 'cancelled'
+            await order.save({ transaction })
+          } else if (status === 'rejected' && row.status !== 'pending') {
+            throw httpError(400, '当前售后申请不允许拒绝')
+          }
 
-      row.status = status
-      row.admin_note = adminNote != null ? String(adminNote).slice(0, 500) : null
-      await row.save({ transaction })
-      await transaction.commit()
-      return row
-      } catch (e) {
-        await transaction.rollback().catch(() => {})
-        throw e
-      }
+          row.status = status
+          row.admin_note = adminNote != null ? String(adminNote).slice(0, 500) : null
+          await row.save({ transaction })
+          await transaction.commit()
+          return row
+        } catch (e) {
+          await transaction.rollback().catch(() => {})
+          throw e
+        }
       })
       /**
        * 站内通知（第 54 轮）：售后结论用户**必须知道**。

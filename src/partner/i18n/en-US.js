@@ -23,7 +23,7 @@ export default {
     sessionExpired: 'Your session has expired. Please sign in again.',
     title: 'Partner sign in',
 
-  subtitle: 'Wholesale ordering · Contract pricing',
+    subtitle: 'Wholesale ordering · Contract pricing',
     loginName: 'Login',
     password: 'Password',
     loginBtn: 'Sign in',

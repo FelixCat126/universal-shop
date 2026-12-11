@@ -65,32 +65,32 @@ const updatePageTitle = () => {
   let titleKey = 'title.main'
   
   switch (routeName) {
-    case 'Login':
-      titleKey = 'title.login'
-      break
-    case 'Dashboard':
-      titleKey = 'title.dashboard'
-      break
-    case 'Products':
-      titleKey = 'title.products'
-      break
-    case 'Orders':
-      titleKey = 'title.orders'
-      break
-    case 'Users':
-      titleKey = 'title.users'
-      break
-    case 'Operators':
-      titleKey = 'title.operators'
-      break
-    case 'SystemConfig':
-      titleKey = 'title.systemConfig'
-      break
-    case 'OperationLogs':
-      titleKey = 'title.operationLogs'
-      break
-    default:
-      titleKey = 'title.main'
+  case 'Login':
+    titleKey = 'title.login'
+    break
+  case 'Dashboard':
+    titleKey = 'title.dashboard'
+    break
+  case 'Products':
+    titleKey = 'title.products'
+    break
+  case 'Orders':
+    titleKey = 'title.orders'
+    break
+  case 'Users':
+    titleKey = 'title.users'
+    break
+  case 'Operators':
+    titleKey = 'title.operators'
+    break
+  case 'SystemConfig':
+    titleKey = 'title.systemConfig'
+    break
+  case 'OperationLogs':
+    titleKey = 'title.operationLogs'
+    break
+  default:
+    titleKey = 'title.main'
   }
 
   // 路由 meta 里的 titleKey（第 8 轮：路由标题不再写死中文）

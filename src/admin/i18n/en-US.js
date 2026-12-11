@@ -43,19 +43,19 @@ export default {
 
   // 修改本人密码（强制改密 / 常规改密共用）
   password: {
-    changeTitle: "Change password",
-    forcedNotice: "You are still using the initial password. Change it before using the admin console.",
-    oldPassword: "Current password",
-    newPassword: "New password",
-    confirmPassword: "Confirm new password",
-    submit: "Update password",
-    success: "Password updated. Please sign in again.",
-    failed: "Failed to update password",
-    oldPasswordRequired: "Please enter your current password",
-    newPasswordRequired: "Please enter a new password",
-    confirmPasswordRequired: "Please confirm the new password",
-    mismatch: "The two new passwords do not match",
-    policyHint: "At least 8 characters, including both letters and digits",
+    changeTitle: 'Change password',
+    forcedNotice: 'You are still using the initial password. Change it before using the admin console.',
+    oldPassword: 'Current password',
+    newPassword: 'New password',
+    confirmPassword: 'Confirm new password',
+    submit: 'Update password',
+    success: 'Password updated. Please sign in again.',
+    failed: 'Failed to update password',
+    oldPasswordRequired: 'Please enter your current password',
+    newPasswordRequired: 'Please enter a new password',
+    confirmPasswordRequired: 'Please confirm the new password',
+    mismatch: 'The two new passwords do not match',
+    policyHint: 'At least 8 characters, including both letters and digits'
   },
 
   // Common
@@ -220,7 +220,7 @@ export default {
     confirmDelete: 'Delete this partner account? They will no longer be able to log in.',
     deleteOk: 'Deleted',
     deleteFailed: 'Delete failed',
-    csvHint: 'The first row must be a header. Supported columns: id / login / display_name / account_kind / discount_percent / is_active. Rows with an id update that partner; rows without an id create a new one. A random initial password is generated for new accounts (shown once in the import result — share it with the partner offline; they can change it after logging in).',
+    csvHint: 'The first row must be a header. Supported columns: id / login / display_name / account_kind / discount_percent / is_active. Rows with an id update that partner; rows without an id create a new one. A random initial password is generated for new accounts (shown once in the import result — share it with the partner offline; they can change it after logging in).'
   },
 
   partnerOrdersMgmt: {
@@ -373,10 +373,10 @@ export default {
     newUsers: 'New Users',
     loadDataFailed: 'Failed to load data',
     // Today's to-do
-    todayTodo: "Today's To-Do",
-    todayTodoHint: "What needs handling today — click to jump into the list",
-    todayOrders: "Today's Orders",
-    todayAmount: "Today's Revenue",
+    todayTodo: 'Today\'s To-Do',
+    todayTodoHint: 'What needs handling today — click to jump into the list',
+    todayOrders: 'Today\'s Orders',
+    todayAmount: 'Today\'s Revenue',
     pendingShipment: 'Awaiting Shipment',
     pendingPayment: 'Awaiting Payment',
     lowStock: 'Low Stock',
@@ -616,7 +616,7 @@ export default {
       'user.login.success': 'User Login Succeeded',
       'user.password.reset': 'User Password Reset',
       'user.password_reset_link.created': 'Password Reset Link Created',
-      'user.register.success': 'User Registered',
+      'user.register.success': 'User Registered'
     },
     resources: {
       administrator: 'Administrator',
@@ -938,10 +938,10 @@ export default {
     copyOrderNo: 'Click to copy order number',
     copyTrackingNo: 'Click to copy tracking number',
     copyFailed: 'Copy failed, please select and copy manually',
-    quickTo: "Mark as",
-    quickConfirm: "Mark this order as \"{status}\"?",
-    quickTitle: "Change order status",
-    quickDone: "Marked as \"{status}\"",
+    quickTo: 'Mark as',
+    quickConfirm: 'Mark this order as "{status}"?',
+    quickTitle: 'Change order status',
+    quickDone: 'Marked as "{status}"',
     trackingNumber: 'Tracking number',
     trackingNumberPlaceholder: 'Courier tracking no. (optional)',
     shippedAt: 'Shipped at',
@@ -1074,7 +1074,7 @@ export default {
     noProblems: 'No rows with problems',
     done: 'Imported: {create} created, {update} updated',
     template: 'Download template',
-    tip: 'Tip: export the CSV first to get your current data as a template, edit in Excel, then import it back.',
+    tip: 'Tip: export the CSV first to get your current data as a template, edit in Excel, then import it back.'
   },
   products: {
     bulkFillContent: 'Fill content in bulk',
@@ -1091,7 +1091,7 @@ export default {
       noNameTh: 'no Thai name {count}',
       blankNameTh: 'blank Thai name {count}',
       noDescription: 'no description {count}',
-      blankDescription: 'blank description {count}',
+      blankDescription: 'blank description {count}'
     },
     contentSummaryTotal: '{count} products in total',
     contentFilter: 'Content completeness',
@@ -1256,7 +1256,7 @@ export default {
     discount: {
       label: 'Discount',
       placeholder: 'Discount percentage'
-    },
+    }
   },
 
   // Promotion management (marketing center)

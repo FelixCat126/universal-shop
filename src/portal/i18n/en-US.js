@@ -229,7 +229,7 @@ export default {
     noSearchResult: 'No products match "{keyword}"',
     noSearchResultHint: 'Try a different keyword, or browse the categories below',
     loadMore: 'Load More',
-    noMoreProducts: "You've reached the end",
+    noMoreProducts: 'You\'ve reached the end',
     searchPlaceholder: 'Search products...',
     discount: 'Off',
     insufficientStock: 'Insufficient stock, only {stock} items left',

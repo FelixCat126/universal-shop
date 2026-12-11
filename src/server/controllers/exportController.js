@@ -80,7 +80,7 @@ const ORDER_EXPORT_HEADERS = [
   'ยาว（长(cm)、Length(cm)）',
   'กว้าง（宽(cm)、Width(cm)）',
   'สูง（高(cm)、Height(cm)）',
-  'ค่าบรรจุภัณฑ์（包装费、Packaging Fee）',
+  'ค่าบรรจุภัณฑ์（包装费、Packaging Fee）'
 ]
 /** 各列宽度（Excel 字符宽） */
 const ORDER_EXPORT_WIDTHS = [
@@ -102,7 +102,7 @@ const ORDER_EXPORT_WIDTHS = [
   22,
   22,
   22,
-  22,
+  22
 ]
 
 /**
@@ -351,10 +351,10 @@ class ExportController {
         // 合并所有商品名称，优先使用别名
         const productNames = order.items && order.items.length > 0 
           ? order.items.map(item => {
-              // 优先使用别名，如果没有别名则使用商品名称
-              const productName = item.product?.alias || item.product?.name || ''
-              return productName
-            }).filter(name => name).join(', ')
+            // 优先使用别名，如果没有别名则使用商品名称
+            const productName = item.product?.alias || item.product?.name || ''
+            return productName
+          }).filter(name => name).join(', ')
           : ''
         
         // 计算代收货款：货到付款=订单金额，在线付款=0

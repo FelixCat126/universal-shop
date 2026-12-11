@@ -211,23 +211,23 @@ export const useCartStore = defineStore('cart', () => {
         } else {
         // 游客用户：添加到localStorage（需要检查库存）
         // 检查库存是否充足
-        if (product.stock < quantity) {
-          return { 
-            success: false, 
-            message: 'stockInsufficientSimple'
+          if (product.stock < quantity) {
+            return { 
+              success: false, 
+              message: 'stockInsufficientSimple'
+            }
           }
-        }
         
-        const newItem = {
-          id: `guest_${Date.now()}_${product.id}`, // 游客商品使用临时ID
-          product_id: product.id,
-          product: product,
-          quantity,
-          price: getActualPrice(product)
-        }
-        items.value.push(newItem)
-        saveGuestCart()
-        return { success: true, message: 'addSuccess' }
+          const newItem = {
+            id: `guest_${Date.now()}_${product.id}`, // 游客商品使用临时ID
+            product_id: product.id,
+            product: product,
+            quantity,
+            price: getActualPrice(product)
+          }
+          items.value.push(newItem)
+          saveGuestCart()
+          return { success: true, message: 'addSuccess' }
         }
       }
     } catch (error) {
@@ -602,10 +602,10 @@ export const useCartStore = defineStore('cart', () => {
 
         
         // 获取游客购物车数据
-                    const guestCart = localStorage.getItem('guest_cart')
-              if (!guestCart) {
-                return { success: true }
-              }
+        const guestCart = localStorage.getItem('guest_cart')
+        if (!guestCart) {
+          return { success: true }
+        }
 
         let guestItems = []
         try {
@@ -656,7 +656,7 @@ export const useCartStore = defineStore('cart', () => {
           // 部分或全部失败：只保留真正失败的商品，避免已成功项被重复合并
           localStorage.setItem('guest_cart', JSON.stringify(failedItems))
           if (successCount === 0) {
-            console.error(`❌ 购物车合并失败，保留游客购物车数据`)
+            console.error('❌ 购物车合并失败，保留游客购物车数据')
           }
         }
         

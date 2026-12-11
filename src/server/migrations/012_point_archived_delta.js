@@ -19,7 +19,7 @@ export default {
   name: '012_point_archived_delta',
   async up (queryInterface, sequelize) {
     await sequelize.query(
-      `ALTER TABLE user_point_balances ADD COLUMN IF NOT EXISTS archived_delta INTEGER NOT NULL DEFAULT 0`
+      'ALTER TABLE user_point_balances ADD COLUMN IF NOT EXISTS archived_delta INTEGER NOT NULL DEFAULT 0'
     )
     console.log('✅ user_point_balances 已加 archived_delta（已归档流水净额）')
   },

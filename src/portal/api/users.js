@@ -23,7 +23,7 @@ const API_BASE_URL = '/api/users'
 
 // 创建axios实例
 const api = axios.create({
-  timeout: 10000,
+  timeout: 10000
 })
 
 // 服务端消息只有中文：界面不是中文时降级，让调用点用本地化文案（第 81 轮）

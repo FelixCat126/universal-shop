@@ -102,7 +102,7 @@ export async function withSchemaLock (sequelize, fn) {
      * 免得把放宽后的超时带回池子、影响业务查询。
      * （数据不变量的每条检查会自己 `SET LOCAL statement_timeout`，不受影响。）
      */
-    await connection.query("SET statement_timeout = '300s'")
+    await connection.query('SET statement_timeout = \'300s\'')
     bindSchemaExecutor(facade)
     try {
       result = await lockContext.run({ connection, facade }, () => fn(facade))

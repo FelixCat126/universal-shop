@@ -76,7 +76,7 @@ export default {
     // 校验：索引**确实存在**才算这次迁移成功
     // （语句没报错 ≠ 索引真建出来了 —— 例如表还不存在时语句会直接失败）
     const rows = await sequelize.query(
-      `SELECT indexname FROM pg_indexes WHERE tablename = 'products' AND indexname IN ('idx_products_public_list','idx_products_public_list_category','idx_products_updated_at')`,
+      'SELECT indexname FROM pg_indexes WHERE tablename = \'products\' AND indexname IN (\'idx_products_public_list\',\'idx_products_public_list_category\',\'idx_products_updated_at\')',
       { type: QueryTypes.SELECT }
     )
     const list = Array.isArray(rows?.[0]) ? rows[0] : (Array.isArray(rows) ? rows : [])

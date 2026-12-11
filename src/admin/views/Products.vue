@@ -921,7 +921,7 @@ export default {
       stockStatus: '',
       listingStatus: '',
       content: ''   // 内容完整度筛选（第 60 轮）
-  })
+    })
 
     // 产品表单
     const productForm = reactive({
@@ -1084,14 +1084,14 @@ export default {
         }
         isEditing.value = true
         viewOnly.value = true
-      Object.assign(productForm, {
-        ...detail,
-        category_id: detail.category?.id ?? detail.category_id,
-        points: detail.points != null ? Number(detail.points) : 0,
-        stock_prev: detail.stock,
-        imagePreview: detail.image || '',
-        // 上架状态（第 70 轮）：只读查看时也要显示真实状态
-        status: detail.status || 'active'
+        Object.assign(productForm, {
+          ...detail,
+          category_id: detail.category?.id ?? detail.category_id,
+          points: detail.points != null ? Number(detail.points) : 0,
+          stock_prev: detail.stock,
+          imagePreview: detail.image || '',
+          // 上架状态（第 70 轮）：只读查看时也要显示真实状态
+          status: detail.status || 'active'
         })
         showProductDialog.value = true
       } catch (error) {
@@ -1174,7 +1174,7 @@ export default {
           {
             confirmButtonText: t('common.confirm'),
             cancelButtonText: t('common.cancel'),
-            type: 'warning',
+            type: 'warning'
           }
         )
 
@@ -1279,14 +1279,14 @@ export default {
       const quantity = stockForm.quantity || 0
       
       switch (stockForm.adjustType) {
-        case 'set':
-          return quantity
-        case 'add':
-          return current + quantity
-        case 'subtract':
-          return Math.max(0, current - quantity)
-        default:
-          return current
+      case 'set':
+        return quantity
+      case 'add':
+        return current + quantity
+      case 'subtract':
+        return Math.max(0, current - quantity)
+      default:
+        return current
       }
     }
 

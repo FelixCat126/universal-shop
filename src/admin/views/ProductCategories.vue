@@ -122,7 +122,7 @@ const pageSize = ref(20)
 const totalPages = ref(0)
 
 const searchForm = usePersistentFilters('product-categories', {
- keyword: '' })
+  keyword: '' })
 
 const dialogVisible = ref(false)
 const isEdit = ref(false)
@@ -131,7 +131,7 @@ const form = reactive({
   id: null,
   name: '',
   sort_order: 0
-  })
+})
 
 const rules = {
   name: [{ required: true, message: t('categories.nameRequired'), trigger: 'blur' }]

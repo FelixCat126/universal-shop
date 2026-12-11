@@ -154,7 +154,7 @@ const buildBackgroundPng = async (nonce, targetX, y) => {
   }
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">` +
-    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
     `<stop offset="0" stop-color="hsl(${hue}, 72%, 58%)"/>` +
     `<stop offset="1" stop-color="hsl(${hue2}, 72%, 46%)"/>` +
     '</linearGradient></defs>' +
@@ -177,7 +177,7 @@ const buildPiecePng = async (nonce) => {
   const hue = (Math.floor(rand() * 360) + 180) % 360
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${PIECE_W}" height="${PIECE_W}" viewBox="0 0 ${PIECE_W} ${PIECE_W}">` +
-    `<defs><linearGradient id="p" x1="0" y1="0" x2="0" y2="1">` +
+    '<defs><linearGradient id="p" x1="0" y1="0" x2="0" y2="1">' +
     `<stop offset="0" stop-color="hsl(${hue}, 80%, 62%)"/>` +
     `<stop offset="1" stop-color="hsl(${hue}, 80%, 46%)"/>` +
     '</linearGradient></defs>' +

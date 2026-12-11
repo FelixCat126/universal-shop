@@ -129,7 +129,7 @@ const ICONS = {
   success: CheckCircleIcon,
   arrowRight: ArrowRightIcon,
   chevronRight: ChevronRightIcon,
-  chevronDown: ChevronDownIcon,
+  chevronDown: ChevronDownIcon
 }
 
 export default {

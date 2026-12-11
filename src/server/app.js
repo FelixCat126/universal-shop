@@ -135,26 +135,26 @@ const splitOrigins = (raw) => (raw || '').split(/\s+/).map(s => s.trim()).filter
 app.use(helmet({
   contentSecurityPolicy: isProd
     ? {
-        useDefaults: true,
-        directives: {
-          'default-src': ["'self'"],
-          'base-uri': ["'self'"],
-          'object-src': ["'none'"],
-          'form-action': ["'self'"],
-          'frame-ancestors': ["'self'"],
-          'upgrade-insecure-requests': [],
-          'img-src': ["'self'", 'data:', 'blob:', ...splitOrigins(process.env.CSP_EXTRA_IMG_SRC)],
-          'font-src': ["'self'", 'data:', ...splitOrigins(process.env.CSP_EXTRA_FONT_SRC)],
-          // 'unsafe-eval' 兼容 echarts / element-plus / vue-i18n 内部 new Function 用法；
-          // 没有它会让前端整页白屏。等切换到 strict-dynamic + nonce 后可下调。
-          'script-src': ["'self'", "'unsafe-inline'", "'unsafe-eval'", ...splitOrigins(process.env.CSP_EXTRA_SCRIPT_SRC)],
-          'style-src': ["'self'", "'unsafe-inline'", ...splitOrigins(process.env.CSP_EXTRA_STYLE_SRC)],
-          // 支持 wss/ws（websocket 实时刷新），data: blob: 用于部分 SDK
-          'connect-src': ["'self'", 'ws:', 'wss:', 'data:', 'blob:', ...splitOrigins(process.env.CSP_EXTRA_CONNECT_SRC)],
-          'frame-src': ["'self'", ...splitOrigins(process.env.CSP_EXTRA_FRAME_SRC)],
-          'worker-src': ["'self'", 'blob:']
-        }
+      useDefaults: true,
+      directives: {
+        'default-src': ['\'self\''],
+        'base-uri': ['\'self\''],
+        'object-src': ['\'none\''],
+        'form-action': ['\'self\''],
+        'frame-ancestors': ['\'self\''],
+        'upgrade-insecure-requests': [],
+        'img-src': ['\'self\'', 'data:', 'blob:', ...splitOrigins(process.env.CSP_EXTRA_IMG_SRC)],
+        'font-src': ['\'self\'', 'data:', ...splitOrigins(process.env.CSP_EXTRA_FONT_SRC)],
+        // 'unsafe-eval' 兼容 echarts / element-plus / vue-i18n 内部 new Function 用法；
+        // 没有它会让前端整页白屏。等切换到 strict-dynamic + nonce 后可下调。
+        'script-src': ['\'self\'', '\'unsafe-inline\'', '\'unsafe-eval\'', ...splitOrigins(process.env.CSP_EXTRA_SCRIPT_SRC)],
+        'style-src': ['\'self\'', '\'unsafe-inline\'', ...splitOrigins(process.env.CSP_EXTRA_STYLE_SRC)],
+        // 支持 wss/ws（websocket 实时刷新），data: blob: 用于部分 SDK
+        'connect-src': ['\'self\'', 'ws:', 'wss:', 'data:', 'blob:', ...splitOrigins(process.env.CSP_EXTRA_CONNECT_SRC)],
+        'frame-src': ['\'self\'', ...splitOrigins(process.env.CSP_EXTRA_FRAME_SRC)],
+        'worker-src': ['\'self\'', 'blob:']
       }
+    }
     : false,
   crossOriginEmbedderPolicy: false,
   crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -324,7 +324,7 @@ async function runSchemaPhase () {
     // 启动期的结构变更不能沿用业务连接的 15s 语句超时（第 86 轮）：
     //   ALTER TABLE 要等 AccessExclusiveLock，线上有流量时等几秒很常见，15s 一到就被 cancel（57014）
     //   → 服务起不来 → 健康门禁红 → 回滚到旧版本同样起不来。释放连接前会 RESET。
-    await connection.query("SET statement_timeout = '300s'")
+    await connection.query('SET statement_timeout = \'300s\'')
 
     // 结构准备里的查询也要走这条连接（prepareSchema 通过执行器绑定）
     bindSchemaExecutor(facade)
@@ -332,23 +332,23 @@ async function runSchemaPhase () {
       // 进入「已持有锁」的上下文：这段里如果有人调 withSchemaLock（现在没有，将来可能有），
       // 它会复用这条连接而不是再去取一次锁 —— 否则就是自己等自己（部署脚本踩过这个坑）。
       await runWithLockContext(facade, async () => {
-      await facade.sync({ alter: false, transaction: facade.pinnedTransaction })
-      await prepareSchema()
-      /**
+        await facade.sync({ alter: false, transaction: facade.pinnedTransaction })
+        await prepareSchema()
+        /**
        * 版本化迁移：prepareSchema 负责「补齐缺失的列/索引」，
        * 迁移负责「有序、可记录、可回滚」的结构变更。
        * 迁移失败必须让服务起不来（宁可停机也不要带着半截结构对外服务）。
        */
-      const { runMigrations } = await import('./migrations/index.js')
-      // 迁移框架与迁移文件里的 sequelize.query 都要落在同一条连接上
-      const migrationResult = await runMigrations({ sequelize: facade })
-      if (migrationResult.failed) {
-        throw new Error(`迁移失败 ${migrationResult.failed.name}: ${migrationResult.failed.error}`)
-      }
-      if (migrationResult.applied.length) {
-        console.log(`✅ 已执行迁移: ${migrationResult.applied.join(', ')}`)
-      }
-      /**
+        const { runMigrations } = await import('./migrations/index.js')
+        // 迁移框架与迁移文件里的 sequelize.query 都要落在同一条连接上
+        const migrationResult = await runMigrations({ sequelize: facade })
+        if (migrationResult.failed) {
+          throw new Error(`迁移失败 ${migrationResult.failed.name}: ${migrationResult.failed.error}`)
+        }
+        if (migrationResult.applied.length) {
+          console.log(`✅ 已执行迁移: ${migrationResult.applied.join(', ')}`)
+        }
+        /**
        * 迁移"**没做成**"（up() 返回 'skipped'）—— 第 85 轮补的告警。
        *
        * 以前这里只打一行 warn 就继续往下走：
@@ -359,14 +359,14 @@ async function runSchemaPhase () {
        * 现在提升为 error 级结构化日志 + 醒目文案（不阻断启动：
        * 停机比"少一列"更贵，但必须让人知道）。
        */
-      if (migrationResult.deferred?.length) {
-        const names = migrationResult.deferred.join(', ')
-        logger.error('迁移未完成', {
-          migrations: migrationResult.deferred,
-          reason: 'up() 返回 skipped（未写入 schema_migrations，下次启动会重试）'
-        })
-        console.error(`⚠️ 迁移未完成：${names} —— 下次启动会重试（缺权限/表不存在时需要人工处理）`)
-      }
+        if (migrationResult.deferred?.length) {
+          const names = migrationResult.deferred.join(', ')
+          logger.error('迁移未完成', {
+            migrations: migrationResult.deferred,
+            reason: 'up() 返回 skipped（未写入 schema_migrations，下次启动会重试）'
+          })
+          console.error(`⚠️ 迁移未完成：${names} —— 下次启动会重试（缺权限/表不存在时需要人工处理）`)
+        }
       })
     } finally {
       resetSchemaExecutor()
@@ -437,12 +437,18 @@ if (process.env.NODE_ENV !== 'test') {
          *   - 与新进程的清扫任务重叠（清扫本身靠行锁+状态复查保证幂等，
          *     但导出 worker 可能正在写一半的文件 → 文件损坏）
          *   - 部署期间做无用功
+         *
+         * 多实例部署可设置 WORKER_MODE=external，由独立 worker 进程（src/server/worker.js）统一承载定时任务。
          */
-        backgroundTimers.push(startOrderTimeoutSweeper())
-        backgroundTimers.push(startGuestAccountCleanup())
-        // 异步导出任务 worker：扫描 pending 任务并后台生成文件
-        backgroundTimers.push(startExportJobWorker())
-        backgroundTimers.push(startRetentionCleanup())
+        if (process.env.WORKER_MODE !== 'external') {
+          backgroundTimers.push(startOrderTimeoutSweeper())
+          backgroundTimers.push(startGuestAccountCleanup())
+          // 异步导出任务 worker：扫描 pending 任务并后台生成文件
+          backgroundTimers.push(startExportJobWorker())
+          backgroundTimers.push(startRetentionCleanup())
+        } else {
+          logger.info('WORKER_MODE=external：跳过 Web 进程内定时任务，由独立 worker 进程承载')
+        }
       } catch (err) {
         console.error('⚠️ 订单超时清扫器启动失败（不影响主服务）:', err.message)
       }

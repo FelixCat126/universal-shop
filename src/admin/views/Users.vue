@@ -517,7 +517,7 @@ const searchForm = usePersistentFilters('users', {
   email: '',
   phone: '',
   referral_code: ''
-  })
+})
 
 // 导出沿用当前列表的筛选条件，保证「导出的就是列表里看到的那批」
 const exportParams = computed(() => ({

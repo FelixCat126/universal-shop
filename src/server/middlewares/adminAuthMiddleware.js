@@ -38,15 +38,15 @@ async function loadAdminStatus (adminId) {
   })
   const status = admin
     ? {
-        exists: true,
-        isActive: admin.is_active !== false,
-        username: admin.username,
-        email: admin.email,
-        role: admin.role,
-        tokenVersion: Number(admin.token_version) || 0,
-        mustResetPassword: admin.must_reset_password === true,
-        permissions: admin.hasPermission.bind(admin)
-      }
+      exists: true,
+      isActive: admin.is_active !== false,
+      username: admin.username,
+      email: admin.email,
+      role: admin.role,
+      tokenVersion: Number(admin.token_version) || 0,
+      mustResetPassword: admin.must_reset_password === true,
+      permissions: admin.hasPermission.bind(admin)
+    }
     : { exists: false, isActive: false, username: null, email: null, role: null, tokenVersion: 0, mustResetPassword: false, permissions: () => false }
   if (!isTestEnv) adminStatusCache.set(adminId, status)
   return status

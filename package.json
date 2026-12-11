@@ -51,6 +51,7 @@
     "hooks:setup": "node scripts/setup-git-hooks.js",
     "lint": "eslint src --ext .js,.vue",
     "start": "cross-env NODE_ENV=production node src/server/index.js",
+    "start:worker": "cross-env NODE_ENV=production node src/server/worker.js",
     "start:dev": "node src/server/index.js",
     "start:production": "NODE_ENV=production node start-https-production.js",
     "migrate:status": "node scripts/db/migrate.mjs status",

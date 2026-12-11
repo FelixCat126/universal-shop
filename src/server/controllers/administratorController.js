@@ -741,19 +741,19 @@ class AdministratorController {
         const raw = row.toJSON()
         lines.push(header.map(col => {
           switch (col) {
-            case 'id': return String(raw.id ?? '')
-            case 'created_at': return csvCell(isoTime(raw.created_at))
-            case 'actor_type': return csvCell(raw.actor_type)
-            case 'actor_id': return raw.actor_id == null ? '' : csvCell(raw.actor_id)
-            case 'actor_label': return csvCell(raw.actor_label)
-            case 'event': return csvCell(raw.event)
-            case 'resource': return csvCell(raw.resource)
-            case 'resource_id': return raw.resource_id == null ? '' : csvCell(raw.resource_id)
-            case 'success': return raw.success ? 'true' : 'false'
-            case 'ip_address': return csvCell(raw.ip_address)
-            case 'user_agent': return csvCell(raw.user_agent)
-            case 'detail': return csvCell(raw.detail == null ? '' : JSON.stringify(raw.detail))
-            default: return ''
+          case 'id': return String(raw.id ?? '')
+          case 'created_at': return csvCell(isoTime(raw.created_at))
+          case 'actor_type': return csvCell(raw.actor_type)
+          case 'actor_id': return raw.actor_id == null ? '' : csvCell(raw.actor_id)
+          case 'actor_label': return csvCell(raw.actor_label)
+          case 'event': return csvCell(raw.event)
+          case 'resource': return csvCell(raw.resource)
+          case 'resource_id': return raw.resource_id == null ? '' : csvCell(raw.resource_id)
+          case 'success': return raw.success ? 'true' : 'false'
+          case 'ip_address': return csvCell(raw.ip_address)
+          case 'user_agent': return csvCell(raw.user_agent)
+          case 'detail': return csvCell(raw.detail == null ? '' : JSON.stringify(raw.detail))
+          default: return ''
           }
         }).join(','))
       }
@@ -799,17 +799,17 @@ class AdministratorController {
         const raw = row.toJSON()
         lines.push(header.map(col => {
           switch (col) {
-            case 'id': return String(raw.id ?? '')
-            case 'created_at': return csvCell(isoTime(raw.created_at))
-            case 'admin_id': return String(raw.admin_id ?? '')
-            case 'admin_username': return csvCell(raw.admin_username)
-            case 'action': return csvCell(raw.action)
-            case 'resource': return csvCell(raw.resource)
-            case 'resource_id': return raw.resource_id == null ? '' : csvCell(raw.resource_id)
-            case 'description': return csvCell(raw.description)
-            case 'ip_address': return csvCell(raw.ip_address)
-            case 'user_agent': return csvCell(raw.user_agent)
-            default: return ''
+          case 'id': return String(raw.id ?? '')
+          case 'created_at': return csvCell(isoTime(raw.created_at))
+          case 'admin_id': return String(raw.admin_id ?? '')
+          case 'admin_username': return csvCell(raw.admin_username)
+          case 'action': return csvCell(raw.action)
+          case 'resource': return csvCell(raw.resource)
+          case 'resource_id': return raw.resource_id == null ? '' : csvCell(raw.resource_id)
+          case 'description': return csvCell(raw.description)
+          case 'ip_address': return csvCell(raw.ip_address)
+          case 'user_agent': return csvCell(raw.user_agent)
+          default: return ''
           }
         }).join(','))
       }

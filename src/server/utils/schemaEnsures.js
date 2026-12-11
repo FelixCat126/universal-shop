@@ -80,7 +80,7 @@ export async function ensureOrderBillingColumns () {
       allowNull: false,
       defaultValue: 'THB'
     })
-    await getSchemaExecutor().query(`UPDATE orders SET currency_code = 'THB' WHERE currency_code IS NULL OR currency_code = ''`)
+    await getSchemaExecutor().query('UPDATE orders SET currency_code = \'THB\' WHERE currency_code IS NULL OR currency_code = \'\'')
     console.log('✅ 已为 orders 表添加 currency_code 字段')
   }
   if (!desc.total_amount_thb) {
@@ -88,7 +88,7 @@ export async function ensureOrderBillingColumns () {
       type: DataTypes.DECIMAL(10, 2),
       allowNull: true
     })
-    await getSchemaExecutor().query(`UPDATE orders SET total_amount_thb = total_amount WHERE total_amount_thb IS NULL`)
+    await getSchemaExecutor().query('UPDATE orders SET total_amount_thb = total_amount WHERE total_amount_thb IS NULL')
     console.log('✅ 已为 orders 表添加 total_amount_thb（并由原 total_amount 回填泰铢）')
   }
 }

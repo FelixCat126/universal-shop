@@ -208,6 +208,6 @@ export const useUserStore = defineStore('user', () => {
     register,
     logout,
     updateProfile,
-    verifyReferralCode,
+    verifyReferralCode
   }
 })

@@ -43,19 +43,19 @@ export default {
 
   // 修改本人密码（强制改密 / 常规改密共用）
   password: {
-    changeTitle: "เปลี่ยนรหัสผ่าน",
-    forcedNotice: "คุณยังใช้รหัสผ่านเริ่มต้นอยู่ กรุณาเปลี่ยนก่อนใช้งานระบบผู้ดูแล",
-    oldPassword: "รหัสผ่านเดิม",
-    newPassword: "รหัสผ่านใหม่",
-    confirmPassword: "ยืนยันรหัสผ่านใหม่",
-    submit: "ยืนยันการเปลี่ยน",
-    success: "เปลี่ยนรหัสผ่านสำเร็จ กรุณาเข้าสู่ระบบใหม่",
-    failed: "เปลี่ยนรหัสผ่านไม่สำเร็จ",
-    oldPasswordRequired: "กรุณากรอกรหัสผ่านเดิม",
-    newPasswordRequired: "กรุณากรอกรหัสผ่านใหม่",
-    confirmPasswordRequired: "กรุณายืนยันรหัสผ่านใหม่",
-    mismatch: "รหัสผ่านใหม่ทั้งสองไม่ตรงกัน",
-    policyHint: "อย่างน้อย 8 ตัวอักษร และต้องมีตัวอักษรอังกฤษกับตัวเลข",
+    changeTitle: 'เปลี่ยนรหัสผ่าน',
+    forcedNotice: 'คุณยังใช้รหัสผ่านเริ่มต้นอยู่ กรุณาเปลี่ยนก่อนใช้งานระบบผู้ดูแล',
+    oldPassword: 'รหัสผ่านเดิม',
+    newPassword: 'รหัสผ่านใหม่',
+    confirmPassword: 'ยืนยันรหัสผ่านใหม่',
+    submit: 'ยืนยันการเปลี่ยน',
+    success: 'เปลี่ยนรหัสผ่านสำเร็จ กรุณาเข้าสู่ระบบใหม่',
+    failed: 'เปลี่ยนรหัสผ่านไม่สำเร็จ',
+    oldPasswordRequired: 'กรุณากรอกรหัสผ่านเดิม',
+    newPasswordRequired: 'กรุณากรอกรหัสผ่านใหม่',
+    confirmPasswordRequired: 'กรุณายืนยันรหัสผ่านใหม่',
+    mismatch: 'รหัสผ่านใหม่ทั้งสองไม่ตรงกัน',
+    policyHint: 'อย่างน้อย 8 ตัวอักษร และต้องมีตัวอักษรอังกฤษกับตัวเลข'
   },
 
   // 通用
@@ -220,7 +220,7 @@ export default {
     confirmDelete: 'ยืนยันลบบัญชีคู่ค้านี้? บัญชีจะไม่สามารถเข้าระบบได้อีก',
     deleteOk: 'ลบแล้ว',
     deleteFailed: 'ลบไม่สำเร็จ',
-    csvHint: 'แถวแรกต้องเป็นชื่อคอลัมน์ รองรับ: id / login / display_name / account_kind / discount_percent / is_active แถวที่มี id จะอัปเดตพาร์ทเนอร์นั้น แถวที่ไม่มี id จะสร้างใหม่ ระบบจะสร้างรหัสผ่านเริ่มต้นแบบสุ่ม (แสดงครั้งเดียวในผลลัพธ์ — กรุณาส่งให้คู่ค้าโดยตรง คู่ค้าเปลี่ยนเองได้หลังเข้าสู่ระบบ)',
+    csvHint: 'แถวแรกต้องเป็นชื่อคอลัมน์ รองรับ: id / login / display_name / account_kind / discount_percent / is_active แถวที่มี id จะอัปเดตพาร์ทเนอร์นั้น แถวที่ไม่มี id จะสร้างใหม่ ระบบจะสร้างรหัสผ่านเริ่มต้นแบบสุ่ม (แสดงครั้งเดียวในผลลัพธ์ — กรุณาส่งให้คู่ค้าโดยตรง คู่ค้าเปลี่ยนเองได้หลังเข้าสู่ระบบ)'
   },
 
   partnerOrdersMgmt: {
@@ -616,7 +616,7 @@ export default {
       'user.login.success': 'ผู้ใช้เข้าสู่ระบบสำเร็จ',
       'user.password.reset': 'รีเซ็ตรหัสผ่านผู้ใช้',
       'user.password_reset_link.created': 'สร้างลิงก์รีเซ็ตรหัสผ่าน',
-      'user.register.success': 'ผู้ใช้สมัครสมาชิกสำเร็จ',
+      'user.register.success': 'ผู้ใช้สมัครสมาชิกสำเร็จ'
     },
     resources: {
       administrator: 'ผู้ดูแลระบบ',
@@ -938,10 +938,10 @@ export default {
     copyOrderNo: 'คลิกเพื่อคัดลอกหมายเลขคำสั่งซื้อ',
     copyTrackingNo: 'คลิกเพื่อคัดลอกเลขพัสดุ์',
     copyFailed: 'คัดลอกไม่สำเร็จ กรุณาเลือกและคัดลอกเอง',
-    quickTo: "ตั้งเป็น",
-    quickConfirm: "ยืนยันการตั้งสถานะคำสั่งซื้อเป็น \"{status}\"?",
-    quickTitle: "เปลี่ยนสถานะคำสั่งซื้อ",
-    quickDone: "ตั้งเป็น \"{status}\" แล้ว",
+    quickTo: 'ตั้งเป็น',
+    quickConfirm: 'ยืนยันการตั้งสถานะคำสั่งซื้อเป็น "{status}"?',
+    quickTitle: 'เปลี่ยนสถานะคำสั่งซื้อ',
+    quickDone: 'ตั้งเป็น "{status}" แล้ว',
     trackingNumber: 'เลขพัสดุ',
     trackingNumberPlaceholder: 'เลขพัสดุของขนส่ง (ไม่บังคับ)',
     shippedAt: 'เวลาจัดส่ง',
@@ -1074,7 +1074,7 @@ export default {
     noProblems: 'ไม่มีแถวที่มีปัญหา',
     done: 'นำเข้าแล้ว: สร้างใหม่ {create} รายการ อัปเดต {update} รายการ',
     template: 'ดาวน์โหลดแม่แบบ',
-    tip: 'แนะนำให้กด「ส่งออก CSV」เพื่อดูข้อมูลปัจจุบันเป็นแม่แบบ แก้ไขใน Excel แล้วนำเข้ากลับมา',
+    tip: 'แนะนำให้กด「ส่งออก CSV」เพื่อดูข้อมูลปัจจุบันเป็นแม่แบบ แก้ไขใน Excel แล้วนำเข้ากลับมา'
   },
   products: {
     bulkFillContent: 'กรอกเนื้อหาเป็นชุด',
@@ -1091,7 +1091,7 @@ export default {
       noNameTh: 'ไม่มีชื่อไทย {count}',
       blankNameTh: 'ชื่อไทยว่างเปล่า {count}',
       noDescription: 'ไม่มีคำอธิบาย {count}',
-      blankDescription: 'คำอธิบายว่างเปล่า {count}',
+      blankDescription: 'คำอธิบายว่างเปล่า {count}'
     },
     contentSummaryTotal: 'ทั้งหมด {count} รายการ',
     contentFilter: 'ความครบถ้วนของเนื้อหา',
@@ -1256,7 +1256,7 @@ export default {
     discount: {
       label: 'ส่วนลด',
       placeholder: 'เปอร์เซ็นต์ส่วนลด'
-    },
+    }
   },
 
   // 促销管理页面（营销中心）

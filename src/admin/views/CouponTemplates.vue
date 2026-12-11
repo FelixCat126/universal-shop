@@ -520,7 +520,7 @@ const templateFormRef = ref(null)
 const searchForm = usePersistentFilters('coupon-templates', {
 
   status: ''
-  })
+})
 
 // 券模板表单（total 可空 = 不限量；timeRange 为 [valid_from, valid_to] 字符串对，提交时展开）
 const templateForm = reactive({

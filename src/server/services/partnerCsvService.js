@@ -383,13 +383,13 @@ export async function exportPartnersCsv () {
     const raw = p.toJSON()
     lines.push(CSV_COLUMNS.map(col => {
       switch (col) {
-        case 'id': return String(raw.id ?? '')
-        case 'login': return csvCell(raw.login)
-        case 'display_name': return csvCell(raw.display_name)
-        case 'account_kind': return csvCell(raw.account_kind)
-        case 'discount_percent': return raw.discount_percent == null ? '' : String(raw.discount_percent)
-        case 'is_active': return raw.is_active ? 'true' : 'false'
-        default: return ''
+      case 'id': return String(raw.id ?? '')
+      case 'login': return csvCell(raw.login)
+      case 'display_name': return csvCell(raw.display_name)
+      case 'account_kind': return csvCell(raw.account_kind)
+      case 'discount_percent': return raw.discount_percent == null ? '' : String(raw.discount_percent)
+      case 'is_active': return raw.is_active ? 'true' : 'false'
+      default: return ''
       }
     }).join(','))
   }

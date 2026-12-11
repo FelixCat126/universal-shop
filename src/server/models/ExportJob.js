@@ -32,7 +32,7 @@ const ExportJob = sequelize.define('ExportJob', {
   type: {
     type: DataTypes.STRING(32),
     allowNull: false,
-    comment: "导出类型：'users' | 'orders' | 'partner_orders'",
+    comment: '导出类型：\'users\' | \'orders\' | \'partner_orders\''
   },
   status: {
     type: DataTypes.STRING(16),

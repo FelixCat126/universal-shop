@@ -47,13 +47,13 @@ export default {
     // 管理端订单列表：最新优先
     await createIndex(
       'idx_orders_created_at_desc',
-      `ON orders (created_at DESC)`
+      'ON orders (created_at DESC)'
     )
 
     // 用户「我的订单」：某个用户的订单按时间倒序
     await createIndex(
       'idx_orders_user_created_at',
-      `ON orders (user_id, created_at DESC)`
+      'ON orders (user_id, created_at DESC)'
     )
 
     /**
@@ -70,7 +70,7 @@ export default {
      */
     await createIndex(
       'idx_export_jobs_pending',
-      `ON export_jobs (id) WHERE status = 'pending'`
+      'ON export_jobs (id) WHERE status = \'pending\''
     )
 
     console.log('✅ 已补列表查询索引（orders / export_jobs）')

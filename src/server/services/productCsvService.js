@@ -442,18 +442,18 @@ function productCsvLine (p) {
   const raw = p.toJSON()
   return CSV_COLUMNS.map(col => {
     switch (col) {
-      case 'id': return String(raw.id ?? '')
-      case 'name': return csvEscape(raw.name)
-      case 'name_th': return csvEscape(raw.name_th)
-      case 'category': return csvEscape(raw.productCategory?.name)
-      case 'price': return raw.price == null ? '' : String(raw.price)
-      case 'stock': return raw.stock == null ? '' : String(raw.stock)
-      case 'points': return raw.points == null ? '' : String(raw.points)
-      case 'description': return csvEscape(raw.description)
-      case 'description_th': return csvEscape(raw.description_th)
-      case 'description_en': return csvEscape(raw.description_en)
-      case 'image': return csvEscape(raw.image)
-      default: return ''
+    case 'id': return String(raw.id ?? '')
+    case 'name': return csvEscape(raw.name)
+    case 'name_th': return csvEscape(raw.name_th)
+    case 'category': return csvEscape(raw.productCategory?.name)
+    case 'price': return raw.price == null ? '' : String(raw.price)
+    case 'stock': return raw.stock == null ? '' : String(raw.stock)
+    case 'points': return raw.points == null ? '' : String(raw.points)
+    case 'description': return csvEscape(raw.description)
+    case 'description_th': return csvEscape(raw.description_th)
+    case 'description_en': return csvEscape(raw.description_en)
+    case 'image': return csvEscape(raw.image)
+    default: return ''
     }
   }).join(',')
 }

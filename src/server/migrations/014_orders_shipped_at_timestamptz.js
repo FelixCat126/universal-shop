@@ -84,5 +84,5 @@ export default {
 
 /** SQL 字符串字面量转义（时区名来自 Intl，安全但仍转义一次） */
 function quoteLiteral (value) {
-  return "'" + String(value).replace(/'/g, "''") + "'"
+  return '\'' + String(value).replace(/'/g, '\'\'') + '\''
 }

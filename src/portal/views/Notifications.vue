@@ -131,45 +131,45 @@ const goToPage = (p) => {
 function contentOf (n) {
   const d = n.data || {}
   switch (n.type) {
-    case 'order_status': {
-      const statusKey = `notifications.orderStatus.${d.status}`
-      const title = t(statusKey, {
-        order_no: d.order_no || '',
-        amount: d.amount != null ? formatAmountWithSymbol(d.amount, '฿') : ''
-      })
-      const body = d.tracking_number
-        ? t('notifications.orderStatus.tracking', { tracking: d.tracking_number })
-        : ''
-      return { title, body }
+  case 'order_status': {
+    const statusKey = `notifications.orderStatus.${d.status}`
+    const title = t(statusKey, {
+      order_no: d.order_no || '',
+      amount: d.amount != null ? formatAmountWithSymbol(d.amount, '฿') : ''
+    })
+    const body = d.tracking_number
+      ? t('notifications.orderStatus.tracking', { tracking: d.tracking_number })
+      : ''
+    return { title, body }
+  }
+  case 'after_sale': {
+    const statusKey = `notifications.afterSale.${d.status}`
+    return {
+      title: t(statusKey, { order_no: d.order_no || '' }),
+      body: t('notifications.afterSale.hint')
     }
-    case 'after_sale': {
-      const statusKey = `notifications.afterSale.${d.status}`
-      return {
-        title: t(statusKey, { order_no: d.order_no || '' }),
-        body: t('notifications.afterSale.hint')
-      }
+  }
+  case 'points': {
+    const delta = Number(d.delta) || 0
+    return {
+      title: t('notifications.points.title', { points: Math.abs(delta) }),
+      body: t('notifications.points.hint')
     }
-    case 'points': {
-      const delta = Number(d.delta) || 0
-      return {
-        title: t('notifications.points.title', { points: Math.abs(delta) }),
-        body: t('notifications.points.hint')
-      }
+  }
+  case 'coupon': {
+    return {
+      title: t('notifications.coupon.title', { name: d.template_name || '' }),
+      body: t('notifications.coupon.hint')
     }
-    case 'coupon': {
-      return {
-        title: t('notifications.coupon.title', { name: d.template_name || '' }),
-        body: t('notifications.coupon.hint')
-      }
+  }
+  case 'payment': {
+    return {
+      title: t('notifications.payment.title', { order_no: d.order_no || '' }),
+      body: t('notifications.payment.hint')
     }
-    case 'payment': {
-      return {
-        title: t('notifications.payment.title', { order_no: d.order_no || '' }),
-        body: t('notifications.payment.hint')
-      }
-    }
-    default:
-      return { title: t('notifications.system.title'), body: d.message || '' }
+  }
+  default:
+    return { title: t('notifications.system.title'), body: d.message || '' }
   }
 }
 

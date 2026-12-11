@@ -278,11 +278,11 @@ class PartnerAdminController {
       const partnerIncludeWhere =
         partner_keyword.length > 0
           ? {
-              [Op.or]: [
-                { login: { [Op.like]: likeContains(partner_keyword) } },
-                { display_name: { [Op.like]: likeContains(partner_keyword) } }
-              ]
-            }
+            [Op.or]: [
+              { login: { [Op.like]: likeContains(partner_keyword) } },
+              { display_name: { [Op.like]: likeContains(partner_keyword) } }
+            ]
+          }
           : undefined
 
       const { count, rows } = await PartnerOrder.findAndCountAll({
@@ -424,11 +424,11 @@ class PartnerAdminController {
       const partnerIncludeWhere =
         partner_keyword.length > 0
           ? {
-              [Op.or]: [
-                { login: { [Op.like]: likeContains(partner_keyword) } },
-                { display_name: { [Op.like]: likeContains(partner_keyword) } }
-              ]
-            }
+            [Op.or]: [
+              { login: { [Op.like]: likeContains(partner_keyword) } },
+              { display_name: { [Op.like]: likeContains(partner_keyword) } }
+            ]
+          }
           : undefined
 
       // 多取 1 行用于判断是否截断（limit + hasMany items 默认走子查询，LIMIT 作用于订单主表）

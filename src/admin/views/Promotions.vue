@@ -395,7 +395,7 @@ const searchForm = usePersistentFilters('promotions', {
 
   status: '',
   type: ''
-  })
+})
 
 // 促销表单（timeRange 为 [start_at, end_at] 字符串对，提交时展开）
 // buyGet.giftProductId 用 0 表示「同购买商品」（仅单个商品范围可选），提交时归一为 null
@@ -581,15 +581,15 @@ const buildPayload = () => {
   const [start, end] = promotionForm.timeRange || []
   const rules = promotionForm.type === 'buy_x_get_y'
     ? {
-        buy: Number(promotionForm.buyGet.buy),
-        get: Number(promotionForm.buyGet.get),
-        gift_product_id: Number(promotionForm.buyGet.giftProductId) > 0
-          ? Number(promotionForm.buyGet.giftProductId)
-          : null
-      }
+      buy: Number(promotionForm.buyGet.buy),
+      get: Number(promotionForm.buyGet.get),
+      gift_product_id: Number(promotionForm.buyGet.giftProductId) > 0
+        ? Number(promotionForm.buyGet.giftProductId)
+        : null
+    }
     : {
-        tiers: promotionForm.tiers.map(tier => ({ min: Number(tier.min), off: Number(tier.off) }))
-      }
+      tiers: promotionForm.tiers.map(tier => ({ min: Number(tier.min), off: Number(tier.off) }))
+    }
   return {
     name: promotionForm.name.trim(),
     type: promotionForm.type,
@@ -642,10 +642,10 @@ const editPromotion = (row) => {
     tiers,
     buyGet: row.type === 'buy_x_get_y'
       ? {
-          buy: Number(rules.buy) || null,
-          get: Number(rules.get) || null,
-          giftProductId: Number.isInteger(giftId) && giftId > 0 ? giftId : (singleProductScope ? 0 : null)
-        }
+        buy: Number(rules.buy) || null,
+        get: Number(rules.get) || null,
+        giftProductId: Number.isInteger(giftId) && giftId > 0 ? giftId : (singleProductScope ? 0 : null)
+      }
       : { buy: 3, get: 1, giftProductId: null },
     scopeType,
     scopeIds,

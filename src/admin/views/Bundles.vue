@@ -305,7 +305,7 @@ const bundleFormRef = ref(null)
 const searchForm = usePersistentFilters('bundles', {
 
   status: ''
-  })
+})
 
 // 套餐表单（items 为动态组件行，提交时归一为 [{ product_id, quantity }]）
 const bundleForm = reactive({

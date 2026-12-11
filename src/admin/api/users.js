@@ -8,7 +8,7 @@ const API_BASE_URL = '/users'
 export const userAPI = {
   // 获取用户列表（管理端）
   getAllUsers: (params) => {
-    return api.get(`/admin/users`, { params })
+    return api.get('/admin/users', { params })
   },
 
   // 验证推荐码

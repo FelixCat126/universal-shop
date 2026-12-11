@@ -23,7 +23,7 @@ export default {
     sessionExpired: '登录状态已失效，请重新登录',
     title: '合作方登录',
 
-  subtitle: '批发订货 · 专属价格与账期',
+    subtitle: '批发订货 · 专属价格与账期',
     loginName: '登录名',
     password: '密码',
     loginBtn: '登录',
@@ -119,7 +119,7 @@ export default {
     confirmOk: '确认提交',
     agentRuleBanner:
       '代理账号 · 每笔订单最多可选择 3 种不同商品；每种不少于 20 件（可按整数加价）；下单成功后请先扫描二维码在线付款并完成核验。',
-    agentMaxSkuExceeded: '代理每笔订单最多 3 种不同商品，请先删减清单或减少 SKU。',
+    agentMaxSkuExceeded: '代理每笔订单最多 3 种不同商品，请先删减清单或减少 SKU。'
   },
   payment: {
     scanToPay: '扫码支付',

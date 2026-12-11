@@ -149,45 +149,45 @@ export function friendlyValidationMessage (detail) {
   const values = ctx.valids?.value
 
   switch (detail?.type) {
-    case 'any.required':
-      return `「${label}」是必填项`
-    case 'string.empty':
-      return `「${label}」不能为空`
-    case 'string.min':
-      return `「${label}」至少要 ${limit} 个字符`
-    case 'string.max':
-      return `「${label}」最多 ${limit} 个字符`
-    case 'string.length':
-      return `「${label}」必须是 ${limit} 个字符`
-    case 'string.pattern.base':
-      return `「${label}」格式不正确`
-    case 'string.email':
-      return `「${label}」不是有效的邮箱地址`
-    case 'string.alphanum':
-      return `「${label}」只能包含字母或数字`
-    case 'number.min':
-      return `「${label}」不能小于 ${limit}`
-    case 'number.max':
-      return `「${label}」不能大于 ${limit}`
-    case 'number.integer':
-      return `「${label}」必须是整数`
-    case 'array.min':
-      return `「${label}」至少要 ${limit} 项`
-    case 'array.max':
-      return `「${label}」最多 ${limit} 项`
-    case 'any.only':
-      return `「${label}」只能是 ${[].concat(values || []).join(' / ')} 之一`
-    case 'alternatives.match':
-    case 'alternatives.types':
-    case 'object.missing':
-      return `「${label}」需要填写其中一项`
-    case 'object.base':
-    case 'object.unknown':
-      return `「${label}」的内容不正确`
-    case 'xor':
-      return `「${label}」需要二选一填写`
-    default:
-      return `「${label || '输入'}」不符合要求`
+  case 'any.required':
+    return `「${label}」是必填项`
+  case 'string.empty':
+    return `「${label}」不能为空`
+  case 'string.min':
+    return `「${label}」至少要 ${limit} 个字符`
+  case 'string.max':
+    return `「${label}」最多 ${limit} 个字符`
+  case 'string.length':
+    return `「${label}」必须是 ${limit} 个字符`
+  case 'string.pattern.base':
+    return `「${label}」格式不正确`
+  case 'string.email':
+    return `「${label}」不是有效的邮箱地址`
+  case 'string.alphanum':
+    return `「${label}」只能包含字母或数字`
+  case 'number.min':
+    return `「${label}」不能小于 ${limit}`
+  case 'number.max':
+    return `「${label}」不能大于 ${limit}`
+  case 'number.integer':
+    return `「${label}」必须是整数`
+  case 'array.min':
+    return `「${label}」至少要 ${limit} 项`
+  case 'array.max':
+    return `「${label}」最多 ${limit} 项`
+  case 'any.only':
+    return `「${label}」只能是 ${[].concat(values || []).join(' / ')} 之一`
+  case 'alternatives.match':
+  case 'alternatives.types':
+  case 'object.missing':
+    return `「${label}」需要填写其中一项`
+  case 'object.base':
+  case 'object.unknown':
+    return `「${label}」的内容不正确`
+  case 'xor':
+    return `「${label}」需要二选一填写`
+  default:
+    return `「${label || '输入'}」不符合要求`
   }
 }
 

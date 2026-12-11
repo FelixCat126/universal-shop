@@ -98,17 +98,17 @@ export function validatePhoneI18n(phone, countryCode, t) {
   if (!country.pattern.test(cleanPhone)) {
     let message
     switch (countryCode) {
-      case '+86':
-        message = t('validation.phonePatternChina')
-        break
-      case '+66':
-        message = t('validation.phonePatternThailand')
-        break
-      case '+60':
-        message = t('validation.phonePatternMalaysia')
-        break
-      default:
-        message = t('validation.phoneInvalidFormat')
+    case '+86':
+      message = t('validation.phonePatternChina')
+      break
+    case '+66':
+      message = t('validation.phonePatternThailand')
+      break
+    case '+60':
+      message = t('validation.phonePatternMalaysia')
+      break
+    default:
+      message = t('validation.phoneInvalidFormat')
     }
     return {
       isValid: false,
@@ -179,17 +179,17 @@ export function validatePhone(phone, countryCode) {
   if (!country.pattern.test(cleanPhone)) {
     let message
     switch (countryCode) {
-      case '+86':
-        message = '中国手机号必须以1开头，第二位为3-9'
-        break
-      case '+66':
-        message = '泰国手机号必须为9-10位数字，以6、8或9开头'
-        break
-      case '+60':
-        message = '马来西亚手机号必须为9-10位数字，以1开头'
-        break
-      default:
-        message = '手机号格式不正确'
+    case '+86':
+      message = '中国手机号必须以1开头，第二位为3-9'
+      break
+    case '+66':
+      message = '泰国手机号必须为9-10位数字，以6、8或9开头'
+      break
+    case '+60':
+      message = '马来西亚手机号必须为9-10位数字，以1开头'
+      break
+    default:
+      message = '手机号格式不正确'
     }
     return {
       isValid: false,

@@ -62,7 +62,7 @@ export default {
 
     // 校验：两列**确实存在**才算这次迁移成功
     const rows = await sequelize.query(
-      `SELECT column_name FROM information_schema.columns WHERE table_name = 'products' AND column_name IN ('description_th','description_en')`,
+      'SELECT column_name FROM information_schema.columns WHERE table_name = \'products\' AND column_name IN (\'description_th\',\'description_en\')',
       { type: QueryTypes.SELECT }
     )
     const list = Array.isArray(rows?.[0]) ? rows[0] : (Array.isArray(rows) ? rows : [])

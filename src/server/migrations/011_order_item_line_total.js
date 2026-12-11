@@ -22,7 +22,7 @@ export default {
   name: '011_order_item_line_total',
   async up (queryInterface, sequelize) {
     await sequelize.query(
-      `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS line_total DECIMAL(16,2)`
+      'ALTER TABLE order_items ADD COLUMN IF NOT EXISTS line_total DECIMAL(16,2)'
     )
 
     // 回填：普通单品行 price × quantity 就是权威值；

@@ -73,88 +73,88 @@ class AddressController {
       })
     }
 
-      const {
-        contact_name,
-        contact_country_code = '+66',
-        contact_phone,
-        province,
-        city,
-        district,
-        detail_address,
-        postal_code,
-        is_default = false,
-        address_type = 'home'
-      } = req.body
+    const {
+      contact_name,
+      contact_country_code = '+66',
+      contact_phone,
+      province,
+      city,
+      district,
+      detail_address,
+      postal_code,
+      is_default = false,
+      address_type = 'home'
+    } = req.body
 
-      /**
+    /**
        * 地址类型（第 45 轮）：create 路径**原来完全不校验**，
        * 于是什么都能存进去（前端提交 company 也照收），
        * 而 update 路径又只认 office → 同一个含义两种写法、且"能建不能改"。
        * 现在两条路径同一套口径，存进去的都是规范值。
        */
-      if (!isValidAddressType(address_type)) {
-        return res.status(400).json({
-          success: false,
-          message: '无效的地址类型'
-        })
-      }
-      const normalizedAddressType = normalizeAddressType(address_type)
+    if (!isValidAddressType(address_type)) {
+      return res.status(400).json({
+        success: false,
+        message: '无效的地址类型'
+      })
+    }
+    const normalizedAddressType = normalizeAddressType(address_type)
 
-      // 验证必填字段
-      if (!contact_name || !contact_phone || !detail_address) {
-        return res.status(400).json({
-          success: false,
-          message: '收货人姓名、电话和详细地址为必填项'
-        })
-      }
+    // 验证必填字段
+    if (!contact_name || !contact_phone || !detail_address) {
+      return res.status(400).json({
+        success: false,
+        message: '收货人姓名、电话和详细地址为必填项'
+      })
+    }
 
-      // 验证国家区号
-      const supportedCountries = ['+86', '+66', '+60']
-      if (!supportedCountries.includes(contact_country_code)) {
-        return res.status(400).json({
-          success: false,
-          message: '不支持的国家区号'
-        })
-      }
+    // 验证国家区号
+    const supportedCountries = ['+86', '+66', '+60']
+    if (!supportedCountries.includes(contact_country_code)) {
+      return res.status(400).json({
+        success: false,
+        message: '不支持的国家区号'
+      })
+    }
 
-      // 验证手机号格式和长度
-      const phoneRegex = /^[1-9]\d+$/
-      if (!phoneRegex.test(contact_phone)) {
-        return res.status(400).json({
-          success: false,
-          message: '手机号必须为纯数字且不能以0开头'
-        })
-      }
+    // 验证手机号格式和长度
+    const phoneRegex = /^[1-9]\d+$/
+    if (!phoneRegex.test(contact_phone)) {
+      return res.status(400).json({
+        success: false,
+        message: '手机号必须为纯数字且不能以0开头'
+      })
+    }
 
-      // 根据国家区号验证手机号长度
-      let minLength
-      let countryName
-      switch (contact_country_code) {
-        case '+86':
-          minLength = 11
-          countryName = '中国'
-          break
-        case '+60':
-          minLength = 9
-          countryName = '马来西亚'
-          break
-        case '+66':
-          minLength = 9
-          countryName = '泰国'
-          break
-      }
+    // 根据国家区号验证手机号长度
+    let minLength
+    let countryName
+    switch (contact_country_code) {
+    case '+86':
+      minLength = 11
+      countryName = '中国'
+      break
+    case '+60':
+      minLength = 9
+      countryName = '马来西亚'
+      break
+    case '+66':
+      minLength = 9
+      countryName = '泰国'
+      break
+    }
 
-      if (contact_phone.length < minLength) {
-        return res.status(400).json({
-          success: false,
-          message: `${countryName}手机号必须不少于${minLength}位数字`
-        })
-      }
+    if (contact_phone.length < minLength) {
+      return res.status(400).json({
+        success: false,
+        message: `${countryName}手机号必须不少于${minLength}位数字`
+      })
+    }
 
-      // 校验全部通过后再开启事务
-      const transaction = await sequelize.transaction()
+    // 校验全部通过后再开启事务
+    const transaction = await sequelize.transaction()
 
-      try {
+    try {
       // 锁用户行：把本用户的地址写操作串行化（见 lockUserAddressScope）
       await lockUserAddressScope(transaction, userId)
 
@@ -296,18 +296,18 @@ class AddressController {
       let minLength
       let countryName
       switch (contact_country_code) {
-        case '+86':
-          minLength = 11
-          countryName = '中国'
-          break
-        case '+60':
-          minLength = 9
-          countryName = '马来西亚'
-          break
-        case '+66':
-          minLength = 9
-          countryName = '泰国'
-          break
+      case '+86':
+        minLength = 11
+        countryName = '中国'
+        break
+      case '+60':
+        minLength = 9
+        countryName = '马来西亚'
+        break
+      case '+66':
+        minLength = 9
+        countryName = '泰国'
+        break
       }
 
       if (contact_phone.length < minLength) {

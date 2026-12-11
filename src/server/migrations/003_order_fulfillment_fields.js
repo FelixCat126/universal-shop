@@ -15,13 +15,13 @@ export default {
   name: '003_order_fulfillment_fields',
   async up (queryInterface, sequelize) {
     await sequelize.query(
-      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_number VARCHAR(64)`
+      'ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_number VARCHAR(64)'
     )
     await sequelize.query(
-      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at TIMESTAMP`
+      'ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at TIMESTAMP'
     )
     await sequelize.query(
-      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS admin_note TEXT`
+      'ALTER TABLE orders ADD COLUMN IF NOT EXISTS admin_note TEXT'
     )
     console.log('✅ orders 已加 tracking_number / shipped_at / admin_note')
   },

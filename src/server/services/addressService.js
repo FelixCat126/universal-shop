@@ -57,20 +57,20 @@ export async function createUserAddress(params, transaction) {
   let minLength
   let countryName
   switch (contact_country_code) {
-    case '+86':
-      minLength = 11
-      countryName = '中国'
-      break
-    case '+60':
-      minLength = 9
-      countryName = '马来西亚'
-      break
-    case '+66':
-      minLength = 9
-      countryName = '泰国'
-      break
-    default:
-      throw new Error('不支持的国家区号')
+  case '+86':
+    minLength = 11
+    countryName = '中国'
+    break
+  case '+60':
+    minLength = 9
+    countryName = '马来西亚'
+    break
+  case '+66':
+    minLength = 9
+    countryName = '泰国'
+    break
+  default:
+    throw new Error('不支持的国家区号')
   }
 
   if (contact_phone.length < minLength) {

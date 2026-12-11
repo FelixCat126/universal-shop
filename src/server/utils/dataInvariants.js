@@ -200,7 +200,7 @@ const CHECKS = [
       const p = await m.Product.create({ name: `自证负库存_${Date.now()}`, price: 1, stock: 1, status: 'active' })
       await m.Product.update({ stock: -1 }, { where: { id: p.id } })
     },
-    sql: `SELECT id, name, stock FROM products WHERE stock < 0`
+    sql: 'SELECT id, name, stock FROM products WHERE stock < 0'
   },
   {
     name: 'order_item_quantity_positive',
@@ -209,7 +209,7 @@ const CHECKS = [
       const { item } = await makeSelfTestOrder(m)
       await m.OrderItem.update({ quantity: 0 }, { where: { id: item.id } })
     },
-    sql: `SELECT id, order_id, quantity FROM order_items WHERE quantity <= 0`
+    sql: 'SELECT id, order_id, quantity FROM order_items WHERE quantity <= 0'
   },
   {
     name: 'order_total_not_exceeding_items',
@@ -326,7 +326,7 @@ const CHECKS = [
       const { user } = await makeSelfTestOrder(m)
       await m.UserPointBalance.create({ user_id: user.id, balance: -5 })
     },
-    sql: `SELECT user_id AS id, balance FROM user_point_balances WHERE balance < 0`
+    sql: 'SELECT user_id AS id, balance FROM user_point_balances WHERE balance < 0'
   },
   {
     name: 'coupon_used_has_order',
@@ -347,7 +347,7 @@ const CHECKS = [
         status: 'used', used_by_order_id: null
       })
     },
-    sql: `SELECT id, user_id, code FROM user_coupons WHERE status = 'used' AND used_by_order_id IS NULL`
+    sql: 'SELECT id, user_id, code FROM user_coupons WHERE status = \'used\' AND used_by_order_id IS NULL'
   },
   {
     /**
@@ -424,7 +424,7 @@ const CHECKS = [
         file_path: '/tmp/selftest-does-not-exist.xlsx'
       })
     },
-    sql: `SELECT id, file_path FROM export_jobs WHERE status = 'done' AND file_path IS NOT NULL`,
+    sql: 'SELECT id, file_path FROM export_jobs WHERE status = \'done\' AND file_path IS NOT NULL',
     // 文件是否还在磁盘上要靠 fs 判断，SQL 查不出来
     filter: (rows) => rows.filter(r => r.file_path && !fs.existsSync(r.file_path))
   },

@@ -68,7 +68,7 @@ app.use(router)
 
 fetchAndApplyCurrencyUnit(i18n, '').finally(() => {
   // 语言包按需加载：首屏要用哪种语言就先把它拉下来（默认中文已在首屏包里，零等待）
-ensureLocale(i18n.global.locale.value).finally(() => {
-  app.mount('#app')
-})
+  ensureLocale(i18n.global.locale.value).finally(() => {
+    app.mount('#app')
+  })
 })

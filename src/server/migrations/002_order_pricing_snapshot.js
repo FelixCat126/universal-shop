@@ -18,10 +18,10 @@ export default {
   name: '002_order_pricing_snapshot',
   async up (queryInterface, sequelize) {
     await sequelize.query(
-      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS pricing_version VARCHAR(32)`
+      'ALTER TABLE orders ADD COLUMN IF NOT EXISTS pricing_version VARCHAR(32)'
     )
     await sequelize.query(
-      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_snapshot JSONB`
+      'ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_snapshot JSONB'
     )
     console.log('✅ orders 已加 pricing_version / discount_snapshot')
   },

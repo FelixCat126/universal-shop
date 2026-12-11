@@ -376,23 +376,23 @@ const updatePageTitle = () => {
   let titleKey = 'title.main'
   
   switch (routeName) {
-    case 'Home':
-      titleKey = 'title.home'
-      break
-    case 'Products':
-      titleKey = 'title.products'
-      break
-    case 'Cart':
-      titleKey = 'title.cart'
-      break
-    case 'Profile':
-      titleKey = 'title.profile'
-      break
-    case 'Orders':
-      titleKey = 'title.orders'
-      break
-    case 'ProductDetail':
-      /**
+  case 'Home':
+    titleKey = 'title.home'
+    break
+  case 'Products':
+    titleKey = 'title.products'
+    break
+  case 'Cart':
+    titleKey = 'title.cart'
+    break
+  case 'Profile':
+    titleKey = 'title.profile'
+    break
+  case 'Orders':
+    titleKey = 'title.orders'
+    break
+  case 'ProductDetail':
+    /**
        * 商品页的 title 由**商品数据**决定（商品名 + 价格），在 ProductDetail.vue
        * 数据加载完成后由 setPageSeo 写入。
        *
@@ -403,10 +403,10 @@ const updatePageTitle = () => {
        * 但路由切走时仍要恢复默认标题 —— 否则从商品页跳到别的页会留着商品名。
        * 这里给一个通用占位（商品页真正的 title 会在数据到位后被覆盖）。
        */
-      titleKey = 'title.productDetail'
-      break
-    default:
-      titleKey = 'title.main'
+    titleKey = 'title.productDetail'
+    break
+  default:
+    titleKey = 'title.main'
   }
 
   // 路由 meta 里的 titleKey（第 8 轮：路由标题不再写死中文）
