@@ -9959,3 +9959,24 @@ accelerometer/gyroscope/payment/fullscreen/autoplay 十项全禁/限）。
 无需改动。唯一遗留：CSP 的 `unsafe-eval`（echarts/element-plus/
 vue-i18n 内部 new Function 依赖）—— 代码注释已注明升级到
 strict-dynamic + nonce 的路径，属长期项。
+
+### 84.35 四项"已安全"审计结论 + 部署收尾（第 119~122 轮）
+
+四项审计均有既有防护在位（证据式核实，非推断）：
+
+| 轮 | 审计 | 结论 | 证据 |
+|---|---|---|---|
+| 119 | 日志注入 | **已缓解**：生产 winston 走 `format.json()`（换行转义，日志伪造天然免疫）；dev 的 simple() 仅本机可读 | logger.js:43 |
+| 120 | 错误信息泄露 | **已防护**：errorHandler 注释明文「永远不向客户端返回原始 details（含 stack/SQL）」，stack 仅落盘 | errorHandler.js:54,65 |
+| 121 | 枚举防护 | **已在位**：check-phone / verify-referral / check-stock 全挂 enumerationLimiter；改密链接校验返回统一文案（不区分"无效/已使用"） | 各路由文件 |
+| 122 | 请求体大小 | **已限制**：`express.json({ limit: '1mb' })`；上传另有 multer fileSize 2MB + fields/parts 上限 | app.js:194, uploadController:115 |
+
+### 84.36 部署收尾（第 123~127 轮）
+
+- 部署两次失败的教训（写入流程规范）：
+  1. **部署运行期间不得提交**——脚本启动时记的 commit 与打包时的不一致，
+     产物名对不上会被拒（这次是正确行为：上传名字不符的包更糟）
+  2. **部署运行期间不得重建前端**（vite 先删 dist → e2e/部署的探活全部 ENOENT）
+- 最终部署：回归通过 + 4/4 完成
+- 生产终验：health true / sw.js 新戳（1797063080819）/ 门户构建
+  2026-12-12T08:11 / 测试库幂等索引齐 / 不变量全绿
