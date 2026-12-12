@@ -122,7 +122,12 @@ await Product.create(TestDataFactory.createProduct({
     login: 'e2e_partner',
     password: 'E2ePartner#2026',
     display_name: 'E2E 合作方',
-    is_active: true
+    is_active: true,
+    // 授信只读摘要夹具（第 131 轮）：非零值让 PO-1 能核对真实展示，
+    // PO-2 继续下单也顺带证明这些账面字段不会自动变成拒单规则。
+    credit_limit: 100000,
+    credit_used: 12500,
+    billing_cycle_days: 30
   })
   // 合作方下单必须选收货地址，这里直接备好一个默认地址
   await PartnerAddress.create({

@@ -132,7 +132,11 @@ describe('partnerCreditAdmin', () => {
 
   it('CR-7 合作方自助接口可读授信但无写入路径', async () => {
     const { Partner } = TestDatabase.getSequelize().models
-    const p = await Partner.create(TestDataFactory.createPartner({ credit_limit: 900 }))
+    const p = await Partner.create(TestDataFactory.createPartner({
+      credit_limit: 900,
+      credit_used: 100.25,
+      billing_cycle_days: 21
+    }))
 
     const login = await request(app).post('/api/partner/login').send({ login: p.login, password: 'Abcd1234' })
     expect(login.status).toBe(200)
@@ -140,9 +144,13 @@ describe('partnerCreditAdmin', () => {
 
     const me = await request(app).get('/api/partner/me').set('Authorization', `Bearer ${token}`)
     expect(me.status).toBe(200)
-    // 可读：合作方需要知道自己的额度与账期
-    expect(me.body.data.credit_limit).toBeDefined()
-    expect(me.body.data.billing_cycle_days).toBe(0)
+    // 可读：合作方需要知道自己的额度与账期；DECIMAL 保持字符串，避免前端误当账务数字运算
+    expect(me.body.data.credit_limit).toBe('900.00')
+    expect(me.body.data.credit_used).toBe('100.25')
+    expect(me.body.data.billing_cycle_days).toBe(21)
+    expect(typeof me.body.data.credit_limit).toBe('string')
+    expect(typeof me.body.data.credit_used).toBe('string')
+    expect(typeof me.body.data.billing_cycle_days).toBe('number')
 
     // 无写入：/api/partner 域不存在授信更新端点 —— 用错误方法探测
     const probe = await request(app).put('/api/partner/me')

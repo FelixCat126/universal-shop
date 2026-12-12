@@ -180,6 +180,15 @@ NPM_REGISTRY="${NPM_REGISTRY:-${DEPLOY_NPM_REGISTRY:-}}"
 #   （真因是 bcrypt 要从源码编译、而本机 CommandLineTools 缺 C++ 头文件）。
 #   失败时把 npm 调试日志的尾部打出来。
 npm_ci () {
+  # macOS 不让 node-pre-gyp 下载 bcrypt 预编译包（第 132 轮）：
+  # 它从 GitHub 拉包时**没有超时**，这次 TCP 建连后 2 小时无数据，部署一直
+  # 卡在 npm ci。源码编译只要几秒，而且本机 Xcode/CLT 本来就是构建前置条件；
+  # Linux 生产机仍按原路径使用预编译包，不额外要求编译工具链。
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    echo "   🧩 macOS：bcrypt 走本地源码编译（绕过无超时的 GitHub 预编译包下载）"
+    export npm_config_build_from_source=true
+  fi
+
   # macOS：CommandLineTools 的**默认** include 路径可能缺 C++ 头文件，但 SDK 里有（第 86 轮）。
   # 不显式指定的话原生模块（bcrypt）会编译失败 —— 而它的预编译包还要从 GitHub 下，
   # 网络一抖就退回源码编译，于是打包随机失败（这次部署就是这么挂的）。

@@ -154,8 +154,12 @@ describe('HW 健康探测按**总时长**截止（不是次数×间隔）', () =
     const r = runProbe(30, { failTimes: 0, delay: 1 })
     expect(r.status).toBe(0)
     expect(r.stdout).toMatch(/健康检查通过/)
-    expect(r.elapsedMs).toBeLessThan(3000)
+    // 严格判据是 curlCalls=1：第一次成功就返回，没有重试/等待循环。
+    // elapsedMs 还包含 spawn bash + source 整个部署脚本；全量回归高负载时
+    // 这部分单次可超过 3 秒（第 133 轮实测 3114ms），不是健康探测在等待。
+    // 保留 20 秒上界仅用于排除"白等完 30 秒窗口"的回潮，不把宿主机调度抖动判成产品 bug。
     expect(r.curlCalls).toBe(1)
+    expect(r.elapsedMs, '健康后不应等到 30 秒窗口结束').toBeLessThan(20000)
   }, 40000)
 })
 

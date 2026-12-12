@@ -31,9 +31,18 @@ async function loginToShop (page) {
 }
 
 test.describe('合作方订货', () => {
-  test('PO-1 合作方登录后进入商品页', async ({ page }) => {
+  test('PO-1 合作方登录后进入商品页并看到只读授信摘要', async ({ page }) => {
     await loginToShop(page)
     await expect(page.getByText('加入清单').first()).toBeVisible({ timeout: 20_000 })
+
+    const summary = page.getByTestId('partner-credit-summary')
+    await expect(summary).toBeVisible()
+    await expect(page.getByTestId('partner-credit-limit')).toHaveText('฿100000.00')
+    await expect(page.getByTestId('partner-credit-used')).toHaveText('฿12500.00')
+    await expect(page.getByTestId('partner-billing-cycle')).toHaveText('30 天')
+    await expect(summary).toContainText('不影响下单')
+    // 合作方只能看，不能在这里改额度或把账面字段当成下单开关
+    await expect(summary.locator('input, button, select, textarea')).toHaveCount(0)
   })
 
   test('PO-2 选品提交订单后订单列表可见', async ({ page, request }) => {

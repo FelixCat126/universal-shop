@@ -78,6 +78,17 @@ describe('部署脚本里的两类坏写法', () => {
     expect(src, '路径一致时必须带 --update-env reload').toMatch(/pm2 reload ecosystem\.config\.cjs --update-env/)
   })
 
+  it('DS-6 macOS 打包不让 node-pre-gyp 无限等待 GitHub 预编译包', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'package.sh'), 'utf8')
+    const npmCi = src.indexOf('if npm ci')
+    const darwin = src.indexOf('if [[ "$(uname -s)" == "Darwin" ]]')
+    const sourceFlag = src.indexOf('export npm_config_build_from_source=true')
+    expect(npmCi, '找不到 npm ci 调用').toBeGreaterThan(-1)
+    expect(darwin, 'macOS 必须在安装依赖前切到本地源码编译').toBeGreaterThan(-1)
+    expect(sourceFlag, '缺少 node-pre-gyp 的 build-from-source 开关').toBeGreaterThan(darwin)
+    expect(sourceFlag, '源码编译开关必须在 npm ci 之前生效').toBeLessThan(npmCi)
+  })
+
   it('DS-3 没有「$var 紧跟全角字符」（UTF-8 locale 下会被并进变量名，set -u 直接退出）', () => {
     // 不用 [^\x00-\x7F] 这种控制字符区间（eslint no-control-regex 会拦），
     // 改成「先找出 $var，再看它后面那个字符是不是非 ASCII」

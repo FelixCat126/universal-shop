@@ -1,5 +1,41 @@
 <template>
   <div class="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
+    <!--
+      授信只读摘要（第 131 轮）：管理员手工记账，不参与下单判断。
+      必须展示三个原始字段，不计算"可用额度"，避免让账面数字看起来像支付能力。
+    -->
+    <section
+      v-if="partnerStore.profile"
+      data-testid="partner-credit-summary"
+      aria-labelledby="partner-credit-title"
+      class="mb-4 rounded-xl border border-primary-100 bg-primary-50/60 px-3 py-3 sm:px-4 shadow-soft"
+    >
+      <div class="min-w-0">
+        <h2 id="partner-credit-title" class="text-sm font-semibold text-gray-900">{{ t('shop.creditTitle') }}</h2>
+        <p class="mt-0.5 text-xs leading-relaxed text-gray-500">{{ t('shop.creditReadonlyHint') }}</p>
+      </div>
+      <dl class="mt-3 grid grid-cols-3 gap-2 sm:gap-3">
+        <div class="min-w-0 rounded-lg bg-white/80 px-2.5 py-2">
+          <dt class="text-xs text-gray-500">{{ t('shop.creditLimit') }}</dt>
+          <dd data-testid="partner-credit-limit" class="mt-0.5 text-sm sm:text-base font-semibold text-gray-900 [overflow-wrap:anywhere]">
+            {{ creditMoney(partnerStore.profile.credit_limit) }}
+          </dd>
+        </div>
+        <div class="min-w-0 rounded-lg bg-white/80 px-2.5 py-2">
+          <dt class="text-xs text-gray-500">{{ t('shop.creditUsed') }}</dt>
+          <dd data-testid="partner-credit-used" class="mt-0.5 text-sm sm:text-base font-semibold text-gray-900 [overflow-wrap:anywhere]">
+            {{ creditMoney(partnerStore.profile.credit_used) }}
+          </dd>
+        </div>
+        <div class="min-w-0 rounded-lg bg-white/80 px-2.5 py-2">
+          <dt class="text-xs text-gray-500">{{ t('shop.billingCycle') }}</dt>
+          <dd data-testid="partner-billing-cycle" class="mt-0.5 text-sm sm:text-base font-semibold text-gray-900 [overflow-wrap:anywhere]">
+            {{ billingCycleLabel }}
+          </dd>
+        </div>
+      </dl>
+    </section>
+
     <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 lg:gap-6">
       <!-- 移动端：商品在上；lg 仍为左栏 -->
       <section class="lg:col-span-3 space-y-3 sm:space-y-4 order-1 lg:order-1">
@@ -435,6 +471,21 @@ function money (v) {
 function thbMoney (v) {
   return `฿${money(v)}`
 }
+
+// 财务字段"未知"不能显示成 0：0 是明确的仅现结/未使用，— 才表示资料还没带到。
+function creditMoney (v) {
+  if (v === null || v === undefined || v === '') return '—'
+  const n = Number(v)
+  return Number.isFinite(n) ? thbMoney(n) : '—'
+}
+
+const billingCycleLabel = computed(() => {
+  const raw = partnerStore.profile?.billing_cycle_days
+  if (raw === null || raw === undefined || raw === '') return '—'
+  const days = Number(raw)
+  if (!Number.isInteger(days) || days < 0) return '—'
+  return days === 0 ? t('shop.cashOnly') : t('shop.billingCycleDays', { days })
+})
 
 function imgUrl (p) {
   if (!p) return ''
