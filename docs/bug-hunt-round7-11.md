@@ -9814,3 +9814,59 @@ statistics/overview 4.7 → 9.5ms，仍远低于上限（含新的滞销子查�
 #### 待用户（不变）
 K2/K3（CDN、OSS AK）、K4（webhook）、K5（转发密码）、
 老戴账号密码是否已转交、授信字段业务规则。
+
+### 84.33 Safari/WebKit 兼容性首测 + 一个测试基建级发现（第 107 轮）
+
+**动机**：泰国市场 iOS 占比高，而所有 e2e 从来只跑过 Chromium。
+新增 `playwright.webkit.config.js`（mobile-safari + desktop-safari），
+钱路 spec（登录/购物车/结算/游客下单/改密链接/语言切换）跑 WebKit。
+
+**结果：26/28 过，2 个失败都不是产品 bug，但每一个都值得记录。**
+
+#### ① WebKit 拦截不了 localhost（测试基建局限）
+
+`page.route('**/api/orders', abort)` 在 WebKit 上**完全失效**——
+Playwright 在 WebKit 里的网络拦截走本地代理实现，
+而 WebKit 对 localhost/127.0.0.1 绕过代理 → 首次提交拦不到、直接成功。
+改用浏览器无关的模拟（initScript 给 XHR 打补丁）。
+
+**三个引擎差异（都实测）**：
+- send 里重复 open() → WebKit 弄坏**所有**请求（首页都不渲染）
+- 同步 abort() → WebKit 内部 fetch 未起航，abort 是**空操作**，请求反而成功
+- 正确姿势：`origSend()` 后 `setTimeout(() => this.abort(), 0)`
+
+#### ② addInitScript 只对**之后的导航**生效
+
+第一版把补丁注册在 openCheckout（已导航）之后 → 提交时补丁没装上 →
+两个浏览器上都假红。init 脚本必须在任何导航之前注册。
+
+#### ③ 最重要的发现：测试库**缺幂等唯一索引**（生产安全 ✓）
+
+重写后的测试在「发送后失败」语义下暴露：
+**同 user_id + 同幂等键的两份订单**在测试库里共存。
+
+排查（五个证据）：
+- 测试库 `pg_indexes`：orders 表上**没有** client_order_key 索引
+- 生产库：`uniq_orders_user_client_key`（部分唯一索引）**存在** ✓
+- 代码注释说该索引「由启动链 DDL 兜底（模型故意不声明）」
+  —— 这是**有意**的约定（避免与手工 DDL 重名双建）
+- 但测试库由 sequelize.sync 建表 → **永远不会跑 schemaEnsures** → 索引缺失
+- 于是「重试建两单」只在测试库里可能，**生产不可能**
+  （第二笔 INSERT 会撞 23505 → 进既有去重分支）
+
+修：该 spec 的 beforeAll 按生产定义在测试库补建索引
+（`CREATE UNIQUE INDEX IF NOT EXISTS ... WHERE client_order_key IS NOT NULL`），
+afterAll 清掉还原环境。此后测试走与生产**完全相同**的
+「23505 → 去重分支」路径，双浏览器 4/4 绿。
+
+#### ④ 顺带确认的产品行为（不是 bug，是设计）
+
+「响应丢失」场景（请求已到服务端、响应没回来）下重试：
+- 订单**只有一份**（去重命中）✓
+- 但**不会登录**：后端安全注释明文「复用既有账号时绝不发 token
+  （任何知道手机号的人都能触发复用，发 token = 交出账号会话）」
+  → 顾客被守卫弹到登录页，而临时密码他从未见过
+- 前端已有引导（accountReused 分支：用手机号+初始密码登录）；
+  初始密码丢失 → 找客服 → 管理端「密码重置链接」（第 77 轮）闭环
+- **是否要优化**（如去重响应带 order_no 让顾客至少看到订单号）
+  属产品决策，未擅动

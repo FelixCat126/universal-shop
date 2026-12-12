@@ -68,3 +68,7 @@ ssl/
 coverage/
 playwright-report/
 test-results/
+
+# WebKit 专项回归的输出（与主配置的 playwright-report / test-results 同理）
+playwright-report-webkit/
+test-results-webkit/
