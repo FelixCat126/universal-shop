@@ -9980,3 +9980,38 @@ strict-dynamic + nonce 的路径，属长期项。
 - 最终部署：回归通过 + 4/4 完成
 - 生产终验：health true / sw.js 新戳（1797063080819）/ 门户构建
   2026-12-12T08:11 / 测试库幂等索引齐 / 不变量全绿
+
+### 84.37 授信字段落地 + 测试账号清除（第 128~129 轮）
+
+**第 128 轮 —— 合作方授信：管理员后台记账口径**（业务规则由用户拍板）：
+
+授信三字段（`credit_limit` / `credit_used` / `billing_cycle_days`）自迁移建列
+以来一直是惰性的（第 84.30 ③ 遗留）。用户定死口径：**只有管理员后台手工
+修改**（运营记账数字），不自动占用/释放、无下单超限拦截。
+
+- 后端 `partnerAdminController`：create/update 支持 `credit_limit` /
+  `credit_used` / `billing_cycle_days`；校验：额度/已用 ≥0 且 ≤
+  DECIMAL(12,2) 上限、账期 0~365 整数、**used > limit 拒绝**（以合并后的
+  行状态判断——只改 used 时用行上现值兜底）；不传授信字段不触碰原值
+- 管理端 `Partners.vue`：列表加「授信（已用/额度 · N天账期）」列、
+  创建/编辑对话框加三个输入控件（前端 max 同步钳住）
+- 权限不变：挂在既有 `partners` 权限下（无需新增权限项）；
+  合作方自助接口**只读**（/me 可见自己的额度与账期，无写入端点）
+- 契约：routeSchemas 更新 POST/PUT schema → gen:openapi（types 无变化，
+  响应结构未动）
+- 护栏 `tests/api/partnerCreditAdmin.test.js`（CR-1~7）：
+  持久化 / used>limit 双路径拒 / 越界值拒 / 创建一并设授信 /
+  部分更新安全 / 自助接口只读探测
+- **反向验证**：撤掉 used>limit 检查 → CR-2/CR-5 红（已做，随后还原）
+
+**第 129 轮 —— 生产测试合作方账号清除**（用户确认）：
+
+老戴（`test`）/ 中戴（`test1`）确认为测试账号，生产库整体清除：
+
+- 删除前快照备份：`/root/backups/adhoc/laodai-partner-20261212.json`
+  （含订单行明细 JSON）
+- 事务内删除：4 个订单行 → 1 张合作方订单（PW17775391460172345，
+  2026-04-30 测试单）→ 1 个地址 → 2 个账号
+- 删除后生产库 partners = 0、partner_orders = 0（这两个是仅有的合作方
+  数据，第 73 轮"强制改密导致合作方端登不进去"的遗留就此消解）
+- K2~K5（CDN / OSS AK / webhook / 转发密码）：用户确认暂拿不到，搁置

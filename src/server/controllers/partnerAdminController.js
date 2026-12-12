@@ -69,6 +69,58 @@ function partnerOrderPhoneWithoutDuplicateName (contactName, contactPhone) {
   return p
 }
 
+// 授信额度字段上限：DECIMAL(12,2) 能存的最大值（整数部分 10 位）
+const CREDIT_MAX = 9999999999.99
+
+/**
+ * 授信字段解析（第 128 轮 —— 字段自迁移起一直是惰性的，业务规则定为
+ * 「只有管理员后台手工修改」：不自动占用/释放，无超限拒单，
+ * credit_used 是运营的记账数字）。
+ *
+ * 返回 { value?, error? }：字段未提供时返回 {}（不触碰原值）。
+ *   · credit_limit / credit_used：≥0 且 ≤ CREDIT_MAX 的数字
+ *   · billing_cycle_days：0~365 整数
+ *   · used > limit 视为录入错误直接 400（以"合并后"的行状态判断，
+ *     只改 used 不改 limit 时用行上的现值兜底）
+ */
+function resolveCreditFields (body, existing = null) {
+  const out = {}
+  const rawLimit = body.credit_limit
+  const rawUsed = body.credit_used
+  const rawCycle = body.billing_cycle_days
+
+  if (rawLimit !== undefined) {
+    const v = Number(rawLimit)
+    if (!Number.isFinite(v) || v < 0 || v > CREDIT_MAX) {
+      return { error: '授信额度必须是 0 ~ 9,999,999,999.99 的数字' }
+    }
+    out.credit_limit = v
+  }
+  if (rawUsed !== undefined) {
+    const v = Number(rawUsed)
+    if (!Number.isFinite(v) || v < 0 || v > CREDIT_MAX) {
+      return { error: '已用授信必须是 0 ~ 9,999,999,999.99 的数字' }
+    }
+    out.credit_used = v
+  }
+  if (rawCycle !== undefined) {
+    const v = Number(rawCycle)
+    if (!Number.isInteger(v) || v < 0 || v > 365) {
+      return { error: '账期天数必须是 0 ~ 365 的整数' }
+    }
+    out.billing_cycle_days = v
+  }
+
+  if (existing) {
+    const limit = out.credit_limit ?? Number(existing.credit_limit)
+    const used = out.credit_used ?? Number(existing.credit_used)
+    if (used > limit) {
+      return { error: '已用授信不能超过授信额度' }
+    }
+  }
+  return { value: out }
+}
+
 class PartnerAdminController {
   static async listPartners (req, res) {
     try {
@@ -137,6 +189,26 @@ class PartnerAdminController {
       const exists = await Partner.findOne({ where: { login } })
       if (exists) return res.status(400).json({ success: false, message: '登录名已存在' })
 
+      // 创建时也可以一并设授信（used 默认 0，无需传）—— used ≤ limit 在这里同步校验
+      const credit = resolveCreditFields({
+        credit_limit: req.body.credit_limit,
+        billing_cycle_days: req.body.billing_cycle_days
+      })
+      if (credit.error) {
+        return res.status(400).json({ success: false, message: credit.error })
+      }
+      const creditUsedRaw = req.body.credit_used
+      if (creditUsedRaw !== undefined) {
+        const checked = resolveCreditFields(
+          { credit_used: creditUsedRaw },
+          { credit_limit: credit.value.credit_limit ?? 0 }
+        )
+        if (checked.error) {
+          return res.status(400).json({ success: false, message: checked.error })
+        }
+        credit.value.credit_used = checked.value.credit_used
+      }
+
       const row = await Partner.create({
         login,
         password,
@@ -144,6 +216,7 @@ class PartnerAdminController {
         account_kind,
         discount_percent: Math.min(100, Math.max(0, discount_percent)),
         is_active,
+        ...credit.value,
         // 管理员设的是"初始口令"，合作方首次登录必须改成自己的
         must_reset_password: true
       })
@@ -181,6 +254,14 @@ class PartnerAdminController {
       if (req.body.is_active !== undefined) {
         row.is_active = Boolean(req.body.is_active)
       }
+
+      // 授信字段：管理员手工记账口径（第 128 轮）。
+      // used ≤ limit 的校验以**合并后的行状态**为准（resolveCreditFields 传 existing）。
+      const credit = resolveCreditFields(req.body, row)
+      if (credit.error) {
+        return res.status(400).json({ success: false, message: credit.error })
+      }
+      Object.assign(row, credit.value)
 
       await row.save()
       return res.json({ success: true, data: row.toSafeJSON() })

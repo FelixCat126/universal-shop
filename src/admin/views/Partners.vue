@@ -52,6 +52,21 @@
           </template>
           <template #default="{ row }">{{ formatNum(row.discount_percent) }}</template>
         </el-table-column>
+        <!--
+          授信（第 128 轮）：运营手工记账口径 —— 显示「已用 / 额度」，
+          额度为 0 表示仅现结。账期天数 0 也是现结。
+        -->
+        <el-table-column min-width="150" align="right">
+          <template #header>
+            <span class="partners-col-discount">{{ t('partnersMgmt.credit') }}</span>
+          </template>
+          <template #default="{ row }">
+            {{ formatNum(row.credit_used) }} / {{ formatNum(row.credit_limit) }}
+            <span v-if="Number(row.billing_cycle_days) > 0" class="text-xs text-gray-400">
+              · {{ t('partnersMgmt.billingCycleShort', { days: row.billing_cycle_days }) }}
+            </span>
+          </template>
+        </el-table-column>
         <el-table-column :label="t('partnersMgmt.active')" width="90">
           <template #default="{ row }">
             <el-tag :type="row.is_active ? 'success' : 'info'">{{ row.is_active ? t('partnersMgmt.active') : t('partnersMgmt.inactive') }}</el-tag>
@@ -115,6 +130,12 @@
         <el-form-item :label="t('partnersMgmt.discountPercent')">
           <el-input-number v-model="createForm.discount_percent" :min="0" :max="100" :step="1" controls-position="right" />
         </el-form-item>
+        <el-form-item :label="t('partnersMgmt.creditLimit')">
+          <el-input-number v-model="createForm.credit_limit" :min="0" :max="9999999999" :step="1000" controls-position="right" />
+        </el-form-item>
+        <el-form-item :label="t('partnersMgmt.billingCycleDays')">
+          <el-input-number v-model="createForm.billing_cycle_days" :min="0" :max="365" :step="1" controls-position="right" />
+        </el-form-item>
         <el-form-item :label="t('partnersMgmt.active')">
           <el-switch v-model="createForm.is_active" />
         </el-form-item>
@@ -141,6 +162,19 @@
         </el-form-item>
         <el-form-item :label="t('partnersMgmt.discountPercent')">
           <el-input-number v-model="editForm.discount_percent" :min="0" :max="100" :step="1" controls-position="right" />
+        </el-form-item>
+        <!--
+          授信（第 128 轮）：只有管理员后台手工修改 —— 不自动占用/释放。
+          已用授信超过额度时后端 400（前端同样拦一道，提示更快）。
+        -->
+        <el-form-item :label="t('partnersMgmt.creditLimit')">
+          <el-input-number v-model="editForm.credit_limit" :min="0" :max="9999999999" :step="1000" controls-position="right" />
+        </el-form-item>
+        <el-form-item :label="t('partnersMgmt.creditUsed')">
+          <el-input-number v-model="editForm.credit_used" :min="0" :max="editForm.credit_limit" :step="100" controls-position="right" />
+        </el-form-item>
+        <el-form-item :label="t('partnersMgmt.billingCycleDays')">
+          <el-input-number v-model="editForm.billing_cycle_days" :min="0" :max="365" :step="1" controls-position="right" />
         </el-form-item>
         <el-form-item :label="t('partnersMgmt.active')">
           <el-switch v-model="editForm.is_active" />
@@ -226,6 +260,8 @@ const createForm = reactive({
   display_name: '',
   account_kind: 'dealer',
   discount_percent: 0,
+  credit_limit: 0,
+  billing_cycle_days: 0,
   is_active: true
 })
 
@@ -233,6 +269,9 @@ const editForm = reactive({
   display_name: '',
   account_kind: 'dealer',
   discount_percent: 0,
+  credit_limit: 0,
+  credit_used: 0,
+  billing_cycle_days: 0,
   is_active: true
 })
 
@@ -332,6 +371,8 @@ function openCreate () {
   createForm.password = ''
   createForm.display_name = ''
   createForm.discount_percent = 0
+  createForm.credit_limit = 0
+  createForm.billing_cycle_days = 0
   createForm.account_kind = 'dealer'
   createForm.is_active = true
   createVisible.value = true
@@ -348,6 +389,8 @@ async function submitCreate () {
         display_name: createForm.display_name,
         account_kind: createForm.account_kind,
         discount_percent: createForm.discount_percent,
+        credit_limit: createForm.credit_limit,
+        billing_cycle_days: createForm.billing_cycle_days,
         is_active: createForm.is_active
       })
     })
@@ -371,6 +414,9 @@ function openEdit (row) {
   editForm.display_name = row.display_name || ''
   editForm.account_kind = row.account_kind === 'agent' ? 'agent' : 'dealer'
   editForm.discount_percent = formatNum(row.discount_percent)
+  editForm.credit_limit = formatNum(row.credit_limit)
+  editForm.credit_used = formatNum(row.credit_used)
+  editForm.billing_cycle_days = Number(row.billing_cycle_days) || 0
   editForm.is_active = !!row.is_active
   editVisible.value = true
 }
@@ -385,6 +431,9 @@ async function submitEdit () {
         display_name: editForm.display_name,
         account_kind: editForm.account_kind,
         discount_percent: editForm.discount_percent,
+        credit_limit: editForm.credit_limit,
+        credit_used: editForm.credit_used,
+        billing_cycle_days: editForm.billing_cycle_days,
         is_active: editForm.is_active
       })
     })

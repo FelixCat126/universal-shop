@@ -10560,6 +10560,18 @@
                   },
                   "is_active": {
                     "type": "boolean"
+                  },
+                  "credit_limit": {
+                    "type": "number",
+                    "description": "授信额度（THB，≥0；0 = 仅现结）"
+                  },
+                  "credit_used": {
+                    "type": "number",
+                    "description": "已用授信（THB，≥0，不得超过额度）"
+                  },
+                  "billing_cycle_days": {
+                    "type": "integer",
+                    "description": "账期天数（0~365；0 = 现结）"
                   }
                 },
                 "required": [
@@ -10772,6 +10784,18 @@
                   },
                   "is_active": {
                     "type": "boolean"
+                  },
+                  "credit_limit": {
+                    "type": "number",
+                    "description": "授信额度（THB，≥0；0 = 仅现结）"
+                  },
+                  "credit_used": {
+                    "type": "number",
+                    "description": "已用授信（THB，≥0，不得超过额度）"
+                  },
+                  "billing_cycle_days": {
+                    "type": "integer",
+                    "description": "账期天数（0~365；0 = 现结）"
                   }
                 }
               }

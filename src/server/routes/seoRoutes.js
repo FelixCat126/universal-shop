@@ -150,7 +150,7 @@ router.get('/sitemap.xml', async (req, res) => {
         'name',
         'updated_at',
         [Product.sequelize.literal(
-          `(SELECT COUNT(*) FROM products p WHERE p.category_id = "ProductCategory"."id" AND p.status = 'active' AND p.deleted_at IS NULL)`
+          '(SELECT COUNT(*) FROM products p WHERE p.category_id = "ProductCategory"."id" AND p.status = \'active\' AND p.deleted_at IS NULL)'
         ), 'product_count']
       ],
       order: [['sort_order', 'ASC'], ['id', 'ASC']],
