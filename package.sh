@@ -7,6 +7,19 @@
 
 set -e
 
+# 独立执行 package.sh 也会重装依赖、清理 dist，必须和部署互斥（第 130 轮）。
+# deploy-aliyun.sh 已持锁时会传入 DEPLOY_LOCK_HELD=1，由父流程统一释放。
+PKG_SELF_DIR_FOR_LOCK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ "${DEPLOY_LOCK_HELD:-0}" != "1" ]]; then
+  # shellcheck source=/dev/null
+  source "$PKG_SELF_DIR_FOR_LOCK/scripts/deploy-lock.sh"
+  acquire_deploy_lock
+  export DEPLOY_LOCK_HELD=1
+  trap release_deploy_lock EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+fi
+
 PROJECT_NAME="universal-shop"
 VERSION="$(node -p "require('./package.json').version" 2>/dev/null || echo "1.2.0")"
 # commit sha：产物名带上它，服务器上的 releases/<时间戳>-<sha>/ 一眼能对上版本，

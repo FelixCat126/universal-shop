@@ -10015,3 +10015,23 @@ strict-dynamic + nonce 的路径，属长期项。
 - 删除后生产库 partners = 0、partner_orders = 0（这两个是仅有的合作方
   数据，第 73 轮"强制改密导致合作方端登不进去"的遗留就此消解）
 - K2~K5（CDN / OSS AK / webhook / 转发密码）：用户确认暂拿不到，搁置
+
+### 84.38 部署互斥锁（第 130 轮）
+
+**真实事故**：上一轮残留的部署进程卡在 `npm ci`，又与第 128 轮发布并发。
+旧进程清理/重装 `node_modules`，新发布正在执行的 vitest 随即报
+`Cannot find package .../tinypool/index.js`，回归门禁正确中止了发布。
+这不是用例 flake，而是两个发布流程互相破坏运行环境。
+
+- 新增 `scripts/deploy-lock.sh`：用**原子 mkdir** 在仓库外持锁，兼容 macOS
+  / Linux，不依赖本机未装的 flock；锁目录放 `${TMPDIR:-/tmp}`，不触发
+  package.sh 的 dirty-tree 门禁
+- `deploy-aliyun.sh` 在读配置、回归、打包之前持锁；独立执行 `package.sh`
+  同样持锁；部署调用打包时以 `DEPLOY_LOCK_HELD=1` 表示同一流程，避免自锁
+- EXIT / INT / TERM 都释放；非持锁者不得释放别人的锁；异常残留锁**不自动
+  回收**，报告后由人核实，避免 stale-lock 回收竞态误删另一个新锁
+- 护栏 `tests/api/deployLock.test.js`（DL-1~5）：并发拒绝、两种退出释放、
+  非持锁者释放无效、残留锁不自动删、两个入口均在环境改动前接入；
+  语法门禁把新 shell 文件纳入 bash -n / 全角变量检查
+- **反向验证**：把原子 mkdir 改为允许已有目录重入 → DL-1 红（随后还原）
+- 三套回归：integration 105 + api（含新增护栏）+ vue 335 全绿；lint 0 error

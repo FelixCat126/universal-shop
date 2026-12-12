@@ -14,6 +14,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# 发布全程互斥（第 130 轮）：必须在读配置/跑回归/打包之前拿锁。
+# package.sh 通过 DEPLOY_LOCK_HELD 识别这是同一个发布流程，不重复申请。
+# shellcheck source=/dev/null
+source "$ROOT/scripts/deploy-lock.sh"
+acquire_deploy_lock
+export DEPLOY_LOCK_HELD=1
+trap release_deploy_lock EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 ENV_FILE="${DEPLOY_ENV_FILE:-$ROOT/deploy.env}"
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "❌ 未找到 $ENV_FILE"

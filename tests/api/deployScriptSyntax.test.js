@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 /** 允许用环境变量指向别处的脚本副本（反向验证时用 /tmp 里的副本） */
 const ROOT = process.env.DEPLOY_SCRIPTS_DIR ||
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const SCRIPTS = ['scripts/deploy-aliyun.sh', 'scripts/deploy-on-server.sh', 'package.sh']
+const SCRIPTS = ['scripts/deploy-aliyun.sh', 'scripts/deploy-on-server.sh', 'scripts/deploy-lock.sh', 'package.sh']
 
 describe('部署脚本语法（bash -n）', () => {
   for (const rel of SCRIPTS) {
