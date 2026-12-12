@@ -9926,3 +9926,36 @@ COD 下单成功 toast 现在带**订单号**（`order.submitSuccessNo`，三语
 ### D. 待用户（不变）
 
 授信字段业务规则（84.30 ③）、老戴账号密码、K2~K5。
+
+### 84.34 依赖 CVE 处置 + 安全头核查（第 114~115 轮）
+
+#### ① npm audit：8 个通告，逐一定性（无一运行时暴露）
+
+`npm audit --omit=dev`（官方源；本地镜像不实现 audit 端点）报 8 个
+（5 moderate / 3 high），逐一溯源：
+
+| 通告 | 链路 | 定性 |
+|---|---|---|
+| tar 3 个 high | bcrypt 的 @mapbox/node-pre-gyp（**装包工具**） | **构建期依赖**，运行时零暴露 |
+| unzipper high（Zip Slip） | exceljs 读取上传的 xlsx | 触发需要**管理员**上传恶意构造的 xlsx（认证后 + 魔数校验后） |
+| glob moderate | exceljs → archiver-utils | 同上链路，moderate |
+
+**为什么不用 `npm audit fix --force`**：npm 建议的"修复"是
+`exceljs 4.4.0 → 1.7.0` —— 大版本**倒退** 3 代，比漏洞本身危险得多。
+unzipper 是 exceljs 内部 pin 死的传递依赖，没有独立升级路径。
+
+**接受风险的理由（记录在案）**：唯一运行时触达路径是"已认证管理员
+上传恶意 xlsx"——管理员本身可信、上传有魔数校验、文件不对外分发。
+
+#### ② 安全响应头核查 —— 已完备，零改动
+
+生产实测（curl -I）确认在位：
+CSP（default-src 'self' + 白名单）、HSTS（1 年 + 子域）、
+COOP same-origin、CORP cross-origin、X-Content-Type-Options、
+X-Frame-Options、Referrer-Policy strict-origin-when-cross-origin、
+**Permissions-Policy**（camera/microphone/geolocation/usb/magnetometer/
+accelerometer/gyroscope/payment/fullscreen/autoplay 十项全禁/限）。
+
+无需改动。唯一遗留：CSP 的 `unsafe-eval`（echarts/element-plus/
+vue-i18n 内部 new Function 依赖）—— 代码注释已注明升级到
+strict-dynamic + nonce 的路径，属长期项。
