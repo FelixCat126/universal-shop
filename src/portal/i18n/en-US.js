@@ -368,6 +368,7 @@ export default {
     summary: 'Order Summary',
     submit: 'Submit Order',
     submitSuccess: 'Order submitted successfully!',
+    submitSuccessNo: 'Order submitted! Order no. {orderNo} (visible after login)',
     submitFailed: 'Order submission failed',
     submitFailedRetry: 'Order submission failed, please try again',
     total: 'Order Total',

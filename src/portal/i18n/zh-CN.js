@@ -368,6 +368,7 @@ export default {
     summary: '订单摘要',
     submit: '提交订单',
     submitSuccess: '订单提交成功！',
+    submitSuccessNo: '订单提交成功！订单号 {orderNo}（可登录后查看）',
     submitFailed: '订单提交失败',
     submitFailedRetry: '订单提交失败，请重试',
     total: '订单总计',

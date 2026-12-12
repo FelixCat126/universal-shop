@@ -1,47 +1,9 @@
 import { test, expect } from '@playwright/test'
-import { Client } from 'pg'
 import { acceptConsent } from './helpers/consent.js'
 
-/**
- * 幂等去重的**数据库层兜底**：生产库有部分唯一索引
- * `uniq_orders_user_client_key ON orders (user_id, client_order_key) WHERE client_order_key IS NOT NULL`
- * （由 schemaEnsures 启动链创建 —— 模型故意不声明，避免与手工 DDL 重名双建）。
- *
- * 测试库由 sequelize.sync 建表 → **不含这个索引** ——
- * 于是「同键重复提交」在测试里不会撞 23505、不会走去重分支，
- * 与生产的真实语义分叉（第 107 轮实测：重试建出两份订单）。
- *
- * 本 spec 依赖这个兜底（它测的就是「失败重试只建一单」），
- * 所以 beforeAll 按生产的定义在测试库补建，afterAll 清掉还原环境。
- */
-async function withTestDb (fn) {
-  const client = new Client({
-    connectionString:
-      process.env.DATABASE_URL_TEST || 'postgres://shop:shop@127.0.0.1:5432/shop_test'
-  })
-  await client.connect()
-  try {
-    return await fn(client)
-  } finally {
-    await client.end()
-  }
-}
-
-test.beforeAll(async () => {
-  await withTestDb((c) =>
-    c.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS uniq_orders_user_client_key_test
-        ON orders (user_id, client_order_key)
-        WHERE client_order_key IS NOT NULL
-    `)
-  )
-})
-
-test.afterAll(async () => {
-  await withTestDb((c) =>
-    c.query('DROP INDEX IF EXISTS uniq_orders_user_client_key_test')
-  )
-})
+// 幂等去重的数据库层兜底（生产 uniq_orders_user_client_key 部分唯一索引）
+// 由 e2e 服务器启动时补建（start-test-server.mjs，第 107 轮修复）——
+// 此前测试库缺这个索引，「失败重试建两单」这种生产不可能的行为会在 e2e 出现。
 
 test.beforeEach(async ({ page }) => {
   if (process.env.E2E_DEBUG) {

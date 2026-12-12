@@ -368,6 +368,7 @@ export default {
     summary: 'สรุปคำสั่งซื้อ',
     submit: 'ยืนยันคำสั่งซื้อ',
     submitSuccess: 'สั่งซื้อสำเร็จ!',
+    submitSuccessNo: 'สั่งซื้อสำเร็จ! เลขที่ {orderNo} (ดูได้หลังเข้าสู่ระบบ)',
     submitFailed: 'การสั่งซื้อล้มเหลว',
     submitFailedRetry: 'การสั่งซื้อล้มเหลว กรุณาลองใหม่อีกครั้ง',
     total: 'รวมทั้งหมด',

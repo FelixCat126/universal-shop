@@ -1,3 +1,4 @@
+import { Client } from 'pg'
 import { TestDatabase } from '../setup/test-database.js'
 import { seedTestBaseline } from '../setup/test-baseline.js'
 import { TestDataFactory } from '../factories/index.js'
@@ -39,6 +40,36 @@ process.env.LOG_FILE_LEVEL = process.env.LOG_FILE_LEVEL || 'error'
 await TestDatabase.initialize()
 await TestDatabase.syncModels()
 await TestDatabase.clearAllData()
+
+// 生产由 schemaEnsures 启动链创建的自定义唯一索引（幂等键兜底），
+// vitest 世界由 tests/setup/test-setup.js 显式补齐 prepareSchema ——
+// 但 e2e 世界此前只 sync 模型、从不跑 schemaEnsures（NODE_ENV=test 时
+// app.js 跳过整个 schema 阶段）→ 测试库缺 uniq_*_client_key 唯一索引，
+// 「同 user + 同幂等键重试建两单」这类生产不可能的行为在 e2e 里
+// 反而会出现（第 107 轮实测，guest-order 的重试断言因此失真）。
+//
+// 不能直接调 prepareSchema：它内部 describeTable 在多 schema 环境会
+// 中断（"more than one row returned by a subquery" —— 测试库残留着
+// 重复的 enum 类型）。这里只补**幂等键两个唯一索引**（生产语义的关键），
+// 用独立 pg 连接直连执行，不经过 sequelize 的 describeTable。
+const pgClient = new Client({
+  connectionString:
+    process.env.DATABASE_URL_TEST || 'postgres://shop:shop@127.0.0.1:5432/shop_test'
+})
+await pgClient.connect()
+await pgClient.query(`
+  CREATE UNIQUE INDEX IF NOT EXISTS uniq_orders_user_client_key
+    ON orders (user_id, client_order_key)
+    WHERE client_order_key IS NOT NULL
+`)
+await pgClient.query(`
+  CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_orders_partner_client_key
+    ON partner_orders (partner_id, client_order_key)
+    WHERE client_order_key IS NOT NULL
+`)
+await pgClient.end()
+console.log('✅ e2e 测试库已补齐幂等唯一索引（与生产 schemaEnsures 一致）')
+
 const baseline = await seedTestBaseline({ points_earn_rate: '0.01' })
 
 const { Product } = TestDatabase.getSequelize().models

@@ -1728,7 +1728,16 @@ const submitOrder = async () => {
         return
       }
 
-      showMessage(t('order.submitSuccess'), 'success')
+      // 带订单号（第 118 轮）：响应丢失后重试的场景里顾客可能**未登录**
+      // （重试命中去重时服务端按安全设计不发 token）—— 订单号是顾客
+      // 联系客服查询订单的唯一凭据，必须展示。
+      const orderNo = payload.order?.order_no
+      showMessage(
+        orderNo
+          ? t('order.submitSuccessNo', { orderNo })
+          : t('order.submitSuccess'),
+        'success'
+      )
       if (payload.autoRegistered && payload.user && payload.token) {
         // 同在线支付分支：setAuth 前清空游客购物车，避免登录合并把已下单商品塞回新账号
         await cartStore.clearCart()
