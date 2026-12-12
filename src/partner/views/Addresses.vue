@@ -140,6 +140,22 @@
               </div>
 
               <div class="rounded-xl bg-gray-50/80 border border-gray-100 px-3 py-3 space-y-1">
+                <div
+                  v-if="regionResolveError"
+                  data-testid="partner-region-resolve-error"
+                  role="alert"
+                  class="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800"
+                >
+                  <span>{{ t('addresses.regionLoadFailed') }}</span>
+                  <button
+                    type="button"
+                    data-testid="partner-region-retry"
+                    class="min-h-[44px] px-2 font-semibold text-amber-900 touch-manipulation"
+                    @click="retryRegionResolve"
+                  >
+                    {{ t('common.retry') }}
+                  </button>
+                </div>
                 <ThailandAddressSelector v-model="regionModel" @change="onRegionChange" />
               </div>
 
@@ -347,6 +363,9 @@ const regionModel = ref({
   subDistrict: null,
   postalCode: ''
 })
+const regionResolveError = ref(false)
+let regionResolveSeq = 0
+let regionResolveAddress = null
 
 const form = reactive({
   recipient_name: '',
@@ -392,6 +411,7 @@ function formatLines (a) {
 
 async function fetchJsonPath (path) {
   const res = await fetch(config.buildApiUrl(path.startsWith('/') ? path : `/${path}`))
+  if (!res.ok) throw new Error(`Region request failed: ${res.status}`)
   return res.json()
 }
 
@@ -462,6 +482,9 @@ async function load () {
 }
 
 function openCreate () {
+  regionResolveSeq++
+  regionResolveAddress = null
+  regionResolveError.value = false
   editOverlayDismissArmed.value = false
   editId.value = null
   dialog.value = true
@@ -480,10 +503,32 @@ function openCreate () {
   resetRegion()
 }
 
-async function openEdit (a) {
+async function resolveRegionForEdit (a) {
+  const seq = ++regionResolveSeq
+  regionResolveAddress = a
+  regionResolveError.value = false
+  try {
+    const model = await resolveSavedToRegionModel(a)
+    // 连续点两条地址时，旧请求不得覆盖后打开的表单。
+    if (seq !== regionResolveSeq || editId.value !== a.id) return
+    regionModel.value = model
+  } catch {
+    if (seq !== regionResolveSeq || editId.value !== a.id) return
+    // 辅助下拉失败是局部问题：保留原始表单文本，绝不能冒泡成整站 fatalError。
+    regionResolveError.value = true
+  }
+}
+
+function retryRegionResolve () {
+  const a = regionResolveAddress
+  if (a && editId.value === a.id) void resolveRegionForEdit(a)
+}
+
+function openEdit (a) {
   editOverlayDismissArmed.value = false
   editId.value = a.id
   dialog.value = true
+  regionResolveError.value = false
   Object.assign(form, {
     recipient_name: a.recipient_name,
     phone_country_code: normalizeCc(a.phone_country_code),
@@ -496,7 +541,7 @@ async function openEdit (a) {
     label: a.label || '',
     is_default: !!a.is_default
   })
-  regionModel.value = await resolveSavedToRegionModel(a)
+  void resolveRegionForEdit(a)
 }
 
 async function save () {

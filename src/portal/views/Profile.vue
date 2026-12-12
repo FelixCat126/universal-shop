@@ -827,7 +827,7 @@
     </div>
 
     <div v-if="showAddressModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div class="fixed inset-0 bg-black bg-opacity-50" @click="showAddressModal = false"></div>
+      <div class="fixed inset-0 bg-black bg-opacity-50" @click="closeAddressModal"></div>
       <div
         :ref="addressPanelRef"
         role="dialog"
@@ -942,7 +942,8 @@
           >
             <button
               type="button"
-              @click="showAddressModal = false"
+              @click="closeAddressModal"
+              :disabled="savingAddress"
               class="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
             >
               {{ t('common.cancel') }}
@@ -1042,7 +1043,7 @@ import api from '../api/index.js'
 import config from '../../config/index.js'
 import CountrySelector from '../components/CountrySelector.vue'
 import ThailandAddressSelector from '../components/ThailandAddressSelector.vue'
-import { validatePhoneI18n, formatPhoneDisplay } from '../utils/phoneValidation.js'
+import { validatePhoneI18n, normalizePhoneInput, formatPhoneDisplay } from '../utils/phoneValidation.js'
 import { useToast } from '../composables/useToast.js'
 import { useModalDialog } from '../composables/useModalDialog.js'
 import { describePasswordPolicyFailure } from '../utils/passwordPolicy.js'
@@ -1134,6 +1135,8 @@ watch(
 // 地址模态框状态
 const showAddressModal = ref(false)
 const editingAddress = ref(null)
+// 每次打开弹窗都换新序号，使上一次保存的迟到响应失效
+let addressModalSession = 0
 
 // 订单与时间筛选、滚动分页
 const formatMoneyThb = (n) => {
@@ -1533,7 +1536,7 @@ function openOnlinePayForOrder (order) {
  * 打开时聚焦第一个可聚焦元素、Esc 关闭、关闭后归还焦点。
  */
 const { panelRef: addressPanelRef } = useModalDialog(showAddressModal, () => {
-  showAddressModal.value = false
+  closeAddressModal()
 })
 /**
  * 改密弹窗（第 86 轮 · M4）：以前**没接** useModalDialog →
@@ -1602,6 +1605,8 @@ const reorder = async (order) => {
     let added = 0
     let skipped = 0
     for (const item of items) {
+      // 赠品是订单的附加行，不是正价购买记录；复购时不得再次加购
+      if (item.is_gift) { skipped++; continue }
       const product = item.product
       if (!product || product.status !== 'active') { skipped++; continue }
       const qty = Math.max(1, Number(item.quantity) || 1)
@@ -2032,10 +2037,22 @@ const loadAddresses = async () => {
 }
 
 // 地址管理方法
+const openAddressModal = () => {
+  addressModalSession += 1
+  // 新会话接管弹窗后，旧保存的 finally 不得再操作这个标志
+  savingAddress.value = false
+  showAddressModal.value = true
+}
+
+const closeAddressModal = () => {
+  if (savingAddress.value) return
+  showAddressModal.value = false
+}
+
 const handleAddAddress = () => {
   editingAddress.value = null
   resetAddressForm()
-  showAddressModal.value = true
+  openAddressModal()
 }
 
 // 处理地址国家变更
@@ -2115,7 +2132,7 @@ const editAddress = async (address) => {
     }
   }
   
-  showAddressModal.value = true
+  openAddressModal()
 }
 
 const resetAddressForm = () => {
@@ -2172,63 +2189,73 @@ const handleAddressRegionChange = (regionData) => {
 }
 
 const saveAddress = async () => {
+  if (savingAddress.value) return
+
+  // 基本表单验证
+  if (!addressForm.value.contact_name.trim()) {
+    showError(t('validation.contactNameRequired'))
+    return
+  }
+  if (!addressForm.value.contact_phone.trim()) {
+    showError(t('validation.contactPhoneRequired'))
+    return
+  }
+
+  // 验证手机号格式
+  const phoneValidation = validatePhoneI18n(addressForm.value.contact_phone, addressForm.value.contact_country_code, t)
+  if (!phoneValidation.isValid) {
+    showError(phoneValidation.message)
+    return
+  }
+  if (!addressForm.value.province.trim() || !addressForm.value.city.trim()) {
+    showError(t('profile.provinceAndCityRequired'))
+    return
+  }
+  if (!addressForm.value.detail_address.trim()) {
+    showError(t('validation.detailAddressRequired'))
+    return
+  }
+
+  // 请求期间允许旧弹窗被程序化替换，但旧响应不得影响新会话
+  const session = addressModalSession
+  const target = editingAddress.value
+  const payload = {
+    ...addressForm.value,
+    contact_phone: normalizePhoneInput(addressForm.value.contact_phone)
+  }
+  const fromCheckout = !target && route.query.from === 'checkout'
+  const isCurrentSave = () => session === addressModalSession && editingAddress.value === target
+  savingAddress.value = true
+
   try {
-    // 基本表单验证
-    if (!addressForm.value.contact_name.trim()) {
-      showError(t('validation.contactNameRequired'))
-      return
-    }
-    if (!addressForm.value.contact_phone.trim()) {
-      showError(t('validation.contactPhoneRequired'))
-      return
-    }
-    
-    // 验证手机号格式
-    const phoneValidation = validatePhoneI18n(addressForm.value.contact_phone, addressForm.value.contact_country_code, t)
-    if (!phoneValidation.isValid) {
-      showError(phoneValidation.message)
-      return
-    }
-    if (!addressForm.value.province.trim() || !addressForm.value.city.trim()) {
-      showError(t('profile.provinceAndCityRequired'))
-      return
-    }
-    if (!addressForm.value.detail_address.trim()) {
-      showError(t('validation.detailAddressRequired'))
-      return
-    }
+    const response = target
+      ? await updateAddress(target.id, payload)
+      : await addAddress(payload)
 
-    savingAddress.value = true
-    let response
-
-    if (editingAddress.value) {
-      // 编辑地址
-      response = await updateAddress(editingAddress.value.id, addressForm.value)
-    } else {
-      // 添加地址
-      response = await addAddress(addressForm.value)
-    }
+    if (!isCurrentSave()) return
 
     if (response.data.success) {
-      success(editingAddress.value ? t('profile.addressUpdated') : t('profile.addressAdded'))
+      success(target ? t('profile.addressUpdated') : t('profile.addressAdded'))
       showAddressModal.value = false
       await loadAddresses() // 重新加载地址列表
+      if (!isCurrentSave()) return
       /**
        * 从结算页过来新增地址的 → **自动跳回结算页**（第 46 轮）。
        * 结算页的文案「添加地址后将自动返回结算页面」一直承诺着这件事，
        * 但之前保存完只停在个人中心，用户得自己再点一次"返回"。
        */
-      if (!editingAddress.value && route.query.from === 'checkout') {
+      if (fromCheckout) {
         router.push('/checkout')
       }
     } else {
       showError(response.data.message || t('profile.saveAddressFailed'))
     }
   } catch (error) {
+    if (!isCurrentSave()) return
     console.error('保存地址失败:', error)
     showError(t('profile.saveAddressFailed'))
   } finally {
-    savingAddress.value = false
+    if (isCurrentSave()) savingAddress.value = false
   }
 }
 

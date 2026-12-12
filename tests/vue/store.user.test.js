@@ -87,6 +87,46 @@ describe('VS.store.user', () => {
     expect(u.isAuthenticated).toBe(false)
   })
 
+  it('US-5b A 验证在途时登录 B，A 的旧成功响应不得覆盖 B', async () => {
+    localStorage.setItem('token', 'tokenA')
+    localStorage.setItem('user', JSON.stringify({ id: 1, nickname: 'A' }))
+    let resolveVerify
+    api.get.mockImplementation(() => new Promise(resolve => { resolveVerify = resolve }))
+    const u = useUserStore()
+    const pending = u.checkAuth()
+
+    u.setAuth({ id: 2, nickname: 'B' }, 'tokenB')
+    resolveVerify({
+      data: { success: true, data: { user: { id: 1, nickname: 'A-verified' } } }
+    })
+    await pending
+
+    expect(u.token).toBe('tokenB')
+    expect(u.user).toEqual({ id: 2, nickname: 'B' })
+    expect(localStorage.getItem('token')).toBe('tokenB')
+    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ id: 2, nickname: 'B' })
+  })
+
+  it('US-5c A 验证在途时登录 B，A 的旧失败响应不得清除 B', async () => {
+    localStorage.setItem('token', 'tokenA')
+    localStorage.setItem('user', JSON.stringify({ id: 1, nickname: 'A' }))
+    let rejectVerify
+    api.get.mockImplementation(() => new Promise((resolve, reject) => { rejectVerify = reject }))
+    const u = useUserStore()
+    const pending = u.checkAuth()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    u.setAuth({ id: 2, nickname: 'B' }, 'tokenB')
+    rejectVerify(new Error('A token expired'))
+    await pending
+
+    expect(u.token).toBe('tokenB')
+    expect(u.user).toEqual({ id: 2, nickname: 'B' })
+    expect(localStorage.getItem('token')).toBe('tokenB')
+    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ id: 2, nickname: 'B' })
+    consoleError.mockRestore()
+  })
+
   it('US-6 login 成功 setAuth', async () => {
     api.post.mockResolvedValue({
       data: { success: true, data: { user: { id: 1, nickname: 'B' }, token: 'newTok' } }

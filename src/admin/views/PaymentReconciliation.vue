@@ -128,6 +128,7 @@
           v-model:page-size="pagination.pageSize"
           :page-sizes="[20, 50, 100]"
           :total="pagination.total"
+          :page-count="pagination.totalPages"
           layout="total, sizes, prev, pager, next, jumper"
           @size-change="load"
           @current-change="load"
@@ -268,7 +269,8 @@ const filters = reactive({ status: '', order_type: '', order_no: '' })
 const pagination = reactive({
   page: 1,
   pageSize: 20,
-  total: 0
+  total: 0,
+  totalPages: 1
 })
 
 const detailVisible = ref(false)
@@ -340,6 +342,7 @@ async function load () {
     const data = res.data?.data || {}
     rows.value = Array.isArray(data.records) ? data.records : []
     pagination.total = Number(data.total) || 0
+    pagination.totalPages = Number(data.totalPages) || Math.max(1, Math.ceil(pagination.total / pagination.pageSize))
   } catch (e) {
     if (seq !== reconciliationLoadSeq) return
     ElMessage.error(e?.response?.data?.message || t('reconciliation.loadFailed'))

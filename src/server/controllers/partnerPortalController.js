@@ -161,6 +161,23 @@ function mergePartnerOrderLineItems (items) {
   return [...m.entries()].map(([product_id, quantity]) => ({ product_id, quantity }))
 }
 
+/**
+ * 幂等只允许重放**同一份订单内容**（第 145 轮）。
+ * 同 key 改地址/备注/数量时返回旧单会把新清单静默吞掉，必须改成 409。
+ */
+function samePartnerOrderContent (order, { addressId, notes, items }) {
+  if (Number(order.partner_address_id) !== Number(addressId)) return false
+  if (String(order.notes ?? '') !== String(notes ?? '')) return false
+  const normalize = (rows) => rows
+    .map((row) => ({ product_id: Number(row.product_id), quantity: Number(row.quantity) }))
+    .sort((a, b) => a.product_id - b.product_id)
+  const expected = normalize(items)
+  const actual = normalize(order.items || [])
+  return expected.length === actual.length && expected.every((row, i) =>
+    row.product_id === actual[i].product_id && row.quantity === actual[i].quantity
+  )
+}
+
 class PartnerPortalController {
   static async login (req, res) {
     try {
@@ -720,6 +737,25 @@ class PartnerPortalController {
           partnerId: partnerRow.id
         })
         return res.status(409).json({ success: false, message: '重复提交检测异常，请重试' })
+      }
+      if (!samePartnerOrderContent(existing, {
+        addressId: partner_address_id,
+        notes,
+        items: mergedItems
+      })) {
+        AuditLog.logPartner({
+          partner: req.partnerFull || { id: req.partner?.partnerId },
+          event: 'partner_order.create.idempotent_conflict',
+          resource: 'partner_order',
+          resourceId: existing.id,
+          detail: { client_order_key: clientOrderKey },
+          req
+        }).catch(() => {})
+        return res.status(409).json({
+          success: false,
+          message: '首次提交的内容与当前清单不同，请核对已有订单后再提交',
+          code: 'IDEMPOTENCY_KEY_REUSED'
+        })
       }
       AuditLog.logPartner({
         partner: req.partnerFull || { id: req.partner?.partnerId },

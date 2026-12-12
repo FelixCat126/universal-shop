@@ -1,15 +1,15 @@
 # 测试用例数（自动生成，勿手改）
 
-> 由 scripts/docs/gen-test-counts.mjs 生成于 2026-12-12T12:18:13.924Z。
+> 由 scripts/docs/gen-test-counts.mjs 生成于 2026-12-12T14:58:21.406Z。
 > 数字是**静态口径**（源码里的用例定义），任何机器上跑都一样。
 
 | 类别 | 路径 | 定义数 | 执行数 | 文件数 | 备注 |
 |---|---|---|---|---|---|
-| 接口 / 单元 | `tests/api/**` | 1686 | 1686 | 240 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
+| 接口 / 单元 | `tests/api/**` | 1696 | 1696 | 240 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
 | 集成（并发 / 跨端） | `tests/integration/**` | 105 | 105 | 13 | Vitest + 真实 PG |
-| 前端单元 | `tests/vue/**` | 307 | 307 | 57 | Vitest + happy-dom（vitest.vue.config.js） |
-| E2E | `tests/e2e/**` | 137 | 274 | 50 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
-| **合计** | | **2235** | **2372** | **360** | |
+| 前端单元 | `tests/vue/**` | 341 | 341 | 66 | Vitest + happy-dom（vitest.vue.config.js） |
+| E2E | `tests/e2e/**` | 144 | 288 | 50 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
+| **合计** | | **2286** | **2430** | **369** | |
 
 ## 两个口径（别再混着引用）
 

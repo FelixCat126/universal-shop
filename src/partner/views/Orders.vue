@@ -168,8 +168,22 @@
       </li>
     </ul>
 
-    <div v-if="loadingMore" class="flex justify-center py-4 text-sm text-gray-500">
-      {{ t('orders.loadingMore') }}
+    <div
+      v-if="rows.length && hasMore"
+      ref="sentinelRef"
+      data-testid="partner-order-sentinel"
+      class="flex justify-center py-4"
+    >
+      <span v-if="loadingMore" class="text-sm text-gray-500">{{ t('orders.loadingMore') }}</span>
+      <button
+        v-else
+        type="button"
+        data-testid="partner-load-more"
+        class="min-h-[44px] px-5 rounded-lg border border-primary-200 bg-white text-primary-700 font-medium touch-manipulation"
+        @click="loadNextPage"
+      >
+        {{ t('orders.loadMore') }}
+      </button>
     </div>
     <div v-else-if="rows.length && !hasMore" class="text-center py-3 text-xs text-gray-400">
       {{ t('orders.allLoaded') }}
@@ -421,7 +435,8 @@ function disconnectIo () {
 function setupIo () {
   disconnectIo()
   const el = sentinelRef.value
-  if (!el) return
+  // 老 WebView 没有 IntersectionObserver 时，保留可见的「加载更多」按钮兜底。
+  if (!el || typeof IntersectionObserver === 'undefined') return
   io = new IntersectionObserver(
     (entries) => {
       const hit = entries.some((e) => e.isIntersecting)
@@ -447,8 +462,8 @@ function setupIo () {
 let orderLoadSeq = 0
 
 /**
- * @returns {Promise<boolean>} 本页是否**成功**取回。
- * 调用方据此回滚页码 —— 失败时页码必须退回去，否则那一页永远看不到。
+ * @returns {Promise<'success'|'failed'|'stale'>}
+ * 只有当前请求的真实网络失败才允许调用方回滚页码；过期响应不能改新会话状态。
  */
 async function fetchOrders (append) {
   if (!filterFrom.value || !filterTo.value) {
@@ -477,40 +492,45 @@ async function fetchOrders (append) {
     if (reqStatus) q.set('status', reqStatus)
     const res = await partnerStore.api(`/orders?${q}`)
     const json = await res.json()
+    // 先判过期，再处理 success：旧失败也不能清空新列表或弹过时错误。
+    if (reqSeq !== orderLoadSeq) return 'stale'
+    if (filterFrom.value !== reqFrom || filterTo.value !== reqTo) return 'stale'
+    if (filterStatus.value !== reqStatus) return 'stale'
     if (!json.success) {
       toast.error(json.message || t('common.error'))
       if (!append) {
         rows.value = []
         total.value = 0
       }
-      return false
+      return 'failed'
     }
-    // 过期响应直接丢弃：既防止旧结果覆盖新筛选，也防止旧页被追加到新列表
-    if (reqSeq !== orderLoadSeq) return false
-    if (filterFrom.value !== reqFrom || filterTo.value !== reqTo) return false
-    if (filterStatus.value !== reqStatus) return false
     const list = json.data.orders || []
     total.value = json.data.pagination?.total ?? 0
     if (append) rows.value = rows.value.concat(list)
     else rows.value = list
-    return true
+    return 'success'
   } catch {
+    if (reqSeq !== orderLoadSeq) return 'stale'
     toast.error(t('common.error'))
     if (!append) {
       rows.value = []
       total.value = 0
     }
-    return false
+    return 'failed'
   } finally {
-    if (append) loadingMore.value = false
-    else loading.value = false
-    await nextTick()
-    setupIo()
+    if (reqSeq === orderLoadSeq) {
+      if (append) loadingMore.value = false
+      else loading.value = false
+      await nextTick()
+      setupIo()
+    }
   }
 }
 
 async function loadFirstPage () {
   page.value = 1
+  // 新首页取代任何在途追加；旧追加的 finally 不得再动新会话的 loading 状态。
+  loadingMore.value = false
   await fetchOrders(false)
   await nextTick()
   await fillShortViewport()
@@ -518,14 +538,15 @@ async function loadFirstPage () {
 
 async function loadNextPage () {
   if (!hasMore.value || loading.value || loadingMore.value) return
-  page.value += 1
+  const targetPage = page.value + 1
+  page.value = targetPage
   /**
-   * 失败必须**回滚页码**。
-   * 之前页码只加不回退：网络抖动一次 → 页码停在 2 → 下次滚动直接取第 3 页
-   * → **第 2 页的订单永久缺失**（再也不会补回来，列表看起来少了单）。
+   * 只有当前请求真实失败才回滚；stale 表示支付成功/筛选刷新已开启新会话，
+   * 此时把新首页 page=1 减成 0 会让下次重复追加第一页（第 147 轮竞态）。
    */
-  const ok = await fetchOrders(true)
-  if (!ok) page.value -= 1
+  const status = await fetchOrders(true)
+  if (status === 'failed' && page.value === targetPage) page.value = targetPage - 1
+  if (status === 'stale') return
   await nextTick()
   await fillShortViewport()
 }
@@ -538,10 +559,12 @@ async function fillShortViewport () {
     if (!el) break
     const r = el.getBoundingClientRect()
     if (r.top > window.innerHeight + 200) break
-    page.value += 1
-    const ok = await fetchOrders(true)
-    if (!ok) {
-      page.value -= 1
+    const targetPage = page.value + 1
+    page.value = targetPage
+    const status = await fetchOrders(true)
+    if (status === 'stale') break
+    if (status === 'failed') {
+      if (page.value === targetPage) page.value = targetPage - 1
       break
     }
     await nextTick()

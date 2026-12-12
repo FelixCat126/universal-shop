@@ -1,4 +1,5 @@
 import fs from 'fs'
+import fsPromises from 'node:fs/promises'
 import { Op } from 'sequelize'
 import ExportJob from '../models/ExportJob.js'
 import {
@@ -249,7 +250,7 @@ class ExportJobController {
         return res.status(409).json({ success: false, message: '任务进行中，无法删除' })
       }
       if (job.file_path) {
-        await fs.unlink(job.file_path).catch(() => {})
+        await fsPromises.unlink(job.file_path).catch(() => {})
       }
       await job.destroy()
       return res.json({ success: true, message: '已删除' })

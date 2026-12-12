@@ -30,6 +30,14 @@ async function loginToShop (page) {
   await page.waitForURL(/\/shop/, { timeout: 30_000 })
 }
 
+async function partnerRequestToken (request) {
+  const login = await request.post('/api/partner/login', {
+    data: { login: PARTNER_LOGIN, password: PARTNER_PASS }
+  })
+  expect(login.status()).toBe(200)
+  return (await login.json()).data.token
+}
+
 test.describe('合作方订货', () => {
   test('PO-1 合作方登录后进入商品页并看到只读授信摘要', async ({ page }) => {
     await loginToShop(page)
@@ -103,5 +111,168 @@ test.describe('合作方订货', () => {
       // 清理放在**最后**：订单提交时要商品还在（提前删了会下单失败）
       await cleanupPartnerFixtureProduct(request, token, fixtureId)
     }
+  }, 120_000)
+
+  test('PO-5 /me 失败隐藏旧授信，重试成功显示新值', async ({ page, request }) => {
+    const token = await partnerRequestToken(request)
+    await page.addInitScript(({ authToken }) => {
+      localStorage.setItem('partner_token', authToken)
+      localStorage.setItem('partner_profile', JSON.stringify({
+        id: 1,
+        account_kind: 'dealer',
+        credit_limit: '999.00',
+        credit_used: '1.00',
+        billing_cycle_days: 1
+      }))
+    }, { authToken: token })
+    const pattern = '**/api/partner/me'
+    await page.route(pattern, (route) => route.abort())
+    await page.goto('/partner/shop')
+    await expect(page.getByTestId('partner-profile-stale')).toBeVisible()
+    await expect(page.getByTestId('partner-credit-limit')).toHaveCount(0)
+    await expect(page.getByText('฿999.00')).toHaveCount(0)
+
+    await page.unroute(pattern)
+    await page.getByTestId('partner-profile-retry').click()
+    await expect(page.getByTestId('partner-profile-stale')).toHaveCount(0)
+    await expect(page.getByTestId('partner-credit-limit')).toHaveText('฿100000.00')
+  })
+
+  test('PO-4 行政区加载失败只局部提示，地址草稿保留且可重试', async ({ page, request }) => {
+    const token = await partnerRequestToken(request)
+    const auth = { Authorization: `Bearer ${token}` }
+    const listRes = await request.get('/api/partner/addresses', { headers: auth })
+    const address = (await listRes.json()).data[0]
+    await request.put(`/api/partner/addresses/${address.id}`, {
+      headers: auth,
+      data: { province: 'Bangkok', city: 'Bangkok', district: 'Pathum Wan', postal_code: '10400' }
+    })
+
+    await loginToShop(page)
+    const pattern = '**/api/administrative-regions/provinces?*'
+    await page.route(pattern, (route) => route.abort())
+    await page.goto('/partner/addresses')
+    await page.getByRole('button', { name: '编辑', exact: true }).first().click()
+    await expect(page.getByTestId('partner-region-resolve-error')).toBeVisible()
+    await expect(page.getByTestId('partner-fatal-error')).toHaveCount(0)
+    await expect(page.locator('input[autocomplete="name"]')).toHaveValue('E2E 收货人')
+    await expect(page.locator('textarea[required]')).toHaveValue('E2E Test Road 123, Bangkok')
+
+    await page.unroute(pattern)
+    await page.getByTestId('partner-region-retry').click()
+    await expect(page.getByTestId('partner-region-resolve-error')).toHaveCount(0)
+    await expect(page.locator('input[autocomplete="name"]')).toHaveValue('E2E 收货人')
+  })
+
+  test('PO-3 第 6 笔订单可通过加载更多入口到达（无 IntersectionObserver 也可）', async ({ page, request }) => {
+    const token = await partnerRequestToken(request)
+    const auth = { Authorization: `Bearer ${token}` }
+
+    const [addrRes, prodRes] = await Promise.all([
+      request.get('/api/partner/addresses', { headers: auth }),
+      request.get('/api/partner/products?pageSize=100', { headers: auth })
+    ])
+    const addrJson = await addrRes.json()
+    const prodJson = await prodRes.json()
+    const addressId = addrJson.data?.[0]?.id
+    const seeded = (prodJson.data?.products || []).find((row) => row.name === 'E2E 测试商品')
+    expect(addressId).toBeTruthy()
+    expect(seeded).toBeTruthy()
+
+    const orderNos = []
+    for (let i = 0; i < 6; i++) {
+      const res = await request.post('/api/partner/orders', {
+        headers: auth,
+        data: {
+          partner_address_id: addressId,
+          items: [{ product_id: seeded.id, quantity: 50 }],
+          client_order_key: `PO3-${Date.now()}-${i}`
+        }
+      })
+      expect(res.status()).toBe(201)
+      orderNos.push((await res.json()).data.order_no)
+    }
+
+    await page.addInitScript(() => { window.IntersectionObserver = undefined })
+    await loginToShop(page)
+    await page.setViewportSize({ width: 390, height: 400 })
+    await page.goto('/partner/orders')
+    const more = page.getByTestId('partner-load-more')
+    await more.scrollIntoViewIfNeeded()
+    await expect(more).toBeVisible()
+    await more.click()
+    await expect(page.getByText(orderNos[0], { exact: true })).toBeVisible()
+  }, 120_000)
+
+  test('PO-6 追加在途时刷新首页：旧响应不得把新页码回滚到 0 或重复追加', async ({ page, request }) => {
+    const token = await partnerRequestToken(request)
+    const auth = { Authorization: `Bearer ${token}` }
+    const [addrRes, prodRes] = await Promise.all([
+      request.get('/api/partner/addresses', { headers: auth }),
+      request.get('/api/partner/products?pageSize=100', { headers: auth })
+    ])
+    const addressId = (await addrRes.json()).data?.[0]?.id
+    const seeded = ((await prodRes.json()).data?.products || []).find((row) => row.name === 'E2E 测试商品')
+    const orderNos = []
+    for (let i = 0; i < 6; i++) {
+      const res = await request.post('/api/partner/orders', {
+        headers: auth,
+        data: {
+          partner_address_id: addressId,
+          items: [{ product_id: seeded.id, quantity: 50 }],
+          client_order_key: `PO6-${Date.now()}-${i}`
+        }
+      })
+      expect(res.status()).toBe(201)
+      orderNos.push((await res.json()).data.order_no)
+    }
+
+    const requestedPages = []
+    let releasePage2
+    let markPage2Seen
+    const page2Seen = new Promise((resolve) => { markPage2Seen = resolve })
+    page.on('request', (req) => {
+      const url = new URL(req.url())
+      if (url.pathname === '/api/partner/orders') requestedPages.push(url.searchParams.get('page') || '1')
+    })
+    await page.addInitScript(() => { window.IntersectionObserver = undefined })
+    await loginToShop(page)
+    await page.setViewportSize({ width: 390, height: 400 })
+    const deferredPageTwo = (url) => url.pathname === '/api/partner/orders' && url.searchParams.get('page') === '2'
+    let deferredCount = 0
+    await page.route(deferredPageTwo, async (route) => {
+      if (deferredCount++ === 0) {
+        markPage2Seen()
+        await new Promise((resolve) => { releasePage2 = resolve })
+      }
+      await route.continue()
+    })
+    await page.goto('/partner/orders')
+    const more = page.getByTestId('partner-load-more')
+    await more.scrollIntoViewIfNeeded()
+    await more.click()
+    await page2Seen
+
+    // 支付成功会走同一个 loadFirstPage；直接驱动刷新处理器模拟这条程序化入口。
+    const refresh = page.getByRole('button', { name: '刷新', exact: true })
+    await refresh.evaluate((el) => el.removeAttribute('disabled'))
+    const refreshedFirstPage = page.waitForResponse((res) => {
+      const url = new URL(res.url())
+      return url.pathname === '/api/partner/orders' && (url.searchParams.get('page') || '1') === '1'
+    })
+    await refresh.click()
+    const refreshedResponse = await refreshedFirstPage
+    await refreshedResponse.finished()
+    await expect(refresh).toBeEnabled()
+    await expect(page.getByTestId('partner-load-more')).toBeVisible()
+    releasePage2()
+    await page.waitForTimeout(200)
+    expect(requestedPages).not.toContain('0')
+
+    await page.getByTestId('partner-load-more').click()
+    await expect(page.getByText(orderNos[0], { exact: true })).toBeVisible()
+    const visibleOrderNos = await page.locator('p.font-mono').allTextContents()
+    expect(new Set(visibleOrderNos).size).toBe(visibleOrderNos.length)
+    expect(requestedPages).not.toContain('0')
   }, 120_000)
 })

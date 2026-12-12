@@ -10,6 +10,7 @@ import { logger } from '../utils/logger.js'
 import { parseId } from '../utils/params.js'
 import { withDeadlockRetry } from '../utils/dbRetry.js'
 import { httpError } from '../utils/httpError.js'
+import { resolvePagination } from '../utils/pagination.js'
 import { notifyUser } from '../services/notificationService.js'
 import { sendAfterSaleReviewedSms, getBusinessSmsPolicy, SMS_EVENTS } from '../services/smsService.js'
 
@@ -136,13 +137,25 @@ class AfterSaleController {
     try {
       const status = req.query.status
       const where = status ? { status } : {}
-      const rows = await AfterSale.findAll({
+      const { page, pageSize, limit, offset } = resolvePagination(req.query)
+      const { count, rows } = await AfterSale.findAndCountAll({
         where,
         include: [{ model: Order, as: 'order', attributes: ['id', 'order_no', 'status'] }],
-        order: [['created_at', 'DESC']],
-        limit: 200
+        order: [['created_at', 'DESC'], ['id', 'DESC']],
+        limit,
+        offset,
+        distinct: true
       })
-      return res.json({ success: true, data: rows })
+      return res.json({
+        success: true,
+        data: rows,
+        pagination: {
+          total: count,
+          page,
+          pageSize,
+          totalPages: Math.ceil(count / pageSize) || 0
+        }
+      })
     } catch (error) {
       logger.error('读取售后管理列表失败', { err: error?.message, stack: error?.stack })
       return res.status(500).json({ success: false, message: '读取售后列表失败', code: 'INTERNAL_SERVER_ERROR' })

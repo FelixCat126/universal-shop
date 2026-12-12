@@ -373,6 +373,7 @@
             :background="true"
             layout="total, sizes, prev, pager, next, jumper"
             :total="pagination.total"
+            :page-count="pagination.totalPages"
             @size-change="handleSizeChange"
             @current-change="handleCurrentChange"
           />
@@ -884,6 +885,13 @@ const applyBulkStatus = async () => {
     if (!ids.length) ElMessage.warning(t('orders.bulkNoSelection'))
     return
   }
+  if (bulkNeedsTracking.value && bulkTrackingLines.value.length > 0 &&
+    bulkSelectedInViewOrder.value.length !== ids.length) {
+    // 跨页保留勾选时，当前页 orders 不一定含有全部所选行。
+    // 宁可整批阻止，也不能把可见行拼成 assignments 后只更新其中一部分。
+    ElMessage.warning(t('orders.bulkSelectionDataMissing'))
+    return
+  }
   if (!bulkTrackingValid.value) {
     ElMessage.warning(t('orders.bulkTrackingMismatch', {
       need: bulkSelectedInViewOrder.value.length,
@@ -904,12 +912,17 @@ const applyBulkStatus = async () => {
 
   bulkActing.value = true
   try {
-    // 逐单带物流单号（按 id 指定，不靠顺序）
-    const assignments = bulkNeedsTracking.value
+    // 只有实际填了单号才逐单发送。留空代表“保留原单号，稍后补录”，
+    // 不能发送空串 assignments / tracking_number 把 shipped 时保存的单号清掉。
+    const assignments = bulkNeedsTracking.value && bulkTrackingLines.value.length > 0
       ? bulkTrackingPreview.value.map(p => ({ id: p.id, tracking_number: p.tracking_number }))
-      : undefined
+      : null
 
-    const res = await bulkUpdateOrderStatus(ids, status, assignments ? { assignments } : undefined)
+    const res = await bulkUpdateOrderStatus(
+      ids,
+      status,
+      assignments ? { assignments } : undefined
+    )
     const payload = res?.data
     if (!payload?.success) {
       ElMessage.error(payload?.message || t('common.error'))

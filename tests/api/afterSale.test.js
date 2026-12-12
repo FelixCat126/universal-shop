@@ -183,4 +183,42 @@ describe('AfterSale', () => {
       .set('Authorization', `Bearer ${superAdmin}`)
     expect(allowed.status).toBe(200)
   })
+
+  it('AS-7 管理列表真实分页：data 仍是数组，顶层 total 不受当前页条数影响', async () => {
+    await seedSystemConfigBaseline()
+    const user = await makeUser()
+    const { AfterSale, Product, ProductCategory } = models()
+    const cat = await ProductCategory.create({ name: 'cat', sort_order: 1 })
+    const product = await Product.create(TestDataFactory.createProduct({ stock: 10, price: 100, category_id: cat.id }))
+    const { order } = await createOrderFor(user, product)
+    const now = Date.now()
+    await AfterSale.bulkCreate(Array.from({ length: 25 }, (_, index) => ({
+      order_id: order.id,
+      user_id: user.id,
+      type: 'refund',
+      reason: `分页原因 ${index}`,
+      status: index < 15 ? 'pending' : 'rejected',
+      created_at: new Date(now - index * 1000),
+      updated_at: new Date(now - index * 1000)
+    })))
+    const admin = await adminToken()
+
+    const page2 = await request(app).get('/api/admin/after-sales?page=2&pageSize=10')
+      .set('Authorization', `Bearer ${admin}`)
+    expect(page2.status).toBe(200)
+    expect(Array.isArray(page2.body.data)).toBe(true)
+    expect(page2.body.data).toHaveLength(10)
+    expect(page2.body.pagination).toEqual({ total: 25, page: 2, pageSize: 10, totalPages: 3 })
+
+    const page3 = await request(app).get('/api/admin/after-sales?page=3&pageSize=10')
+      .set('Authorization', `Bearer ${admin}`)
+    expect(page3.body.data).toHaveLength(5)
+    expect(page3.body.pagination.total).toBe(25)
+
+    const filtered = await request(app).get('/api/admin/after-sales?status=pending&page=2&pageSize=10')
+      .set('Authorization', `Bearer ${admin}`)
+    expect(filtered.body.data).toHaveLength(5)
+    expect(filtered.body.data.every(row => row.status === 'pending')).toBe(true)
+    expect(filtered.body.pagination).toEqual({ total: 15, page: 2, pageSize: 10, totalPages: 2 })
+  })
 })

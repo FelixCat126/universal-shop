@@ -14,11 +14,11 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import request from 'supertest'
 import express from 'express'
+import { UniqueConstraintError } from 'sequelize'
 import app from '@server/app.js'
-import { errorHandler, notFoundHandler, ApiError } from '@server/middlewares/errorHandler.js'
+import { errorHandler, ApiError } from '@server/middlewares/errorHandler.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-import { TestDataFactory } from '../factories/index.js'
 import { _clearAuthCacheForTests } from '@server/middlewares/authMiddleware.js'
 
 beforeEach(async () => {
@@ -83,6 +83,17 @@ describe('P4-Supplement.errorHandler', () => {
       code: 'TEST_CODE'
     })
     expect(res.body.timestamp).toBeDefined()
+  })
+
+  it('E-16 UniqueConstraintError 必须先于父 ValidationError 命中 409', async () => {
+    const t = express()
+    t.get('/unique', (req, res, next) => {
+      next(new UniqueConstraintError({ errors: [{ path: 'email', message: 'email must be unique' }] }))
+    })
+    t.use(errorHandler)
+    const res = await request(t).get('/unique')
+    expect(res.status).toBe(409)
+    expect(res.body.code).toBe('UNIQUE_CONSTRAINT_ERROR')
   })
 
   it('E-7 JsonWebTokenError → 401 INVALID_TOKEN', async () => {

@@ -102,6 +102,34 @@ describe('管理端入参边界', () => {
     expect(bad, '错误提示不可读：\n' + bad.join('\n')).toEqual([])
   })
 
+  it('IB-5 营销字段对齐 DECIMAL/INT4 上界，科学计数越界也只能 400', async () => {
+    const cases = [
+      {
+        label: '券面额 DECIMAL 越界', model: 'CouponTemplate', url: '/api/admin/coupon-templates',
+        body: { name: 'overflow', amount: '1e8', min_spend: 0 }
+      },
+      {
+        label: '券总量 INT4 越界', model: 'CouponTemplate', url: '/api/admin/coupon-templates',
+        body: { name: 'overflow-int', amount: 1, min_spend: 0, total: 2147483648 }
+      },
+      {
+        label: '促销优先级 INT4 越界', model: 'Promotion', url: '/api/admin/promotions',
+        body: { name: 'overflow', type: 'threshold', rules: { tiers: [{ min: 2, off: 1 }] }, priority: 2147483648 }
+      },
+      {
+        label: '组合包价格 DECIMAL 越界', model: 'Bundle', url: '/api/admin/bundles',
+        body: { name: 'overflow', price: '1e8', items: [{ product_id: productId, quantity: 1 }] }
+      }
+    ]
+    for (const c of cases) {
+      const res = await request(app).post(c.url)
+        .set('Authorization', `Bearer ${token}`)
+        .send(c.body)
+      expect(res.status, c.label).toBe(400)
+      expect(await models()[c.model].count(), `${c.label} 不得落库`).toBe(0)
+    }
+  })
+
   it('IB-3 翻译层：PG 错误码 → 400；未知错误仍走 500', () => {
     // 超长
     const tooLong = translateDbInputError({ parent: { code: '22001' }, message: 'value too long for type character varying(50)' })
@@ -113,6 +141,13 @@ describe('管理端入参边界', () => {
       const t = translateDbInputError({ parent: { code }, message: 'x' })
       expect(t?.status, `${code} 应翻译成 400`).toBe(400)
     }
+
+    // 唯一冲突是 409，不得混入普通 400，更不能落到 500。
+    const unique = translateDbInputError({
+      name: 'SequelizeUniqueConstraintError', parent: { code: '23505' }, message: 'duplicate key'
+    })
+    expect(unique?.status).toBe(409)
+    expect(unique?.code).toBe('UNIQUE_CONSTRAINT_ERROR')
 
     // Sequelize 字段校验错误 → 400 + 中文
     const validation = translateDbInputError({

@@ -5,7 +5,7 @@
       必须展示三个原始字段，不计算"可用额度"，避免让账面数字看起来像支付能力。
     -->
     <section
-      v-if="partnerStore.profile"
+      v-if="partnerStore.token"
       data-testid="partner-credit-summary"
       aria-labelledby="partner-credit-title"
       class="mb-4 rounded-xl border border-primary-100 bg-primary-50/60 px-3 py-3 sm:px-4 shadow-soft"
@@ -14,7 +14,24 @@
         <h2 id="partner-credit-title" class="text-sm font-semibold text-gray-900">{{ t('shop.creditTitle') }}</h2>
         <p class="mt-0.5 text-xs leading-relaxed text-gray-500">{{ t('shop.creditReadonlyHint') }}</p>
       </div>
-      <dl class="mt-3 grid grid-cols-3 gap-2 sm:gap-3">
+      <div
+        v-if="!partnerStore.profileFresh"
+        data-testid="partner-profile-stale"
+        role="status"
+        class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2 text-xs text-amber-800"
+      >
+        <span>{{ partnerStore.profileLoading ? t('shop.profileRefreshing') : t('shop.profileStale') }}</span>
+        <button
+          type="button"
+          data-testid="partner-profile-retry"
+          class="min-h-[44px] px-3 font-semibold text-primary-700 touch-manipulation disabled:opacity-50"
+          :disabled="partnerStore.profileLoading"
+          @click="partnerStore.refreshProfile"
+        >
+          {{ t('common.retry') }}
+        </button>
+      </div>
+      <dl v-else class="mt-3 grid grid-cols-3 gap-2 sm:gap-3">
         <div class="min-w-0 rounded-lg bg-white/80 px-2.5 py-2">
           <dt class="text-xs text-gray-500">{{ t('shop.creditLimit') }}</dt>
           <dd data-testid="partner-credit-limit" class="mt-0.5 text-sm sm:text-base font-semibold text-gray-900 [overflow-wrap:anywhere]">
@@ -250,6 +267,7 @@
                     v-model.number="line.quantity"
                     type="number"
                     :min="moqU(line)"
+                    :max="maxCartQty(line)"
                     :step="moqM(line)"
                     inputmode="numeric"
                     class="w-full xs:w-28 rounded-lg border-gray-300 text-sm py-2.5 px-2 focus:border-primary-500 focus:ring-primary-500 touch-manipulation"
@@ -446,6 +464,11 @@ function moqM (row) {
 function maxQty (row) {
   const stock = Number(row.stock)
   return Number.isFinite(stock) && stock > 0 ? stock : undefined
+}
+
+function maxCartQty (line) {
+  const stock = Number(line.stock)
+  return Number.isFinite(stock) && stock >= 0 ? stock : undefined
 }
 
 /**
@@ -774,7 +797,15 @@ async function doSubmit () {
     const res = await partnerStore.api('/orders', { method: 'POST', body: JSON.stringify(body) })
     const json = await res.json()
     if (!json.success) {
-      // 提交失败保持同一幂等键：用户重试时被后端幂等去重，避免产生重复订单（设计意图）
+      if (json.code === 'IDEMPOTENCY_KEY_REUSED') {
+        // 原订单必须保留；当前修改后的清单也保留。换 key 后由用户明确再次提交，
+        // 既不会吞掉修改，也不会在一次点击里未经确认直接建第二张单。
+        clientOrderKey.value = generateClientOrderKey()
+        confirmOpen.value = false
+        toast.error(t('shop.idempotencyConflict'), 8000)
+        return
+      }
+      // 其他失败保持同一幂等键：真正的网络重试仍由后端去重，避免双单。
       toast.error(json.message || t('common.error'))
       return
     }

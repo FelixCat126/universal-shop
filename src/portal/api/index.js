@@ -89,6 +89,16 @@ api.interceptors.response.use(
         break
       }
 
+      // 请求在途时可能已换账号；旧请求的 401 不能清除新登录会话
+      const requestHeaders = error.config?.headers
+      const plainHeaders = typeof requestHeaders?.toJSON === 'function'
+        ? requestHeaders.toJSON()
+        : requestHeaders
+      const requestAuthorization = plainHeaders?.Authorization || plainHeaders?.authorization || null
+      const currentToken = localStorage.getItem('token')
+      const currentAuthorization = currentToken ? `Bearer ${currentToken}` : null
+      if (requestAuthorization !== currentAuthorization) break
+
       // 未授权：清除本地存储 + Pinia 内存态（只清 localStorage 会让
       // userStore.isLoggedIn 仍为 true，顶栏继续显示旧用户，后续请求变成匿名 → 401 循环）
       localStorage.removeItem('token')

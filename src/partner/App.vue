@@ -3,6 +3,7 @@
     <!-- 致命错误兜底：组件抛错时别白屏 -->
     <div
       v-if="fatalError"
+      data-testid="partner-fatal-error"
       class="fixed inset-0 z-[100] bg-white/95 backdrop-blur flex flex-col items-center justify-center gap-4 px-6 text-center"
       role="alert"
     >

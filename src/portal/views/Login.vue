@@ -208,7 +208,7 @@ import { useI18n } from 'vue-i18n'
 import { useUserStore } from '../stores/user.js'
 import CountrySelector from '../components/CountrySelector.vue'
 import SliderCaptcha from '../components/SliderCaptcha.vue'
-import { validatePhoneI18n, getCountryInfo, getPhoneLengthRange, getPhoneLengthText } from '../utils/phoneValidation.js'
+import { validatePhoneI18n, normalizePhoneInput, getCountryInfo, getPhoneLengthRange, getPhoneLengthText } from '../utils/phoneValidation.js'
 import { loadPublicConfig } from '../../utils/publicConfig.js'
 import { safeRedirectPath } from '../../utils/safeRedirect.js'
 import { 
@@ -330,7 +330,7 @@ const buildLoginData = (captcha = null) => {
   }
 
   loginData.country_code = formData.value.countryCode
-  loginData.phone = formData.value.phone
+  loginData.phone = normalizePhoneInput(formData.value.phone)
 
   if (captcha?.token) {
     loginData.captcha_token = captcha.token

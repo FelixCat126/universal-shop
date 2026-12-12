@@ -114,6 +114,10 @@ function clearRetailAuth () {
 export const usePartnerStore = defineStore('partner', () => {
   const token = ref(localStorage.getItem(TOKEN_KEY) || '')
   const profile = ref(null)
+  const profileFresh = ref(false)
+  const profileLoading = ref(false)
+  const profileRefreshFailed = ref(false)
+  let profileRefreshSeq = 0
   const cart = ref([])
 
   /** 是否代理账号（影响 MOQ 与每单 SKU 上限） */
@@ -146,17 +150,19 @@ export const usePartnerStore = defineStore('partner', () => {
   }
 
   async function api (path, options = {}) {
+    // 响应回来前可能已换账号；旧凭证的 401/403 不得登出新会话（第 148 轮）。
+    const requestToken = token.value
     const headers = {
       'Content-Type': 'application/json',
       ...options.headers
     }
-    if (token.value) {
-      headers.Authorization = `Bearer ${token.value}`
+    if (requestToken) {
+      headers.Authorization = `Bearer ${requestToken}`
     }
     const normalized = path.startsWith('/') ? path : `/${path}`
     const url = config.buildApiUrl(`/api/partner${normalized}`)
     const res = await fetch(url, { ...options, headers })
-    if (res.status === 401 || res.status === 403) {
+    if ((res.status === 401 || res.status === 403) && requestToken === token.value) {
       /**
        * 401 = token 过期/无效；**403 = 账号被运营禁用**（partnerAuthMiddleware 返回
        * "合作方账号不可用"）。
@@ -191,18 +197,35 @@ export const usePartnerStore = defineStore('partner', () => {
   }
 
   async function refreshProfile () {
-    if (!token.value) return null
+    if (!token.value) {
+      profileFresh.value = false
+      return null
+    }
+    const seq = ++profileRefreshSeq
+    const requestToken = token.value
+    const isCurrent = () => seq === profileRefreshSeq && token.value === requestToken
+    profileLoading.value = true
+    profileRefreshFailed.value = false
     try {
       const res = await api('/me')
       const json = await res.json()
+      if (!isCurrent()) return null
       if (json.success && json.data) {
         persistProfile(json.data)
+        profileFresh.value = true
         return json.data
       }
+      profileFresh.value = false
+      profileRefreshFailed.value = true
+      return null
     } catch {
-      /* ignore */
+      if (!isCurrent()) return null
+      profileFresh.value = false
+      profileRefreshFailed.value = true
+      return null
+    } finally {
+      if (isCurrent()) profileLoading.value = false
     }
-    return null
   }
 
   async function login (loginName, password, captcha) {
@@ -228,8 +251,12 @@ export const usePartnerStore = defineStore('partner', () => {
         // 不再兜一句硬编码中文：视图层是 r.message || t('login.loginFail')
         return { success: false, code: json?.code, message: json?.message || '' }
       }
+      profileRefreshSeq++
       setToken(json.data.token)
       persistProfile(json.data.partner)
+      profileFresh.value = true
+      profileRefreshFailed.value = false
+      profileLoading.value = false
       cart.value = []
       return { success: true }
     } catch (error) {
@@ -240,8 +267,12 @@ export const usePartnerStore = defineStore('partner', () => {
   }
 
   function logout () {
+    profileRefreshSeq++
     setToken('')
     persistProfile(null)
+    profileFresh.value = false
+    profileRefreshFailed.value = false
+    profileLoading.value = false
     cart.value = []
   }
 
@@ -256,7 +287,7 @@ export const usePartnerStore = defineStore('partner', () => {
     if (!q || q < 1) return { ok: false, message: t('shop.qtyInvalid') }
     // 数量不得超过库存（否则界面金额失真；服务端仍会兜底拒绝）
     const stock = Number(product.stock)
-    if (Number.isFinite(stock) && stock > 0 && q > stock) {
+    if (Number.isFinite(stock) && stock >= 0 && q > stock) {
       return { ok: false, message: t('shop.stockExceeded', { count: stock }) }
     }
     const u = Math.max(1, Number(product.moq_unit) || 50)
@@ -268,9 +299,15 @@ export const usePartnerStore = defineStore('partner', () => {
     if (existing) {
       const nq = existing.quantity + q
       if (nq < u || (nq - u) % m !== 0) {
-        return { ok: false, message: t('shop.moqMerged', { unit: u, step: m }) }
+        return { ok: false, code: 'MOQ_MERGED', message: t('shop.moqMerged', { unit: u, step: m }) }
+      }
+      // 第 144 轮：单次 q 没超库存，不代表合并后的 nq 也没超。
+      if (Number.isFinite(stock) && stock >= 0 && nq > stock) {
+        return { ok: false, code: 'STOCK_EXCEEDED', message: t('shop.stockExceeded', { count: stock }) }
       }
       existing.quantity = nq
+      existing.stock = stock
+      existing._lastValidQuantity = nq
     } else {
       cart.value.push({
         product_id: product.id,
@@ -279,7 +316,9 @@ export const usePartnerStore = defineStore('partner', () => {
         unit_price_thb: product.unit_price_thb,
         moq_unit: u,
         moq_multiplier: m,
-        quantity: q
+        stock,
+        quantity: q,
+        _lastValidQuantity: q
       })
     }
     return { ok: true }
@@ -305,21 +344,36 @@ export const usePartnerStore = defineStore('partner', () => {
     const u = Math.max(1, Number(line.moq_unit) || 50)
     const m = Math.max(1, Number(line.moq_multiplier) || 1)
     const q = Math.floor(Number(quantity))
+    const previous = Number.isInteger(Number(line._lastValidQuantity))
+      ? Number(line._lastValidQuantity)
+      : u
     if (!Number.isFinite(q) || q < 1) {
       line.quantity = u
+      line._lastValidQuantity = u
       return { ok: false, message: t('shop.qtyInvalidReset', { unit: u }) }
     }
     if (q < u || (q - u) % m !== 0) {
       line.quantity = u
+      line._lastValidQuantity = u
       return { ok: false, message: t('shop.moqReset', { unit: u, step: m }) }
     }
+    const stock = Number(line.stock)
+    if (Number.isFinite(stock) && stock >= 0 && q > stock) {
+      // v-model 已经改写了显示值；超库存时回到修改前的合法数量，不能让合计先失真。
+      line.quantity = previous
+      return { ok: false, code: 'STOCK_EXCEEDED', message: t('shop.stockExceeded', { count: stock }) }
+    }
     line.quantity = q
+    line._lastValidQuantity = q
     return { ok: true }
   }
 
   return {
     token,
     profile,
+    profileFresh,
+    profileLoading,
+    profileRefreshFailed,
     cart,
     isLoggedIn,
     login,

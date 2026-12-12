@@ -10,7 +10,6 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
-import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 
 beforeEach(async () => { await TestDatabase.clearAllData() })
@@ -57,6 +56,21 @@ describe('P3.admin.administrator', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ username: 'shouldfail', password: 'pwd#1234', role: 'super_admin' })
     expect(res.status).toBe(403)
+  })
+
+  it('AM-6 更新邮箱撞唯一约束 → 409，原邮箱不变', async () => {
+    const { token } = await adminCtx()
+    const first = await TestHelpers.createAdminUser({ role: 'admin', email: 'a@example.com' })
+    const second = await TestHelpers.createAdminUser({ role: 'operator', email: 'b@example.com' })
+    expect(first.email).toBe('a@example.com')
+
+    const res = await request(app).put(`/api/admin/administrators/${second.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ email: 'a@example.com' })
+    expect(res.status).toBe(409)
+    expect(res.body.code).toBe('UNIQUE_CONSTRAINT_ERROR')
+    await second.reload()
+    expect(second.email).toBe('b@example.com')
   })
 
   it('AM-5 PUT /:id/reset-password → 200', async () => {

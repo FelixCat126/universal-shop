@@ -168,7 +168,7 @@ import api from '../api/index.js'
 import CountrySelector from '../components/CountrySelector.vue'
 import SliderCaptcha from '../components/SliderCaptcha.vue'
 import { useToast } from '../composables/useToast.js'
-import { validatePhoneI18n, getCountryInfo, getPhoneLengthRange, getPhoneLengthText } from '../utils/phoneValidation.js'
+import { validatePhoneI18n, normalizePhoneInput, getCountryInfo, getPhoneLengthRange, getPhoneLengthText } from '../utils/phoneValidation.js'
 import { describePasswordPolicyFailure } from '../utils/passwordPolicy.js'
 import { loadPublicConfig } from '../../utils/publicConfig.js'
 
@@ -246,7 +246,7 @@ const onCaptchaVerify = async (answer) => {
   try {
     const { data } = await api.post('/users/forgot-password', {
       country_code: form.countryCode,
-      phone: form.phone,
+      phone: normalizePhoneInput(form.phone),
       captcha_token: token,
       captcha_answer: answer
     })
@@ -329,7 +329,7 @@ const handleSubmit = async () => {
   try {
     const { data } = await api.post('/users/reset-password', {
       country_code: form.countryCode,
-      phone: form.phone,
+      phone: normalizePhoneInput(form.phone),
       otp: form.otp,
       new_password: form.newPassword
     })

@@ -78,9 +78,23 @@ async function purgePointTransactionsWithArchive ({ where, batchSize }) {
      */
     const deleted = await withDeadlockRetry(async () => {
       return sequelize.transaction(async (transaction) => {
-      // 1) 这批要删的流水涉及哪些用户（升序 → 加锁顺序一致）
-        const userRows = await PointTransaction.findAll({
+        // 1) 先固定这一批流水 ID；汇总与删除必须使用同一个集合（第 149 轮）。
+        // 旧实现汇总全部过期流水、删除却 limit=batchSize：batchSize=1 时同一条
+        // delta 会在多批里反复计入 archived_delta，直接把用户账算坏。
+        const batchRows = await PointTransaction.findAll({
           where,
+          attributes: ['id'],
+          order: [['id', 'ASC']],
+          limit: batchSize,
+          transaction,
+          raw: true
+        })
+        if (!batchRows.length) return 0
+        const batchWhere = { id: { [Op.in]: batchRows.map((row) => row.id) } }
+
+        // 2) 这批要删的流水涉及哪些用户（升序 → 加锁顺序一致）
+        const userRows = await PointTransaction.findAll({
+          where: batchWhere,
           attributes: ['user_id'],
           group: ['user_id'],
           order: [['user_id', 'ASC']],
@@ -89,7 +103,7 @@ async function purgePointTransactionsWithArchive ({ where, batchSize }) {
         })
         if (!userRows.length) return 0
 
-        // 2) 锁住这些用户的余额行 → 并发写积分排队等待
+        // 3) 锁住这些用户的余额行 → 并发写积分排队等待
         await UserPointBalance.findAll({
           where: { user_id: { [Op.in]: userRows.map((r) => r.user_id) } },
           order: [['user_id', 'ASC']],
@@ -97,16 +111,16 @@ async function purgePointTransactionsWithArchive ({ where, batchSize }) {
           lock: transaction.LOCK.UPDATE
         })
 
-        // 3) 汇总即将被删的流水净额（此时并发写积分已被行锁挡住）
+        // 4) 汇总**本批**即将被删的流水净额（此时并发写积分已被行锁挡住）
         const sums = await PointTransaction.findAll({
-          where,
+          where: batchWhere,
           attributes: ['user_id', [fn('SUM', col('delta')), 'net']],
           group: ['user_id'],
           transaction,
           raw: true
         })
 
-        // 4) 记进余额行（不存在余额行的用户跳过 —— 余额为 0，归档净额无意义）
+        // 5) 记进余额行（不存在余额行的用户跳过 —— 余额为 0，归档净额无意义）
         for (const row of sums) {
           const net = Number(row.net) || 0
           if (net === 0) continue
@@ -116,8 +130,8 @@ async function purgePointTransactionsWithArchive ({ where, batchSize }) {
           )
         }
 
-        // 5) 删除
-        return PointTransaction.destroy({ where, limit: batchSize, transaction })
+        // 6) 删除同一批 ID，不再用另一个宽泛 where + limit。
+        return PointTransaction.destroy({ where: batchWhere, transaction })
       })
     }, { label: 'retention.purgePointTransactions' })
 

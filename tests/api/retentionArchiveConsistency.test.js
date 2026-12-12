@@ -90,6 +90,18 @@ describe('留存清理的归档一致性', () => {
     expect(Number(bal?.balance || 0), '余额是用户资产，一分不能少').toBe(70)
   })
 
+  it('RA-5 batchSize=1 多批清理：同一流水不得重复归档', async () => {
+    await tx(100, 800)
+    await tx(100, 790)
+    await models().UserPointBalance.create({ user_id: user.id, balance: 200, after_balance: 200 })
+
+    const res = await cleanupRetentionData({ pointDays: 730, batchSize: 1 })
+    expect(res.pointDeleted).toBe(2)
+    const bal = await models().UserPointBalance.findOne({ where: { user_id: user.id }, raw: true })
+    expect(Number(bal.archived_delta)).toBe(200)
+    await expectIdentityHolds()
+  })
+
   it('RA-4 清理在**汇总之前**就锁住余额行', async () => {
     // 热身：先把连接池烧热（冷启动耗时会被误读成"在等锁"）。
     await cleanupRetentionData({ pointDays: 730 })

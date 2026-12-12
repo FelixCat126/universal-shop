@@ -44,6 +44,7 @@ async function loginAdmin (page) {
     localStorage.setItem('admin_token', t)
     localStorage.setItem('admin_info', JSON.stringify({ id: 1, username: 'admin', role: 'super_admin' }))
   }, token)
+  return token
 }
 
 /**
@@ -78,6 +79,29 @@ async function createShippingOrder (page) {
   expect(created.status(), `造单失败：${created.status()}`).toBe(201)
   const body = await created.json()
   return body.data.order.order_no
+}
+
+/** 造一张已有物流单号的 shipped 订单，专门覆盖 shipped → delivered/completed。 */
+async function createShippedOrder (page, adminToken, trackingNumber) {
+  const orderNo = await createShippingOrder(page)
+  const list = await page.request.get(`/api/admin/orders?page=1&limit=20&keyword=${encodeURIComponent(orderNo)}`, {
+    headers: { Authorization: `Bearer ${adminToken}` }
+  })
+  expect(list.status()).toBe(200)
+  const order = (await list.json())?.data?.orders?.find(o => o.order_no === orderNo)
+  expect(order, '应能按订单号找到刚创建的订单').toBeTruthy()
+
+  const shipped = await page.request.post('/api/admin/orders/bulk/status', {
+    headers: { Authorization: `Bearer ${adminToken}` },
+    data: {
+      ids: [order.id],
+      status: 'shipped',
+      assignments: [{ id: order.id, tracking_number: trackingNumber }]
+    }
+  })
+  expect(shipped.status()).toBe(200)
+  expect((await shipped.json()).success).toBe(true)
+  return { id: order.id, orderNo }
 }
 
 /**
@@ -170,5 +194,128 @@ test.describe('批量发货：逐单物流单号', () => {
     // 填回一个 → 可以提交
     await page.locator('.bulk-tracking__input textarea').fill('SF-AF-001')
     await expect(applyBtn).toBeEnabled()
+  })
+
+  test('AF-6 shipped → delivered 未填单号时不发送 assignments/tracking_number，旧单号保留', async ({ page }) => {
+    const adminToken = await loginAdmin(page)
+    const oldTracking = 'SF-OLD-KEEP'
+    const { id, orderNo } = await createShippedOrder(page, adminToken, oldTracking)
+
+    await page.goto('/admin/orders')
+    await expect(page.getByRole('button', { name: '操作' }).first()).toBeVisible({ timeout: 20_000 })
+    await searchOrder(page, orderNo)
+    const row = page.locator('.order-table .el-table__body-wrapper .el-table__row').filter({ hasText: orderNo }).first()
+    await row.locator('.el-checkbox').first().click()
+
+    const bulkBar = page.locator('.bulk-bar')
+    await pickOption(page, bulkBar.locator('.el-select'), '已送达')
+    await expect(page.locator('.bulk-tracking__input textarea')).toHaveValue('')
+
+    const requestPromise = page.waitForRequest(req =>
+      new URL(req.url()).pathname === '/api/admin/orders/bulk/status' && req.method() === 'POST'
+    )
+    const responsePromise = page.waitForResponse(res =>
+      new URL(res.url()).pathname === '/api/admin/orders/bulk/status' && res.request().method() === 'POST'
+    )
+    await bulkBar.getByRole('button', { name: /应用到所选/ }).click()
+    await page.locator('.el-message-box').getByRole('button', { name: /确认|确定|OK/ }).click()
+
+    const payload = (await requestPromise).postDataJSON()
+    expect(payload).toMatchObject({ ids: [id], status: 'delivered' })
+    expect(payload, '留空不能发送逐单空串').not.toHaveProperty('assignments')
+    expect(payload, '留空不能发送整批空串').not.toHaveProperty('tracking_number')
+    expect((await responsePromise).status()).toBe(200)
+
+    const detail = await page.request.get(`/api/admin/orders/${id}`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    })
+    expect((await detail.json()).data.tracking_number).toBe(oldTracking)
+  })
+
+  test('AF-7 shipped → delivered 填了单号时仍按所选订单发送 assignments', async ({ page }) => {
+    const adminToken = await loginAdmin(page)
+    const { id, orderNo } = await createShippedOrder(page, adminToken, 'SF-OLD-REPLACE')
+
+    await page.goto('/admin/orders')
+    await expect(page.getByRole('button', { name: '操作' }).first()).toBeVisible({ timeout: 20_000 })
+    await searchOrder(page, orderNo)
+    const row = page.locator('.order-table .el-table__body-wrapper .el-table__row').filter({ hasText: orderNo }).first()
+    await row.locator('.el-checkbox').first().click()
+
+    const bulkBar = page.locator('.bulk-bar')
+    await pickOption(page, bulkBar.locator('.el-select'), '已送达')
+    await page.locator('.bulk-tracking__input textarea').fill('SF-NEW-001')
+
+    const requestPromise = page.waitForRequest(req =>
+      new URL(req.url()).pathname === '/api/admin/orders/bulk/status' && req.method() === 'POST'
+    )
+    const responsePromise = page.waitForResponse(res =>
+      new URL(res.url()).pathname === '/api/admin/orders/bulk/status' && res.request().method() === 'POST'
+    )
+    await bulkBar.getByRole('button', { name: /应用到所选/ }).click()
+    await page.locator('.el-message-box').getByRole('button', { name: /确认|确定|OK/ }).click()
+
+    const payload = (await requestPromise).postDataJSON()
+    expect(payload).toEqual({
+      ids: [id],
+      status: 'delivered',
+      assignments: [{ id, tracking_number: 'SF-NEW-001' }]
+    })
+    expect((await responsePromise).status()).toBe(200)
+  })
+
+  test('AF-8 跨页行数据不完整时整批阻止并提示，不发送部分 assignments', async ({ page }) => {
+    await loginAdmin(page)
+    const rows = [
+      { id: 9001, order_no: 'CROSS-PAGE-1', status: 'shipped' },
+      { id: 9002, order_no: 'CROSS-PAGE-2', status: 'shipped' }
+    ]
+    await page.route(url => url.pathname === '/api/admin/orders', async route => {
+      const pageNo = Number(new URL(route.request().url()).searchParams.get('page') || 1)
+      const row = rows[pageNo - 1] || rows[0]
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            orders: [{
+              ...row,
+              payment_method: 'cod',
+              total_amount: 100,
+              total_amount_thb: 100,
+              contact_name: '跨页测试',
+              contact_phone: '13800138000',
+              created_at: '2026-12-12T00:00:00.000Z'
+            }],
+            pagination: { total: 21, totalPages: 2 },
+            stats: { total: 21, completed: 0, totalAmount: 2100, todayAmount: 0 },
+            timezone: 'Asia/Bangkok'
+          }
+        })
+      })
+    })
+    let bulkCalls = 0
+    page.on('request', req => {
+      if (new URL(req.url()).pathname === '/api/admin/orders/bulk/status') bulkCalls += 1
+    })
+
+    await page.goto('/admin/orders')
+    const tableRows = page.locator('.order-table .el-table__body-wrapper .el-table__row')
+    await expect(tableRows.filter({ hasText: 'CROSS-PAGE-1' })).toBeVisible({ timeout: 20_000 })
+    await tableRows.first().locator('.el-checkbox').first().click()
+    await page.getByRole('listitem', { name: 'page 2' }).click()
+    await expect(tableRows.filter({ hasText: 'CROSS-PAGE-2' })).toBeVisible({ timeout: 20_000 })
+    await tableRows.first().locator('.el-checkbox').first().click()
+
+    const bulkBar = page.locator('.bulk-bar')
+    await expect(bulkBar).toContainText('已选 2 个订单')
+    await pickOption(page, bulkBar.locator('.el-select'), '已送达')
+    await page.locator('.bulk-tracking__input textarea').fill('SF-CROSS-1')
+    await bulkBar.getByRole('button', { name: /应用到所选/ }).click()
+
+    await expect(page.locator('.el-message--warning')).toContainText('无法取得全部跨页所选订单')
+    await expect(page.locator('.el-message-box')).toHaveCount(0)
+    expect(bulkCalls, '行数据不全时不能发出部分批量请求').toBe(0)
   })
 })

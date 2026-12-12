@@ -106,6 +106,11 @@ export function translateDbInputError (error) {
   if (!error) return null
 
   const code = pgCodeOf(error)
+  // 唯一冲突是"当前资源状态冲突"（409），不是普通字段格式错（400）。
+  // 且 UniqueConstraintError 继承 ValidationError，必须先于父类分支判断。
+  if (code === '23505' || error.name === 'SequelizeUniqueConstraintError') {
+    return { status: 409, message: '数据已存在，请勿重复提交', code: 'UNIQUE_CONSTRAINT_ERROR' }
+  }
   if (code && PG_CODE_MESSAGES[code]) {
     return { status: 400, message: PG_CODE_MESSAGES[code], code: 'DB_INPUT_ERROR' }
   }

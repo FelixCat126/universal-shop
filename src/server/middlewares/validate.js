@@ -159,7 +159,7 @@ export const promotionPayloadSchema = Joi.object({
   scope: promotionScopeSchema.default({ type: 'all' }),
   start_at: Joi.date().iso().allow(null).optional(),
   end_at: Joi.date().iso().allow(null).optional(),
-  priority: Joi.number().integer().default(0),
+  priority: Joi.number().integer().min(-2147483648).max(2147483647).default(0),
   status: Joi.string().valid('active', 'inactive').default('active')
 }).custom((value, helpers) => {
   if (value.start_at && value.end_at && !(value.start_at < value.end_at)) {
@@ -186,10 +186,10 @@ export const promotionStatusSchema = Joi.object({
  */
 export const couponTemplatePayloadSchema = Joi.object({
   name: Joi.string().min(1).max(100).required(),
-  amount: Joi.number().greater(0).required(),
-  min_spend: Joi.number().min(0).default(0),
-  total: Joi.number().integer().min(1).allow(null).default(null),
-  per_user: Joi.number().integer().min(1).default(1),
+  amount: Joi.number().greater(0).max(99999999.99).required(),
+  min_spend: Joi.number().min(0).max(99999999.99).default(0),
+  total: Joi.number().integer().min(1).max(2147483647).allow(null).default(null),
+  per_user: Joi.number().integer().min(1).max(2147483647).default(1),
   valid_from: Joi.date().iso().allow(null).optional(),
   valid_to: Joi.date().iso().allow(null).optional(),
   scope: promotionScopeSchema.default({ type: 'all' }),
@@ -245,7 +245,7 @@ export const bundlePayloadSchema = Joi.object({
   name: Joi.string().min(1).max(100).required(),
   name_th: Joi.string().max(100).empty(['', null]).optional(),
   description: Joi.string().max(2000).empty(['', null]).optional(),
-  price: Joi.number().greater(0).required(),
+  price: Joi.number().greater(0).max(99999999.99).required(),
   image: Joi.string().max(500).empty(['', null]).optional(),
   status: Joi.string().valid('active', 'inactive').default('active'),
   items: Joi.array().items(bundleItemInputSchema).min(1).max(10).required()

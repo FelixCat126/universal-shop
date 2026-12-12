@@ -178,4 +178,23 @@ describe('VC.views.ForgotPassword', () => {
     expect(w.find('#forgot-password-error').exists()).toBe(true);
     expect(w.find('#forgot-otp-error').exists()).toBe(false);
   });
+
+  it('FP-6 OTP 与重置请求提交规范化手机号，输入框保留原始展示', async () => {
+    const w = mountFP();
+    await sendOtp(w, '912-345 678');
+
+    expect(w.find('#reset-phone').element.value).toBe('912-345 678');
+    expect(api.post.mock.calls[0][0]).toBe('/users/forgot-password');
+    expect(api.post.mock.calls[0][1]).toEqual(expect.objectContaining({ phone: '912345678' }));
+
+    await w.find('#reset-otp').setValue('000000');
+    await w.find('#reset-password').setValue('Passw0rd123');
+    await w.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(api.post.mock.calls[1][0]).toBe('/users/reset-password');
+    expect(api.post.mock.calls[1][1]).toEqual(expect.objectContaining({ phone: '912345678' }));
+    expect(w.find('#reset-phone').element.value).toBe('912-345 678');
+    w.unmount();
+  });
 });

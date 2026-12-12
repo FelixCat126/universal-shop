@@ -124,6 +124,7 @@
           v-model:current-page="pagination.page"
           v-model:page-size="pagination.pageSize"
           :total="pagination.total"
+          :page-count="pagination.totalPages"
           layout="total, prev, pager, next, jumper"
           @current-change="loadOrders"
           @size-change="onSizeChange"
@@ -189,7 +190,8 @@ const filters = reactive({
 const pagination = reactive({
   page: 1,
   pageSize: 20,
-  total: 0
+  total: 0,
+  totalPages: 1
 })
 
 function buildQuery () {
@@ -200,10 +202,8 @@ function buildQuery () {
   const kw = String(filters.partner_keyword || '').trim()
   if (kw) q.set('partner_keyword', kw)
   if (filters.status) q.set('status', filters.status)
-  if (filters.from && filters.to) {
-    q.set('from', filters.from)
-    q.set('to', filters.to)
-  }
+  if (filters.from) q.set('from', filters.from)
+  if (filters.to) q.set('to', filters.to)
   return q.toString()
 }
 
@@ -227,6 +227,7 @@ async function loadOrders () {
     if (json.success) {
       orders.value = json.data.orders || []
       pagination.total = json.data.pagination?.total ?? 0
+      pagination.totalPages = json.data.pagination?.totalPages ?? 1
     } else {
       if (seq !== partnerOrderLoadSeq) return
       if (import.meta.env.DEV && json.message) console.warn('[partner-orders]', json.message)
@@ -266,10 +267,8 @@ async function exportXlsx () {
     const kw = String(filters.partner_keyword || '').trim()
     if (kw) q.set('partner_keyword', kw)
     if (filters.status) q.set('status', filters.status)
-    if (filters.from && filters.to) {
-      q.set('from', filters.from)
-      q.set('to', filters.to)
-    }
+    if (filters.from) q.set('from', filters.from)
+    if (filters.to) q.set('to', filters.to)
     if (exportFormat.value === 'csv') q.set('format', 'csv')
     const url = `${config.buildApiUrl('/api/admin/partner-orders/export')}?${q.toString()}`
     const res = await fetch(url, {

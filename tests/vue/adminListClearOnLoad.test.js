@@ -74,7 +74,6 @@ describe('管理端列表页：清空旧行 + 禁用行级操作', () => {
   it('LC-5 清空行数组的同时必须把总数也清零（否则「共 N 条」短暂显示旧值）', () => {
     // 第 86 轮：loader 只清行不清总数 → 加载窗口内表格是空的、分页却还写着上一套筛选的「共 N 条」。
     const NO_TOTAL_CLEAR = {
-      'AfterSales.vue': '响应是数组，没有分页总数',
       'Operators.vue': '响应是数组，没有分页总数'
     }
     const problems = []

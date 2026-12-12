@@ -36,7 +36,7 @@
         <template #header>
           <div class="table-header">
             <span>{{ t('afterSales.title') }}</span>
-            <span class="table-info">{{ t('afterSales.listTotal') }} {{ rows.length }}</span>
+            <span class="table-info">{{ t('afterSales.listTotal') }} {{ pagination.total }}</span>
           </div>
         </template>
         <div class="table-wrapper">
@@ -113,6 +113,20 @@
             </el-table-column>
           </el-table>
         </div>
+        <div class="pagination-wrapper">
+          <el-pagination
+            v-model:current-page="pagination.page"
+            v-model:page-size="pagination.pageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :disabled="loading"
+            :background="true"
+            layout="total, sizes, prev, pager, next, jumper"
+            :total="pagination.total"
+            :page-count="pagination.totalPages"
+            @size-change="handleSizeChange"
+            @current-change="handleCurrentChange"
+          />
+        </div>
       </el-card>
     </div>
 
@@ -168,6 +182,7 @@ const canReview = computed(() => adminStore.isAdminOrAbove)
 const rows = ref([])
 const loading = ref(false)
 const searchForm = reactive({ status: '' })
+const pagination = reactive({ page: 1, pageSize: 20, total: 0, totalPages: 1 })
 
 const reviewVisible = ref(false)
 const reviewRow = ref(null)
@@ -208,10 +223,18 @@ async function load () {
   // 筛选/翻页时先清空旧行（第 86 轮 · M6）：
   // 旧行留着 → 运营以为那是新筛选的结果，据此改状态/删除 → **改错行**
   rows.value = []
+  pagination.total = 0
   try {
-    const res = await afterSaleAPI.list(searchForm.status ? { status: searchForm.status } : {})
+    const params = {
+      page: pagination.page,
+      pageSize: pagination.pageSize
+    }
+    if (searchForm.status) params.status = searchForm.status
+    const res = await afterSaleAPI.list(params)
     if (seq !== afterSaleLoadSeq) return   // 已有更新的请求在途，丢弃过期响应
     rows.value = Array.isArray(res.data?.data) ? res.data.data : []
+    pagination.total = res.data?.pagination?.total ?? 0
+    pagination.totalPages = res.data?.pagination?.totalPages ?? 1
   } catch (e) {
     if (seq !== afterSaleLoadSeq) return
     ElMessage.error(e?.response?.data?.message || t('afterSales.loadFailed'))
@@ -221,11 +244,24 @@ async function load () {
 }
 
 function handleSearch () {
+  pagination.page = 1
   load()
 }
 
 function resetSearch () {
   searchForm.status = ''
+  pagination.page = 1
+  load()
+}
+
+function handleSizeChange (pageSize) {
+  pagination.pageSize = pageSize
+  pagination.page = 1
+  load()
+}
+
+function handleCurrentChange (page) {
+  pagination.page = page
   load()
 }
 
@@ -263,3 +299,12 @@ async function submitReview () {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.pagination-wrapper {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+  padding: 20px 0;
+}
+</style>

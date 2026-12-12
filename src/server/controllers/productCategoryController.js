@@ -54,6 +54,9 @@ class ProductCategoryController {
   /** 后台：分页 + 名称模糊筛选 */
   static async listAdmin (req, res) {
     try {
+      if (req.query.keyword != null && typeof req.query.keyword !== 'string') {
+        return res.status(400).json({ success: false, message: 'keyword 必须是单个字符串' })
+      }
       const keyword = (req.query.keyword || '').trim()
       // 统一走 resolvePagination：page 也必须有上限，否则深翻页把 OFFSET 打到近亿
       const { page, pageSize, limit, offset } = resolvePagination(req.query, { maxPageSize: 100 })

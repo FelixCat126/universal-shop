@@ -101,6 +101,7 @@
         <el-pagination
           layout="total, sizes, prev, pager, next"
           :total="pagination.total"
+          :page-count="pagination.totalPages"
           :page-size="pagination.pageSize"
           :page-sizes="[10, 20, 50, 100]"
           :current-page="pagination.page"

@@ -28,7 +28,6 @@ import { TestHelpers } from '../helpers/test-helpers.js'
 let partner
 let token
 let address
-let category
 let product
 
 const ADDR_BODY = {
@@ -51,7 +50,6 @@ beforeEach(async () => {
   address = created.address
 
   const cat = await TestHelpers.createCategoryWithProducts({ count: 1 })
-  category = cat.category
   product = cat.products[0]
   // 批发起步量是 50，给足库存
   const { Product } = TestDatabase.getSequelize().models
@@ -188,6 +186,54 @@ describe('合作方订单边界', () => {
     expect(await PartnerOrder.count({ where: { partner_id: partner.id } })).toBe(1)
     // 库存只扣一次
     expect((await Product.findByPk(product.id)).stock).toBe(stockBefore - 50)
+  })
+
+  it('PB-13 同幂等键改内容 → 409，旧单与库存均不变', async () => {
+    const { Product, PartnerOrder } = TestDatabase.getSequelize().models
+    const base = {
+      partner_address_id: address.id,
+      client_order_key: 'PB-IDEMPOTENT-CONFLICT',
+      notes: '原始备注',
+      items: [{ product_id: product.id, quantity: 50 }]
+    }
+    const first = await p('post', '/api/partner/orders', base)
+    expect(first.status).toBe(201)
+    const stockAfterFirst = (await Product.findByPk(product.id)).stock
+
+    const otherAddress = await p('post', '/api/partner/addresses', {
+      ...ADDR_BODY, detail: '另一个仓库'
+    })
+    expect(otherAddress.status).toBe(201)
+
+    for (const changed of [
+      { ...base, items: [{ product_id: product.id, quantity: 100 }] },
+      { ...base, notes: '改过的备注' },
+      { ...base, partner_address_id: otherAddress.body.data.id }
+    ]) {
+      const res = await p('post', '/api/partner/orders', changed)
+      expect(res.status).toBe(409)
+      expect(res.body.code).toBe('IDEMPOTENCY_KEY_REUSED')
+    }
+
+    // 同内容的另一种合法表达（重复 SKU 合并）仍然是真正重试，不是冲突。
+    const equivalent = await p('post', '/api/partner/orders', {
+      ...base,
+      items: [
+        { product_id: product.id, quantity: 25 },
+        { product_id: product.id, quantity: 25 }
+      ]
+    })
+    expect(equivalent.status).toBe(200)
+    expect(equivalent.body.deduplicated).toBe(true)
+
+    expect(await PartnerOrder.count({ where: { partner_id: partner.id } })).toBe(1)
+    expect((await Product.findByPk(product.id)).stock).toBe(stockAfterFirst)
+    const unchanged = await PartnerOrder.findByPk(first.body.data.id, {
+      include: [{ model: TestDatabase.getSequelize().models.PartnerOrderItem, as: 'items' }]
+    })
+    expect(unchanged.partner_address_id).toBe(address.id)
+    expect(unchanged.notes).toBe('原始备注')
+    expect(unchanged.items[0].quantity).toBe(50)
   })
 
   it('PB-9 库存不足 → 400', async () => {

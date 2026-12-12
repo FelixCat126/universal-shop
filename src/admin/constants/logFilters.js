@@ -104,6 +104,7 @@ export const AUDIT_EVENTS = [
   'partner.password.changed',
   'partner_order.create',
   'partner_order.create.idempotent_hit',
+  'partner_order.create.idempotent_conflict',
   'partner_order.payment.confirm',
   'partner_order.payment.confirm.idempotent_hit',
   'partner_order.timeout.swept',

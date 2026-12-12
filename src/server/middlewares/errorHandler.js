@@ -78,16 +78,16 @@ export const errorHandler = (err, req, res, _next) => {
     return sendErrorResponse(res, err.statusCode, err.message, err.code)
   }
 
+  // UniqueConstraintError 继承 ValidationError：专用 409 必须先于父类 400。
+  if (err instanceof UniqueConstraintError) {
+    const field = err.errors?.[0]?.path || '字段'
+    return sendErrorResponse(res, 409, `${field}已存在`, 'UNIQUE_CONSTRAINT_ERROR')
+  }
+
   if (err instanceof ValidationError) {
     // Sequelize验证错误
     const message = err.errors?.map(e => e.message).join('; ') || '数据验证失败'
     return sendErrorResponse(res, 400, message, 'VALIDATION_ERROR', err.errors)
-  }
-
-  if (err instanceof UniqueConstraintError) {
-    // 唯一性约束错误
-    const field = err.errors?.[0]?.path || '字段'
-    return sendErrorResponse(res, 409, `${field}已存在`, 'UNIQUE_CONSTRAINT_ERROR')
   }
 
   if (err instanceof ForeignKeyConstraintError) {

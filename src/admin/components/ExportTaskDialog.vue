@@ -37,6 +37,16 @@
     </div>
 
     <el-alert
+      v-if="currentFilterText"
+      :title="currentFilterText"
+      type="info"
+      :closable="false"
+      show-icon
+      class="export-task-notice"
+      data-testid="export-current-filters"
+    />
+
+    <el-alert
       v-if="notice"
       :title="notice"
       type="info"
@@ -212,6 +222,12 @@ const hasActive = computed(() =>
   jobs.value.some(j => j.status === 'pending' || j.status === 'running')
 )
 
+/** 只有父页面预设的类型才继承列表筛选；其它类型必须明确导出全部数据。 */
+const currentParams = computed(() =>
+  type.value === props.defaultType ? props.params : {}
+)
+const currentFilterText = computed(() => describeFilters(currentParams.value))
+
 watch(() => props.modelValue, (open) => {
   if (!open) stopPolling()
 })
@@ -313,7 +329,7 @@ onUnmounted(stopPolling)
 async function submit () {
   submitting.value = true
   try {
-    const res = await createExportJob(type.value, { ...props.params, format: format.value })
+    const res = await createExportJob(type.value, { ...currentParams.value, format: format.value })
     const job = res?.data?.data?.job
     if (res?.data?.data?.reused) {
       notice.value = t('exportTasks.reusedNotice')

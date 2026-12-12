@@ -208,11 +208,23 @@ npm_ci () {
     return 0
   fi
   echo "❌ npm ci 失败（依赖没装上，后面的构建不会成功）" >&2
-  local latest_log
-  latest_log="$(ls -t "$HOME/.npm/_logs" 2>/dev/null | head -1)"
+  # 只找本项目这次安装能对应的日志（第 152 轮）。
+  # 以前直接取全机最新文件；并行项目只要随后跑一次 npm，就会把别人的日志
+  # 打印出来，排障方向完全被带偏（第 132 轮实际观察到过 myagent 的日志）。
+  local latest_log candidate log_dir
+  latest_log=""
+  log_dir="$HOME/.npm/_logs"
+  while IFS= read -r candidate; do
+    if grep -qF "verbose cwd ${PKG_SELF_DIR}" "$log_dir/$candidate" 2>/dev/null; then
+      latest_log="$candidate"
+      break
+    fi
+  done < <(ls -t "$log_dir" 2>/dev/null)
   if [[ -n "$latest_log" ]]; then
     echo "--- ~/.npm/_logs/${latest_log} 尾部 ---" >&2
-    tail -20 "$HOME/.npm/_logs/${latest_log}" >&2
+    tail -20 "$log_dir/$latest_log" >&2
+  else
+    echo "（未找到 cwd=${PKG_SELF_DIR} 的 npm 调试日志）" >&2
   fi
   return 1
 }

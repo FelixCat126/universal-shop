@@ -22,6 +22,14 @@ export const COUNTRIES = {
 }
 
 /**
+ * 提交前规范化手机号：与校验规则一致，只移除空白和连字符。
+ * 输入框仍保留用户原始展示值，调用方只应把返回值放进请求载荷。
+ */
+export function normalizePhoneInput(phone) {
+  return String(phone ?? '').replace(/[\s-]/g, '')
+}
+
+/**
  * 获取国家手机号长度范围
  * @param {string} countryCode - 国家区号
  * @returns {Object|null} { min, max }，不支持的区号返回 null
@@ -72,7 +80,7 @@ export function validatePhoneI18n(phone, countryCode, t) {
   }
 
   // 去除空格和特殊字符
-  const cleanPhone = phone.replace(/[\s-]/g, '')
+  const cleanPhone = normalizePhoneInput(phone)
 
   // 基本格式验证：必须是纯数字
   if (!/^\d+$/.test(cleanPhone)) {
@@ -156,7 +164,7 @@ export function validatePhone(phone, countryCode) {
   }
 
   // 去除空格和特殊字符
-  const cleanPhone = phone.replace(/[\s-]/g, '')
+  const cleanPhone = normalizePhoneInput(phone)
 
   // 基本格式验证：必须是纯数字
   if (!/^\d+$/.test(cleanPhone)) {

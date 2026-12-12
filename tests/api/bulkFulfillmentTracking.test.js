@@ -154,4 +154,19 @@ describe('批量发货：逐单物流单号', () => {
     expect(row.tracking_number.length, '单号应被截断到 64').toBe(64)
     expect(row.tracking_number, '首尾空格应被去掉').not.toMatch(/^\s|\s$/)
   })
+
+  it('BT-5 shipped → delivered 省略单号字段时保留旧物流单号', async () => {
+    const a = await makeOrder('shipped')
+    a.tracking_number = 'SF-KEEP-001'
+    await a.save()
+
+    const res = await bulk(token, { ids: [a.id], status: 'delivered' })
+    expect(res.status).toBe(200)
+    expect(res.body.success).toBe(true)
+
+    const { Order } = models()
+    const row = await Order.findByPk(a.id, { paranoid: false })
+    expect(row.status).toBe('delivered')
+    expect(row.tracking_number, '未填单号不代表清空旧单号').toBe('SF-KEEP-001')
+  })
 })

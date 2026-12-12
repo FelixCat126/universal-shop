@@ -87,6 +87,24 @@ describe('ExportJob.async', () => {
     expect(res.headers['content-type']).toContain('spreadsheetml')
   })
 
+  it('EJ-11 已完成任务可删除，数据库行与真实文件一起清理', async () => {
+    const { token } = await adminCtx()
+    await request(app).post('/api/admin/export/jobs')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ type: 'users' })
+    await processPendingExportJobs(5)
+    const job = await ExportJob.findOne({ order: [['id', 'DESC']] })
+    expect(job.status).toBe('done')
+    const filePath = job.file_path
+    expect(fs.existsSync(filePath)).toBe(true)
+
+    const res = await request(app).delete(`/api/admin/export/jobs/${job.id}`)
+      .set('Authorization', `Bearer ${token}`)
+    expect(res.status).toBe(200)
+    expect(await ExportJob.findByPk(job.id)).toBeNull()
+    expect(fs.existsSync(filePath)).toBe(false)
+  })
+
   it('EJ-4 下载未完成任务返回 409', async () => {
     const { token } = await adminCtx()
     const job = await createExportJob({ adminId: 1, adminUsername: 'x', type: 'users' })
@@ -247,7 +265,7 @@ describe('ExportJob.async', () => {
         country_code: '+86', phone: TestHelpers.generatePhoneNumber('+86')
       }))
     }
-    const { admin, token } = await adminCtx()
+    const { admin } = await adminCtx()
     await createExportJob({
       adminId: admin.id,
       adminUsername: admin.username,
@@ -318,7 +336,7 @@ describe('ExportJob.async', () => {
   })
 
   it('EJ-15 非法筛选参数被丢弃，不透传到导出层', async () => {
-    const { admin, token } = await adminCtx()
+    const { token } = await adminCtx()
     const res = await request(app).post('/api/admin/export/jobs')
       .set('Authorization', `Bearer ${token}`)
       .send({ type: 'users', evil: 'x'.repeat(500), email: 'ok@x.com', __proto__: 'x' })

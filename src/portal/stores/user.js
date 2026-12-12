@@ -55,6 +55,8 @@ export const useUserStore = defineStore('user', () => {
     checkAuthPromise = (async () => {
       const savedToken = localStorage.getItem('token')
       const savedUser = localStorage.getItem('user')
+      // 验证在途时可能已登录另一个账号；旧响应不得覆盖或清除新会话
+      const isCurrentAuth = () => token.value === savedToken && localStorage.getItem('token') === savedToken
 
       if (savedToken && savedUser) {
         try {
@@ -66,14 +68,14 @@ export const useUserStore = defineStore('user', () => {
           const response = await api.get('/auth/verify')
 
           // 如果验证成功，更新用户信息（确保数据一致性）
-          if (response.data.success && response.data.data.user) {
+          if (isCurrentAuth() && response.data.success && response.data.data.user) {
             const verifiedUser = response.data.data.user
             user.value = verifiedUser
             localStorage.setItem('user', JSON.stringify(verifiedUser))
           }
         } catch (error) {
           console.error('Token verification failed:', error)
-          clearAuth()
+          if (isCurrentAuth()) clearAuth()
         }
       }
     })().finally(() => {

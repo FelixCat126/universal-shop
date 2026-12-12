@@ -224,6 +224,7 @@
           v-model:page-size="pagination.pageSize"
           :page-sizes="[20, 50, 100]"
           :total="pagination.total"
+          :page-count="pagination.totalPages"
           layout="total, sizes, prev, pager, next, jumper"
           @size-change="handleSizeChange"
           @current-change="handleCurrentChange"
@@ -297,7 +298,7 @@ const dateRange = ref([])
 /** 业务时区（接口返回）：时间列与日期筛选共用同一口径 */
 const timezone = ref('')
 const filters = reactive({ actor_type: '', event: '', resource: '', success: '', actor: '', ip: '' })
-const pagination = reactive({ page: 1, pageSize: 50, total: 0 })
+const pagination = reactive({ page: 1, pageSize: 50, total: 0, totalPages: 1 })
 
 const dialogVisible = ref(false)
 const currentLog = ref(null)
@@ -397,6 +398,7 @@ const loadLogs = async () => {
     if (data.success) {
       logs.value = data.data.logs || []
       pagination.total = data.data.total || 0
+      pagination.totalPages = data.data.totalPages || Math.max(1, Math.ceil(pagination.total / pagination.pageSize))
       if (data.data.timezone) timezone.value = data.data.timezone
     } else {
       if (seq !== auditLogLoadSeq) return

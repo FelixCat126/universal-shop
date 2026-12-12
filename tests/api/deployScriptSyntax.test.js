@@ -89,6 +89,13 @@ describe('部署脚本里的两类坏写法', () => {
     expect(sourceFlag, '源码编译开关必须在 npm ci 之前生效').toBeLessThan(npmCi)
   })
 
+  it('DS-7 npm ci 失败诊断只能选择当前项目 cwd 的日志', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'package.sh'), 'utf8')
+    expect(src).toContain('grep -qF "verbose cwd ${PKG_SELF_DIR}"')
+    expect(src).toContain('while IFS= read -r candidate')
+    expect(src, '不能再拿全机最新日志冒充本项目日志').not.toContain('latest_log="$(ls -t')
+  })
+
   it('DS-3 没有「$var 紧跟全角字符」（UTF-8 locale 下会被并进变量名，set -u 直接退出）', () => {
     // 不用 [^\x00-\x7F] 这种控制字符区间（eslint no-control-regex 会拦），
     // 改成「先找出 $var，再看它后面那个字符是不是非 ASCII」

@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   validatePhone,
+  normalizePhoneInput,
   formatPhoneDisplay,
   isSamePhone,
   getCountryInfo,
@@ -44,6 +45,12 @@ describe('VU.utils.phoneValidation', () => {
   it('PV-6 空串', () => {
     expect(validatePhone('', '+86').isValid).toBe(false)
     expect(validatePhone(null, '+86').isValid).toBe(false)
+  })
+  it('PV-8 normalizePhoneInput 与校验一样去空格和连字符', () => {
+    expect(normalizePhoneInput(' 139-1234 5678 ')).toBe('13912345678')
+    expect(normalizePhoneInput('912\t345\n678')).toBe('912345678')
+    expect(normalizePhoneInput(null)).toBe('')
+    expect(validatePhone(' 139-1234 5678 ', '+86').isValid).toBe(true)
   })
   it('PV-7 工具函数', () => {
     expect(formatPhoneDisplay('13912345678', '+86')).toBe('+86 13912345678')

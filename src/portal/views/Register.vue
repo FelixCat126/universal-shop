@@ -229,7 +229,7 @@ import { useI18n } from 'vue-i18n'
 import { userAPI } from '../api/users.js'
 import { useUserStore } from '../stores/user.js'
 import CountrySelector from '../components/CountrySelector.vue'
-import { validatePhoneI18n, getCountryInfo, getPhoneLengthRange, getPhoneLengthText } from '../utils/phoneValidation.js'
+import { validatePhoneI18n, normalizePhoneInput, getCountryInfo, getPhoneLengthRange, getPhoneLengthText } from '../utils/phoneValidation.js'
 import { useToast } from '../composables/useToast.js'
 import { describePasswordPolicyFailure } from '../utils/passwordPolicy.js'
 
@@ -368,7 +368,7 @@ const handleSubmit = async () => {
     const userData = {
       nickname: form.nickname,
       country_code: form.countryCode,
-      phone: form.phone,
+      phone: normalizePhoneInput(form.phone),
       email: form.email || undefined,
       password: form.password,
       referral_code: form.referralCode || undefined,

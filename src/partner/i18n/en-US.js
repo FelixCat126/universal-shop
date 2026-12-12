@@ -81,6 +81,9 @@ export default {
     billingCycleDays: '{days} days',
     cashOnly: 'Immediate settlement',
     creditReadonlyHint: 'Maintained by an administrator; not real-time and does not restrict ordering.',
+    profileStale: 'Profile refresh failed; cached amounts are hidden. Retry before checking them.',
+    profileRefreshing: 'Refreshing credit profile…',
+    idempotencyConflict: 'The current list differs from the first submission and has been preserved. Check your orders first; submit again only to create a new order with these changes.',
     search: 'Search product name',
     searchBtn: 'Search',
     allCategories: 'All',
@@ -154,6 +157,7 @@ export default {
     refresh: 'Refresh',
     loading: 'Loading…',
     loadingMore: 'Loading more…',
+    loadMore: 'Load more',
     empty: 'No orders yet',
     emptyGoShop: 'Browse products',
     delivery: 'Shipping address',
@@ -205,6 +209,7 @@ export default {
     defaultOk: 'Default updated',
     validation: 'Recipient, phone and address line are required',
     regionRequired: 'Pick province, district and sub-district from the dropdowns to generate postal code',
+    regionLoadFailed: 'Could not load region options; your original address is preserved',
     closeModal: 'Close'
   },
   country: {

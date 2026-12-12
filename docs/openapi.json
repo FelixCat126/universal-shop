@@ -4666,7 +4666,38 @@
         "tags": [
           "管理端"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "received"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "成功",
@@ -4674,7 +4705,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "统一响应信封",
+                  "description": "售后管理列表（分页对象与 data 平级）",
                   "properties": {
                     "success": {
                       "type": "boolean",
@@ -4719,11 +4750,40 @@
                         ],
                         "description": "售后申请（含订单摘要）"
                       }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "description": "分页信息",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "description": "总条数"
+                        },
+                        "page": {
+                          "type": "integer",
+                          "description": "当前页码"
+                        },
+                        "pageSize": {
+                          "type": "integer",
+                          "description": "每页条数"
+                        },
+                        "totalPages": {
+                          "type": "integer",
+                          "description": "总页数"
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "page",
+                        "pageSize",
+                        "totalPages"
+                      ]
                     }
                   },
                   "required": [
                     "success",
-                    "message"
+                    "data",
+                    "pagination"
                   ]
                 }
               }

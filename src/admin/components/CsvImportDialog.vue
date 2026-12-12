@@ -245,7 +245,10 @@ const template = computed(() => {
 })
 
 /** 打开对话框（每次都重置状态，避免上一次的预览残留） */
+let csvSession = 0
 const open = () => {
+  csvSession++
+  uploadRef.value?.clearFiles()
   file.value = null
   preview.value = null
   previewing.value = false
@@ -254,31 +257,47 @@ const open = () => {
 }
 
 const onFileChange = (uploadFile) => {
+  csvSession++
   file.value = uploadFile.raw
   preview.value = null // 换了文件，旧预览作废
+  previewing.value = false // 旧请求仍可完成，但会话序号会丢弃其结果
 }
 
 // 切了导入模式：strict 与 skip 的判定不同，旧预览作废（避免按旧模式的结论去导入）
 watch(importMode, () => {
+  csvSession++
   preview.value = null
+  previewing.value = false
 })
 
-const onExceed = () => {
-  ElMessage.warning(t('csv.replaceFile'))
+const onExceed = (files) => {
+  csvSession++
+  uploadRef.value?.clearFiles()
+  file.value = null
+  preview.value = null
+  previewing.value = false
+  const latest = files?.[0]
+  if (latest) uploadRef.value?.handleStart(latest)
 }
 
 /** 预览：只校验不落库 */
 const doPreview = async () => {
   if (!file.value || previewing.value) return
+  const session = csvSession
+  const requestedFile = file.value
+  const requestedMode = importMode.value
+  const isCurrent = () => session === csvSession && file.value === requestedFile && importMode.value === requestedMode
   previewing.value = true
   try {
     const fd = new FormData()
-    fd.append('file', file.value)
+    fd.append('file', requestedFile)
     fd.append('dry_run', '1')
-    fd.append('mode', importMode.value)
+    fd.append('mode', requestedMode)
     const res = await api.post(endpoint.value, fd, {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
+    // A 预览在途时换成 B：A 的结果和消息都不得落到 B 的表单上。
+    if (!isCurrent()) return
     if (res?.data?.success) {
       preview.value = res.data.data
       if (res.data.data.invalidCount === 0) {
@@ -293,9 +312,9 @@ const doPreview = async () => {
       ElMessage.error(res?.data?.message || t('common.error'))
     }
   } catch (e) {
-    ElMessage.error(e?.response?.data?.message || t('common.error'))
+    if (isCurrent()) ElMessage.error(e?.response?.data?.message || t('common.error'))
   } finally {
-    previewing.value = false
+    if (isCurrent()) previewing.value = false
   }
 }
 

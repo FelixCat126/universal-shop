@@ -10,7 +10,7 @@ import api from './index.js'
  * 但管理端**没有任何页面调用它们** → 用户提交的售后单在后台"看不见、审不了"。
  */
 export const afterSaleAPI = {
-  /** 列表（可按状态筛选；后端上限 200 条） */
+  /** 列表（可按状态筛选；分页总数在顶层 pagination） */
   list (params = {}) {
     return api.get('/admin/after-sales', { params })
   },

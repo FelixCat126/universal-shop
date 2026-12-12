@@ -34,6 +34,13 @@ describe('P3.admin.category', () => {
     expect(res.body.data.list.length).toBe(2)
   })
 
+  it('AC-7 重复 keyword 查询键是错误形状 → 400，不得 500', async () => {
+    const { token } = await adminCtx()
+    const res = await request(app).get('/api/admin/product-categories?keyword=a&keyword=b')
+      .set('Authorization', `Bearer ${token}`)
+    expect(res.status).toBe(400)
+  })
+
   it('AC-2 POST 创建 happy → 201', async () => {
     const { token } = await adminCtx()
     const res = await request(app).post('/api/admin/product-categories')

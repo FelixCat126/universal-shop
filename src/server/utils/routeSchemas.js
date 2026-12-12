@@ -2282,7 +2282,26 @@ export const ROUTE_SCHEMAS = {
   },
 
   /* ---------------- 售后 ---------------- */
-  'GET /api/admin/after-sales': { response: envelopeSchema({ type: 'array', items: AfterSaleWithOrder }) },
+  'GET /api/admin/after-sales': {
+    query: [
+      { name: 'status', schema: { type: 'string', enum: ['pending', 'approved', 'rejected', 'received'] } },
+      { name: 'page', schema: { type: 'integer' } },
+      { name: 'pageSize', schema: { type: 'integer' } }
+    ],
+    // data 保持数组；真实分页总数是顶层 pagination，与 data 平级。
+    response: {
+      type: 'object',
+      description: '售后管理列表（分页对象与 data 平级）',
+      properties: {
+        success: { type: 'boolean', description: '是否成功' },
+        message: { type: 'string', description: '提示信息' },
+        code: { type: 'string', description: '错误码（失败时可选）' },
+        data: { type: 'array', items: AfterSaleWithOrder },
+        pagination: Pagination
+      },
+      required: ['success', 'data', 'pagination']
+    }
+  },
   'PUT /api/admin/after-sales/:id/status': {
     request: {
       type: 'object',

@@ -100,6 +100,7 @@ describe('售后闭环 · 行为', () => {
     expect(adminList.status).toBe(200)
     expect(adminList.body.data.length).toBe(1)
     expect(adminList.body.data[0].id).toBe(apply.body.data.id)
+    expect(adminList.body.pagination).toEqual({ total: 1, page: 1, pageSize: 20, totalPages: 1 })
 
     // 4) 管理端审核通过（仅退款 → 不回补库存，订单置 cancelled）
     const review = await request(app).put(`/api/admin/after-sales/${apply.body.data.id}/status`)

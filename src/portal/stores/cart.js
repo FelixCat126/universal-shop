@@ -477,6 +477,9 @@ export const useCartStore = defineStore('cart', () => {
     try {
       // 游客购物车有实际调整时需要落盘，否则刷新后调整失效
       let changed = false
+      const userStore = useUserStore()
+      // 登录态先收集修正项，等服务端确认后才更新本地，不能把内存修正当作成功
+      const serverCorrections = []
       const productIds = items.value.filter(item => item.product_id).map(item => item.product_id)
       if (productIds.length) {
         const response = await api.post('/products/check-stock', { productIds })
@@ -498,8 +501,12 @@ export const useCartStore = defineStore('cart', () => {
             item.product.stock = stock.stock
             // 如果库存不足，调整数量
             if (item.quantity > stock.stock) {
-              item.quantity = stock.stock
-              changed = true
+              if (userStore.isLoggedIn) {
+                serverCorrections.push({ item, quantity: Math.max(stock.stock, 0) })
+              } else {
+                item.quantity = stock.stock
+                changed = true
+              }
             }
           }
         })
@@ -519,8 +526,12 @@ export const useCartStore = defineStore('cart', () => {
               item.bundle.available_stock = stock
               // 如果可售套数不足，调整数量
               if (Number.isFinite(stock) && item.quantity > stock) {
-                item.quantity = Math.max(stock, 0)
-                changed = true
+                if (userStore.isLoggedIn) {
+                  serverCorrections.push({ item, quantity: Math.max(stock, 0) })
+                } else {
+                  item.quantity = Math.max(stock, 0)
+                  changed = true
+                }
               }
             })
           }
@@ -529,7 +540,20 @@ export const useCartStore = defineStore('cart', () => {
         }
       }
 
-      // 移除没有库存的商品与售罄套餐（失效项保留展示，由用户手动移除）
+      if (userStore.isLoggedIn) {
+        // 登录态：降量必须 PUT、售罄必须 DELETE；任一步失败都不能放行结算
+        for (const { item, quantity } of serverCorrections) {
+          const result = quantity > 0
+            ? await updateQuantity(item.id, quantity)
+            : await removeFromCart(item.id)
+          if (!result?.success) {
+            return { success: false, message: 'stockCheckFailed' }
+          }
+        }
+        return { success: true }
+      }
+
+      // 游客：保留原有本地修正与落盘逻辑
       const beforeCount = items.value.length
       items.value = items.value.filter(item => {
         if (item.bundle_id) {
@@ -541,9 +565,7 @@ export const useCartStore = defineStore('cart', () => {
       })
       if (items.value.length !== beforeCount) changed = true
 
-      // 登录态购物车由服务端保存，无需本地落盘
-      const userStore = useUserStore()
-      if (changed && !userStore.isLoggedIn) {
+      if (changed) {
         saveGuestCart()
       }
 

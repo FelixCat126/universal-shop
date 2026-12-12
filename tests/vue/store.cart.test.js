@@ -196,4 +196,69 @@ describe('VS.store.cart', () => {
     expect(off.product?.name, '失效时要保留商品名，用户才知道要删哪一件').toBe('已下架')
     expect(c.totalAmount, '失效行不参与总价').toBe(100)
   })
+
+  it('CS-9 登录态库存降量先 PUT 服务端，成功后才更新本地数量', async () => {
+    useUserStore().__setLogged(true)
+    api.post.mockResolvedValue({ data: { success: true, data: [{ id: 1, stock: 2 }] } })
+    api.put.mockResolvedValue({ data: { success: true } })
+    const c = useCartStore()
+    c.items = [{ id: 11, product_id: 1, quantity: 5, price: 10, product: { id: 1, stock: 5 } }]
+
+    const result = await c.checkStock()
+
+    expect(result.success).toBe(true)
+    expect(api.put).toHaveBeenCalledWith('/cart/11', { quantity: 2 })
+    expect(c.items[0].quantity).toBe(2)
+    expect(api.delete).not.toHaveBeenCalled()
+  })
+
+  it('CS-10 登录态商品售罄必须 DELETE 服务端购物车行', async () => {
+    useUserStore().__setLogged(true)
+    api.post.mockResolvedValue({ data: { success: true, data: [{ id: 1, stock: 0 }] } })
+    api.delete.mockResolvedValue({ data: { success: true } })
+    const c = useCartStore()
+    c.items = [{ id: 11, product_id: 1, quantity: 5, price: 10, product: { id: 1, stock: 5 } }]
+
+    const result = await c.checkStock()
+
+    expect(result.success).toBe(true)
+    expect(api.delete).toHaveBeenCalledWith('/cart/11')
+    expect(c.items).toHaveLength(0)
+    expect(api.put).not.toHaveBeenCalled()
+  })
+
+  it('CS-11 登录态降量同步失败返回 false，不得留下仅内存修正让结算放行', async () => {
+    useUserStore().__setLogged(true)
+    api.post.mockResolvedValue({ data: { success: true, data: [{ id: 1, stock: 2 }] } })
+    api.put.mockResolvedValue({ data: { success: false } })
+    const c = useCartStore()
+    c.items = [{ id: 11, product_id: 1, quantity: 5, price: 10, product: { id: 1, stock: 5 } }]
+
+    const result = await c.checkStock()
+
+    expect(result.success).toBe(false)
+    expect(result.message).toBe('stockCheckFailed')
+    expect(c.items[0].quantity, '服务端未确认时必须保留原数量，不能伪装成已同步').toBe(5)
+  })
+
+  it('CS-12 游客库存修正不发 PUT/DELETE，仍按原逻辑本地落盘', async () => {
+    api.post.mockResolvedValue({
+      data: { success: true, data: [{ id: 1, stock: 2 }, { id: 2, stock: 0 }] }
+    })
+    const c = useCartStore()
+    c.items = [
+      { id: 'guest_1', product_id: 1, quantity: 5, price: 10, product: { id: 1, stock: 5 } },
+      { id: 'guest_2', product_id: 2, quantity: 1, price: 10, product: { id: 2, stock: 1 } }
+    ]
+
+    const result = await c.checkStock()
+
+    expect(result.success).toBe(true)
+    expect(api.put).not.toHaveBeenCalled()
+    expect(api.delete).not.toHaveBeenCalled()
+    expect(c.items).toHaveLength(1)
+    expect(c.items[0].quantity).toBe(2)
+    expect(JSON.parse(localStorage.getItem('guest_cart'))).toHaveLength(1)
+    expect(JSON.parse(localStorage.getItem('guest_cart'))[0].quantity).toBe(2)
+  })
 })
