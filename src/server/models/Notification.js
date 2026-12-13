@@ -54,7 +54,7 @@ const Notification = sequelize.define(
     link: {
       type: DataTypes.STRING(300),
       allowNull: true,
-      comment: '站内跳转地址（如 /portal/orders/12）'
+      comment: '站内跳转地址（vue-router 内部路径，如 /orders/12）'
     },
     is_read: {
       type: DataTypes.BOOLEAN,

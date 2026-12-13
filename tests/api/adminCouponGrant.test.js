@@ -238,4 +238,91 @@ describe('P3.admin.couponGrant', () => {
       .send({ template_id: tpl.id, user_ids: [1] })
     expect(res.status).toBe(401)
   })
+
+  it('AG-9 total=null 表示不限总量，定向发给两个用户都成功', async () => {
+    const { token } = await adminCtx()
+    const tpl = await makeTemplate({ total: null, per_user: 1 })
+    const u1 = await makeUser()
+    const u2 = await makeUser()
+
+    const res = await request(app).post('/api/admin/coupons/grant')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ template_id: tpl.id, user_ids: [u1.user.id, u2.user.id] })
+
+    expect(res.status).toBe(200)
+    expect(res.body.data.granted_count).toBe(2)
+    const { UserCoupon } = models()
+    const rows = await UserCoupon.findAll({ where: { template_id: tpl.id } })
+    expect(rows).toHaveLength(2)
+    expect(rows.map((row) => row.user_id).sort()).toEqual([u1.user.id, u2.user.id].sort())
+  })
+
+  it('AG-10 管理端实例查询前惰性过期，返回并落库 expired', async () => {
+    const { token } = await adminCtx()
+    const tpl = await makeTemplate()
+    const u1 = await makeUser()
+    const { UserCoupon } = models()
+    const stale = await UserCoupon.create({
+      template_id: tpl.id,
+      user_id: u1.user.id,
+      code: 'ADMIN-EXPIRED-QUERY',
+      status: 'unused',
+      expire_at: new Date(Date.now() - 1000)
+    })
+
+    const res = await request(app)
+      .get(`/api/admin/coupon-templates/${tpl.id}/instances`)
+      .set('Authorization', `Bearer ${token}`)
+
+    expect(res.status).toBe(200)
+    const row = res.body.data.list.find((item) => item.id === stale.id)
+    expect(row.status).toBe('expired')
+    expect((await UserCoupon.findByPk(stale.id)).status).toBe('expired')
+  })
+
+  it('AG-11 到期但仍为 unused 的券作废前转为 expired，并返回 400', async () => {
+    const { token } = await adminCtx()
+    const tpl = await makeTemplate()
+    const u1 = await makeUser()
+    const { UserCoupon } = models()
+    const stale = await UserCoupon.create({
+      template_id: tpl.id,
+      user_id: u1.user.id,
+      code: 'ADMIN-EXPIRED-VOID',
+      status: 'unused',
+      expire_at: new Date(Date.now() - 1000)
+    })
+
+    const res = await request(app)
+      .post(`/api/admin/coupons/instances/${stale.id}/void`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ reason: '到期后清理' })
+
+    expect(res.status).toBe(400)
+    expect(String(res.body.message)).toContain('过期')
+    expect((await UserCoupon.findByPk(stale.id)).status).toBe('expired')
+  })
+
+  it('AG-12 用户端我的券使用同一惰性过期口径', async () => {
+    const tpl = await makeTemplate()
+    const u1 = await makeUser()
+    const { UserCoupon } = models()
+    const stale = await UserCoupon.create({
+      template_id: tpl.id,
+      user_id: u1.user.id,
+      code: 'USER-EXPIRED-QUERY',
+      status: 'unused',
+      expire_at: new Date(Date.now() - 1000)
+    })
+
+    const res = await request(app)
+      .get('/api/coupons/mine?status=expired')
+      .set('Authorization', `Bearer ${u1.token}`)
+
+    expect(res.status).toBe(200)
+    expect(res.body.data.list).toHaveLength(1)
+    expect(res.body.data.list[0].id).toBe(stale.id)
+    expect(res.body.data.list[0].status).toBe('expired')
+    expect((await UserCoupon.findByPk(stale.id)).status).toBe('expired')
+  })
 })

@@ -231,6 +231,10 @@ export default {
     loadMore: 'Load More',
     noMoreProducts: 'You\'ve reached the end',
     searchPlaceholder: 'Search products...',
+    sortBy: 'Sort products',
+    sortNewest: 'Newest',
+    sortPriceAsc: 'Price: low to high',
+    sortPriceDesc: 'Price: high to low',
     discount: 'Off',
     insufficientStock: 'Insufficient stock, only {stock} items left',
     // 产品详情页新增

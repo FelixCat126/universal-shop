@@ -87,7 +87,7 @@ describe('站内通知 + 条款/年龄确认护栏', () => {
     expect(rows.length, '订单发货后用户没有收到状态变更的站内信').toBe(1)
     expect(rows[0].data.order_no).toBe(order.order_no)
     expect(rows[0].data.tracking_number).toBe('SF123456')
-    expect(rows[0].link).toContain(`/portal/orders/${order.id}`)
+    expect(rows[0].link).toBe(`/orders/${order.id}`)
     expect(rows[0].is_read).toBe(false)
   })
 
@@ -114,7 +114,7 @@ describe('站内通知 + 条款/年龄确认护栏', () => {
   })
 
   it('NR-3 通知是私人的：改不动也看不到别人的', async () => {
-    const order = await createOrder()
+    await createOrder()
     const { Notification } = models()
     const row = await Notification.create({
       user_id: user.id,

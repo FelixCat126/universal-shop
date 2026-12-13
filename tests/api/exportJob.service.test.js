@@ -13,6 +13,8 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import fs from 'fs'
+import os from 'os'
+import path from 'path'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
@@ -137,7 +139,7 @@ describe('导出任务 service', () => {
   }, 30000)
 
   it('EJS-4 导出过程抛错 → 任务置 failed 且记录 error_message', async () => {
-    const { admin } = await adminCtx()
+    await adminCtx()
     // 构造一个「一读参数就炸」的 job：runner 内部读 job.params 时抛错
     const status = {}
     const badJob = {
@@ -198,6 +200,70 @@ describe('导出任务 service', () => {
     // 再跑一次：已经没有过期文件了，返回 0
     expect(await cleanupExpiredExportFiles()).toBe(0)
   }, 30000)
+
+  it('EJS-6b 文件 TTL 一次调用循环清完超过 500 个真实文件', async () => {
+    const { admin } = await adminCtx()
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-export-files-cleanup-'))
+    const findSpy = vi.spyOn(ExportJob, 'findAll')
+    try {
+      const files = Array.from({ length: 501 }, (_, i) => path.join(dir, `${i}.csv`))
+      for (const file of files) fs.writeFileSync(file, 'id,name\n1,test\n')
+      await ExportJob.bulkCreate(files.map((filePath, i) => ({
+        admin_id: admin.id,
+        admin_username: admin.username,
+        type: 'users',
+        status: 'done',
+        params: {},
+        file_path: filePath,
+        file_name: `${i}.csv`
+      })))
+      await TestDatabase.getSequelize().query('UPDATE export_jobs SET completed_at = ?', {
+        replacements: [new Date(Date.now() - 100 * 3600 * 1000)]
+      })
+
+      const removed = await cleanupExpiredExportFiles()
+
+      expect(removed).toBe(501)
+      expect(files.every(file => !fs.existsSync(file))).toBe(true)
+      const remaining = await ExportJob.findAll({ attributes: ['file_path'] })
+      expect(remaining).toHaveLength(501)
+      expect(remaining.every(job => job.file_path === null)).toBe(true)
+      expect(findSpy.mock.calls.length, '200 条一批时必须继续同轮清理').toBeGreaterThan(1)
+      expect(findSpy.mock.calls[0][0].order).toEqual([['completed_at', 'ASC'], ['id', 'ASC']])
+    } finally {
+      findSpy.mockRestore()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60000)
+
+  it('EJS-6c 最老文件已不存在也释放引用，不挡住后续清理', async () => {
+    const { admin } = await adminCtx()
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-export-missing-file-'))
+    try {
+      const present = [path.join(dir, 'a.csv'), path.join(dir, 'b.csv')]
+      for (const file of present) fs.writeFileSync(file, 'id,name\n1,test\n')
+      const missing = path.join(dir, 'already-gone.csv')
+      await ExportJob.bulkCreate([missing, ...present].map((filePath, i) => ({
+        admin_id: admin.id,
+        admin_username: admin.username,
+        type: 'users',
+        status: 'done',
+        params: {},
+        file_path: filePath,
+        file_name: `${i}.csv`
+      })))
+      await TestDatabase.getSequelize().query('UPDATE export_jobs SET completed_at = ?', {
+        replacements: [new Date(Date.now() - 100 * 3600 * 1000)]
+      })
+
+      const removed = await cleanupExpiredExportFiles()
+      expect(removed).toBe(2)
+      const remaining = await ExportJob.findAll({ attributes: ['file_path'] })
+      expect(remaining.every(job => job.file_path === null)).toBe(true)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 
   it('EJS-7 任务被抢占（条件 UPDATE 影响 0 行）→ 跳过，不重复执行', async () => {
     const { admin } = await adminCtx()

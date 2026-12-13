@@ -186,6 +186,22 @@
             <span>{{ kw }}</span>
           </button>
         </div>
+        <div class="mt-3 flex items-center gap-2">
+          <label for="product-sort" class="shrink-0 text-sm text-gray-600">
+            {{ t('product.sortBy') }}
+          </label>
+          <select
+            id="product-sort"
+            v-model="sortOrder"
+            :aria-label="t('product.sortBy')"
+            class="min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+            @change="changeSort"
+          >
+            <option value="newest">{{ t('product.sortNewest') }}</option>
+            <option value="price_asc">{{ t('product.sortPriceAsc') }}</option>
+            <option value="price_desc">{{ t('product.sortPriceDesc') }}</option>
+          </select>
+        </div>
       </div>
 
       <!-- 搜索结果数：搜的时候告诉用户"命中多少"，避免"结果没变"被误读成没搜到 -->
@@ -592,7 +608,11 @@ const loadingMore = ref(false)
 const products = ref([])
 /** 加载失败（第 48 轮）：要和"确实没有商品"区分开 */
 const loadError = ref('')
-const searchQuery = ref('')
+const initialKeyword = Array.isArray(route.query.q) ? route.query.q[0] : route.query.q
+const searchQuery = ref(String(initialKeyword || '').trim())
+const PRODUCT_SORT_VALUES = ['newest', 'price_asc', 'price_desc']
+const initialSort = Array.isArray(route.query.sort) ? route.query.sort[0] : route.query.sort
+const sortOrder = ref(PRODUCT_SORT_VALUES.includes(initialSort) ? initialSort : 'newest')
 /** 搜索中（用于输入框转圈 + 结果数置灰） */
 const searching = ref(false)
 /** 命中总数（用于"找到 N 件"） */
@@ -872,21 +892,28 @@ const syncCategoryToUrl = (id) => {
   router.replace({ query }).catch(() => {})
 }
 
-/**
- * 列表模式（第 68 轮）：`/portal/products`。
- *
- * 与首页的区别只有两点：
- *   1. 标题不同（App.vue 的 updatePageTitle 已认 'Products' 这个路由名）
- *   2. **搜索词同步到 URL**（?q=）—— 列表页是要被分享/抓取的，
- *      搜索状态必须在 URL 里，否则"搜出来的结果"没法分享。
- *
- * 首页**不同步**搜索词：首页是"随便逛逛"的地方，
- * 每敲一个字就改一次 URL 会让浏览器地址栏乱跳，也影响返回时的滚动位置。
- */
-const isListMode = computed(() => route.name === 'Products')
+const syncSortToUrl = (sort) => {
+  const query = { ...route.query }
+  if (sort === 'newest') delete query.sort
+  else query.sort = sort
+  router.replace({ query }).catch(() => {})
+}
 
+const changeSort = async () => {
+  syncSortToUrl(sortOrder.value)
+  currentPage.value = 1
+  loadMoreObserver?.disconnect()
+  products.value = []
+  await loadProducts({ append: false })
+  await nextTick()
+  attachInfiniteScroll()
+}
+
+/**
+ * 搜索词同步到 URL：/portal/ 与 /portal/products 使用同一套行为。
+ * 返回列表时按 q 重新请求结果，滚动记忆也以带 q 的 fullPath 为键。
+ */
 const syncKeywordToUrl = (keyword) => {
-  if (!isListMode.value) return
   const query = { ...route.query }
   const q = String(keyword || '').trim()
   if (!q) delete query.q
@@ -958,6 +985,7 @@ const loadProducts = async ({ append = false } = {}) => {
       page: currentPage.value,
       pageSize,
       name: searchQuery.value?.trim() || undefined,
+      sort: sortOrder.value,
       ...(selectedCategoryId.value != null
         ? { category_id: selectedCategoryId.value }
         : {})
@@ -1205,7 +1233,7 @@ watch(
     // 词还在变 → 上一轮的请求没有意义了，直接中止（服务端也少算一次）
     abortSearch()
     searching.value = true
-    // 列表模式：搜索状态进 URL（可分享、可被抓取）；首页不同步（第 68 轮）
+    // 两个商品列表入口都同步搜索状态，详情返回时才能恢复同一批结果
     syncKeywordToUrl(searchQuery.value)
     searchDebounceTimer = setTimeout(async () => {
       currentPage.value = 1
@@ -1215,6 +1243,27 @@ watch(
     }, 400)
   }
 )
+
+// 同一路径仅改 query 不会重挂载组件；品牌链接/页脚返回无参数列表时，
+// 必须把 URL 的新状态重新灌回表单并重新请求，不能只停留在初始化那一次。
+const routeQueryScalar = (value) => Array.isArray(value) ? value[0] : value
+watch(() => route.query.q, (value) => {
+  const keyword = String(routeQueryScalar(value) || '').trim()
+  if (keyword !== searchQuery.value) searchQuery.value = keyword
+})
+watch(() => route.query.sort, (value) => {
+  const sort = PRODUCT_SORT_VALUES.includes(routeQueryScalar(value)) ? routeQueryScalar(value) : 'newest'
+  if (sort !== sortOrder.value) {
+    sortOrder.value = sort
+    changeSort()
+  }
+})
+watch(() => route.query.category, (value) => {
+  const raw = routeQueryScalar(value)
+  const n = Number(raw)
+  const id = raw == null || raw === '' || !Number.isInteger(n) || n < 1 ? null : n
+  if (id !== selectedCategoryId.value) selectCategory(id)
+})
 
 /** 中止在途的搜索请求 */
 function abortSearch () {
@@ -1316,13 +1365,7 @@ onMounted(async () => {
    *
    * 分类 id 是否有效由 loadCategories 校验（无效会置空并重新加载商品）。
    */
-  // 列表模式：先从 URL 读搜索词（?q=），再读分类
-  if (route.name === 'Products') {
-    const qParam = route.query.q
-    const q = String(Array.isArray(qParam) ? qParam[0] : qParam || '').trim()
-    if (q) searchQuery.value = q
-  }
-
+  // 搜索词已在初始化时从 URL 读取；分类需在进入并行请求前读取
   const catParam = route.query.category
   if (catParam != null && catParam !== '') {
     const n = Number(catParam)

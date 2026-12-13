@@ -21,6 +21,13 @@ import { respondDbError } from '../utils/dbInputError.js'
 /** 商品上架状态的合法取值（与模型 ENUM 一致） */
 const PRODUCT_STATUS_VALUES = ['active', 'inactive']
 
+/** 公开商品列表排序白名单：所有分支都以 id 兜底，保证分页顺序确定 */
+const PUBLIC_PRODUCT_SORT_ORDERS = {
+  newest: [['created_at', 'DESC'], ['id', 'DESC']],
+  price_asc: [['price', 'ASC'], ['id', 'DESC']],
+  price_desc: [['price', 'DESC'], ['id', 'DESC']]
+}
+
 const MAX_PRODUCT_POINTS = 400000
 
 /**
@@ -111,7 +118,7 @@ export function buildProductListWhere (query = {}, { isAdmin = false } = {}) {
    * 拼音、其它语言的叫法）。
    */
   if (name) {
-    const like = { [Op.like]: likeContains(name) }
+    const like = { [Op.iLike]: likeContains(name) }
     orGroups.push([
       { name: like },
       { name_th: like },
@@ -217,6 +224,10 @@ class ProductController {
        * 这条闭环走不通（导出给的是全部商品，运营得自己删行）。
        */
       const where = buildProductListWhere(req.query, { isAdmin })
+      const sortKey = typeof req.query.sort === 'string' ? req.query.sort : 'newest'
+      const publicOrder = Object.prototype.hasOwnProperty.call(PUBLIC_PRODUCT_SORT_ORDERS, sortKey)
+        ? PUBLIC_PRODUCT_SORT_ORDERS[sortKey]
+        : PUBLIC_PRODUCT_SORT_ORDERS.newest
 
       /**
        * 排序（第 56 轮）：**必须带 id 兜底**。
@@ -235,7 +246,7 @@ class ProductController {
           ['created_at', 'DESC'],
           ['id', 'DESC']
         ]
-        : [['created_at', 'DESC'], ['id', 'DESC']]
+        : publicOrder
 
       /**
        * 列表字段（第 56 轮）：公开列表**只取要用的列**。

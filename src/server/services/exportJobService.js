@@ -795,40 +795,81 @@ export function startExportJobWorker () {
  */
 export async function cleanupExportJobs ({ keepDays = 7 } = {}) {
   const cutoff = new Date(Date.now() - keepDays * 86400000)
-  const stale = await ExportJob.findAll({
-    where: {
-      status: { [Op.in]: ['done', 'failed'] },
-      created_at: { [Op.lt]: cutoff }
-    },
-    limit: 500
-  })
-  let filesRemoved = 0
-  for (const job of stale) {
-    if (job.file_path) {
-      try {
-        await fs.unlink(job.file_path)
-        filesRemoved++
-      } catch { /* 文件可能已被清理 */ }
-    }
+  const where = {
+    status: { [Op.in]: ['done', 'failed'] },
+    created_at: { [Op.lt]: cutoff }
   }
-  const removed = await ExportJob.destroy({ where: { id: stale.map(j => j.id) }, limit: 500 })
+  const batchSize = 500
+  let removed = 0
+  let filesRemoved = 0
+  let hasMore = true
+
+  // 每次调用都清完当前候选，不让每日执行频率变成事实上的积压上限
+  while (hasMore) {
+    const stale = await ExportJob.findAll({
+      where,
+      order: [['created_at', 'ASC'], ['id', 'ASC']],
+      limit: batchSize
+    })
+    if (stale.length === 0) {
+      hasMore = false
+      continue
+    }
+
+    for (const job of stale) {
+      if (job.file_path) {
+        try {
+          await fs.unlink(job.file_path)
+          filesRemoved++
+        } catch { /* 文件可能已被清理 */ }
+      }
+    }
+    const batchRemoved = await ExportJob.destroy({
+      where: { id: { [Op.in]: stale.map(j => j.id) } },
+      limit: batchSize
+    })
+    removed += batchRemoved
+    if (stale.length < batchSize || batchRemoved === 0) hasMore = false
+  }
   return { removed, filesRemoved }
 }
 
 /** 清理超过 TTL 的导出文件（任务记录保留，文件先删） */
 export async function cleanupExpiredExportFiles () {
   const cutoff = new Date(Date.now() - FILE_TTL_HOURS * 3600000)
-  const jobs = await ExportJob.findAll({
-    where: { status: 'done', file_path: { [Op.ne]: null }, completed_at: { [Op.lt]: cutoff } },
-    limit: 200
-  })
+  const where = { status: 'done', file_path: { [Op.ne]: null }, completed_at: { [Op.lt]: cutoff } }
+  const batchSize = 200
   let removed = 0
-  for (const job of jobs) {
-    try {
-      await fs.unlink(job.file_path)
-      removed++
-      await job.update({ file_path: null })
-    } catch { /* ignore */ }
+  let hasMore = true
+  while (hasMore) {
+    const jobs = await ExportJob.findAll({
+      where,
+      order: [['completed_at', 'ASC'], ['id', 'ASC']],
+      limit: batchSize
+    })
+    if (jobs.length === 0) {
+      hasMore = false
+      continue
+    }
+
+    let batchUpdated = 0
+    for (const job of jobs) {
+      try {
+        await fs.unlink(job.file_path)
+        removed++
+        await job.update({ file_path: null })
+        batchUpdated++
+      } catch (err) {
+        if (err?.code === 'ENOENT') {
+          // 文件早已被人手工删掉也应释放 DB 引用；否则最老的一条会让后续
+          // 每一轮都卡在同一个批次，后面的候选永远清不到。
+          await job.update({ file_path: null })
+          batchUpdated++
+        }
+      }
+    }
+    // 全部失败时避免同一批永久循环；下一轮的失败候选仍按时间顺序处理
+    if (jobs.length < batchSize || batchUpdated === 0) hasMore = false
   }
 
   /**

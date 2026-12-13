@@ -2209,7 +2209,7 @@
             "type": "string",
             "maxLength": 300,
             "nullable": true,
-            "description": "站内跳转地址（如 /portal/orders/12）"
+            "description": "站内跳转地址（vue-router 内部路径，如 /orders/12）"
           },
           "is_read": {
             "type": "boolean",
@@ -22151,7 +22151,23 @@
         "tags": [
           "商品"
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "price_asc",
+                "price_desc"
+              ],
+              "default": "newest",
+              "description": "排序：最新上架 / 价格升序 / 价格降序；非法值回退 newest"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "成功",

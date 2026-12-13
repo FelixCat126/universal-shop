@@ -19,6 +19,7 @@ import { TestHelpers } from '../helpers/test-helpers.js'
 import { seedSystemConfigBaseline } from '../setup/test-baseline.js'
 import { _clearAuthCacheForTests } from '@server/middlewares/authMiddleware.js'
 import { _resetLoginGuardForTests } from '@server/middlewares/loginGuard.js'
+import { issueCaptcha, _getCaptchaAnswerForTests } from '@server/utils/captcha.js'
 
 beforeEach(async () => {
   await TestDatabase.clearAllData()
@@ -313,22 +314,42 @@ describe('P5-GuestOrder.idempotency', () => {
     expect((await Product.findByPk(product.id)).stock).toBe(9)
   })
 
-  it('G-13 同游客手机号并发下单（无幂等键）→ 账号唯一、库存不超卖', async () => {
+  it('G-13 同游客手机号并发下单（无幂等键）→ 账号、注册礼与通知均唯一，库存不超卖', async () => {
     await seedSystemConfigBaseline()
     const product = await activeProduct({ stock: 3 })
+    const { CouponTemplate } = models()
+    const gift = await CouponTemplate.create({
+      name: '并发注册礼',
+      amount: 20,
+      min_spend: 0,
+      total: null,
+      per_user: 1,
+      status: 'active',
+      scope: { type: 'all', ids: [] },
+      register_gift: true,
+      valid_from: null,
+      valid_to: null
+    })
     const phone = `+86${TestHelpers.generatePhoneNumber('+86')}`
     const N = 6
     const results = await Promise.all(
       Array.from({ length: N }, () => postGuestOrder(product, { contact_phone: phone }))
     )
     const ok = results.filter((r) => r.status === 201).length
+    expect(ok).toBeGreaterThan(0)
     expect(ok).toBeLessThanOrEqual(3)
 
-    const { User, Product, Order } = models()
+    const { User, Product, Order, UserCoupon, Notification } = models()
+    const user = await User.findOne({ where: { phone: phone.slice(3) } })
     expect(await User.count({ where: { phone: phone.slice(3) } })).toBe(1)
     expect(await Order.count()).toBe(ok)
     expect((await Product.findByPk(product.id)).stock).toBe(3 - ok)
     expect((await Product.findByPk(product.id)).stock).toBeGreaterThanOrEqual(0)
+    expect(await UserCoupon.count({ where: { user_id: user.id, template_id: gift.id } })).toBe(1)
+    const notifications = await Notification.findAll({ where: { user_id: user.id, type: 'coupon' } })
+    const registrationNotices = notifications.filter((row) => row.data?.source === 'register_gift')
+    expect(registrationNotices).toHaveLength(1)
+    expect(registrationNotices[0].link).toBe('/profile?tab=coupons')
   })
 
   it('G-14 同游客手机号同幂等键并发 → 同订单，库存只扣一次', async () => {
@@ -389,20 +410,49 @@ describe('P5-GuestOrder.fxAndAddressAndRetry', () => {
     expect(user.referred_by_code).toBe('ABC12345')
   })
 
-  it('G-18 首单库存不足失败 → 补库存后同手机号重试成功（账号复用）', async () => {
+  it('G-18 首单库存失败已建号 → 补库存重试补发注册礼 → 第三次仍仅 1 张券和 1 条通知', async () => {
     await seedSystemConfigBaseline()
     const product = await activeProduct({ stock: 0 })
+    const { CouponTemplate } = models()
+    const gift = await CouponTemplate.create({
+      name: '首单注册礼',
+      amount: 20,
+      min_spend: 0,
+      total: null,
+      per_user: 1,
+      status: 'active',
+      scope: { type: 'all', ids: [] },
+      register_gift: true,
+      valid_from: null,
+      valid_to: null
+    })
     const phone = `+86${TestHelpers.generatePhoneNumber('+86')}`
     const first = await postGuestOrder(product, { contact_phone: phone })
     expect(first.status).toBe(400)
 
+    const { User, Order, UserCoupon, Notification } = models()
+    const user = await User.findOne({ where: { phone: phone.slice(3) } })
+    expect(user).toBeTruthy()
+    expect(await UserCoupon.count({ where: { user_id: user.id, template_id: gift.id } })).toBe(0)
+
     await product.update({ stock: 5 })
     const second = await postGuestOrder(product, { contact_phone: phone })
     expect(second.status).toBe(201)
+    const captcha = await issueCaptcha()
+    const third = await postGuestOrder(product, {
+      contact_phone: phone,
+      captcha_token: captcha.token,
+      captcha_answer: await _getCaptchaAnswerForTests(captcha.token)
+    })
+    expect(third.status).toBe(201)
 
-    const { User, Order } = models()
     expect(await User.count({ where: { phone: phone.slice(3) } })).toBe(1)
-    expect(await Order.count()).toBe(1)
+    expect(await Order.count()).toBe(2)
+    expect(await UserCoupon.count({ where: { user_id: user.id, template_id: gift.id } })).toBe(1)
+    const notifications = await Notification.findAll({ where: { user_id: user.id, type: 'coupon' } })
+    const registrationNotices = notifications.filter((row) => row.data?.source === 'register_gift')
+    expect(registrationNotices).toHaveLength(1)
+    expect(registrationNotices[0].link).toBe('/profile?tab=coupons')
   })
 
   it('G-19 游客 COD 订单被 admin 取消：库存回补、购物积分收回、账号与地址保留', async () => {

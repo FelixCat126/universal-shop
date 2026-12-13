@@ -322,7 +322,7 @@ async function notifyAfterSaleReviewed (afterSale, status) {
         status,
         type: afterSale.type || null
       },
-      link: afterSale.order_id ? `/portal/orders/${afterSale.order_id}` : null
+      link: afterSale.order_id ? `/orders/${afterSale.order_id}` : null
     })
   } catch (error) {
     logger.error('发售后审核通知失败（不影响业务）', { afterSaleId: afterSale?.id, err: error?.message })

@@ -241,20 +241,33 @@ export async function runDailyInvariantCheck () {
   }
 }
 
+let retentionCleanupRunning = false
+
 export function startRetentionCleanup () {
   if (process.env.NODE_ENV === 'test') return null
-  const timer = setInterval(() => {
-    cleanupRetentionData().catch((err) => {
-      logger.error('数据保留清理失败', { err: err?.message, stack: err?.stack })
-    })
-    // 清理完顺手做一次数据体检（只读，不阻断）
-    runDailyInvariantCheck().catch(() => {})
-    // 导出文件按 TTL 单独清理（与「任务保留 7 天」是两个独立维度：
-    // 文件可以先过期消失，任务记录留着让管理员看到「文件已过期」）
-    cleanupExpiredExportFiles().catch((err) => {
-      logger.error('导出文件清理失败', { err: err?.message })
-    })
-  }, 24 * 60 * 60 * 1000)
+  const runCleanup = async () => {
+    // 启动清理尚未结束时，24h 定时 tick 直接跳过，不能叠出第二轮删除
+    if (retentionCleanupRunning) return
+    retentionCleanupRunning = true
+    try {
+      await cleanupRetentionData().catch((err) => {
+        logger.error('数据保留清理失败', { err: err?.message, stack: err?.stack })
+      })
+      // 清理完顺手做一次数据体检（只读，不阻断）
+      await runDailyInvariantCheck().catch(() => {})
+      // 导出文件按 TTL 单独清理（与「任务保留 7 天」是两个独立维度：
+      // 文件可以先过期消失，任务记录留着让管理员看到「文件已过期」）
+      await cleanupExpiredExportFiles().catch((err) => {
+        logger.error('导出文件清理失败', { err: err?.message })
+      })
+    } finally {
+      retentionCleanupRunning = false
+    }
+  }
+
+  // 服务启动先清一次，不能等服务完整运行 24h 后才处理已有积压
+  runCleanup()
+  const timer = setInterval(runCleanup, 24 * 60 * 60 * 1000)
   if (typeof timer.unref === 'function') timer.unref()
   return timer
 }

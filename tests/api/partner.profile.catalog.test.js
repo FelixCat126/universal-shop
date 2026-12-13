@@ -87,6 +87,37 @@ describe('P2.partner.profile_catalog', () => {
     expect(one.body.data.products[0].unit_price_thb).toBe(80)
   })
 
+  it('PP-2c 合作方商品正名 / 泰文名 / 别名搜索不区分大小写', async () => {
+    await seedSystemConfigBaseline({
+      partner_order_moq_unit: 50,
+      partner_order_moq_multiplier: 1
+    })
+    const { token } = await TestHelpers.createPartnerWithAddress({ discount_percent: 20 })
+    const { Product } = TestDatabase.getSequelize().models
+    const product = await Product.create(TestDataFactory.createProduct({
+      name: 'PartnerBlend',
+      name_th: 'สินค้า ThaiCase',
+      alias: 'WholesaleAlias',
+      status: 'active',
+      stock: 1000
+    }))
+    await Product.create(TestDataFactory.createProduct({
+      name: 'unrelated',
+      name_th: 'ไม่เกี่ยวข้อง',
+      alias: 'other',
+      status: 'active',
+      stock: 1000
+    }))
+
+    for (const keyword of ['pArTnErBlEnD', 'สินค้า', 'tHaIcAsE', 'wHoLeSaLeAlIaS']) {
+      const res = await request(app).get('/api/partner/products')
+        .query({ name: keyword })
+        .set('Authorization', `Bearer ${token}`)
+      expect(res.status).toBe(200)
+      expect(res.body.data.products.map(p => p.id)).toEqual([product.id])
+    }
+  })
+
   it('PP-3 未登录 → 401', async () => {
     const res = await request(app).get('/api/partner/products')
     expect(res.status).toBe(401)

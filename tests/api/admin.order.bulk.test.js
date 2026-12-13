@@ -243,4 +243,26 @@ describe('P3.admin.order.bulk — 批量改订单状态', () => {
     expect(res.body.data.changed).toHaveLength(0)
     expect(res.body.data.skipped[0].reason).toMatch(/积分已被使用/)
   })
+
+  it('AB-13 两个用户两笔订单的通知各自携带订单号、金额与内部链接，不串单', async () => {
+    const { token } = await adminCtx()
+    const a = await makeOrder('shipping', { quantity: 1 })
+    const b = await makeOrder('shipping', { quantity: 3 })
+
+    const res = await bulk(token, { ids: [a.order.id, b.order.id], status: 'shipped' })
+    expect(res.status).toBe(200)
+
+    const { Notification } = TestDatabase.getSequelize().models
+    const rows = await Notification.findAll({
+      where: { user_id: [a.user.id, b.user.id], type: 'order_status' }
+    })
+    expect(rows).toHaveLength(2)
+    for (const item of [a, b]) {
+      const notice = rows.find((row) => row.user_id === item.user.id)
+      expect(notice).toBeTruthy()
+      expect(notice.data.order_no).toBe(item.order.order_no)
+      expect(Number(notice.data.amount)).toBe(Number(item.order.total_amount_thb))
+      expect(notice.link).toBe(`/orders/${item.order.id}`)
+    }
+  })
 })

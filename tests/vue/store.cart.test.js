@@ -261,4 +261,93 @@ describe('VS.store.cart', () => {
     expect(JSON.parse(localStorage.getItem('guest_cart'))).toHaveLength(1)
     expect(JSON.parse(localStorage.getItem('guest_cart'))[0].quantity).toBe(2)
   })
+
+  it('CS-13 游客 loadCart：停用组合包保留名称、标记失效且不计入总价', async () => {
+    localStorage.setItem('guest_cart', JSON.stringify([
+      { id: 'guest_p1', product_id: 1, quantity: 1, price: 100, product: { id: 1, name: '在售商品', price: 100, stock: 5, status: 'active' } },
+      { id: 'guest_b1', bundle_id: 41, quantity: 2, price: 50, product: null, bundle: { id: 41, name: '停用组合包', price: 50, status: 'inactive', available_stock: 0 } }
+    ]))
+    const c = useCartStore()
+
+    await c.loadCart()
+
+    expect(c.items).toHaveLength(2)
+    const off = c.items.find(i => i.bundle_id === 41)
+    expect(off.unavailable).toBe(true)
+    expect(off.offShelf).toBe(true)
+    expect(off.bundle.name).toBe('停用组合包')
+    expect(c.totalAmount).toBe(100)
+  })
+
+  it('CS-14 登录 loadCart：停用组合包同样失效并排除结算金额', async () => {
+    useUserStore().__setLogged(true)
+    api.get.mockResolvedValue({
+      data: {
+        success: true,
+        data: [
+          { id: 11, product_id: 1, quantity: 1, price: 100, product: { id: 1, name: '在售商品', price: 100, stock: 5, status: 'active' } },
+          { id: 12, bundle_id: 41, quantity: 1, price: 50, product: null, bundle: { id: 41, name: '停用组合包', price: 50, status: 'inactive', available_stock: 0 } }
+        ]
+      }
+    })
+    const c = useCartStore()
+
+    await c.loadCart()
+
+    const off = c.items.find(i => i.bundle_id === 41)
+    expect(off.unavailable).toBe(true)
+    expect(off.offShelf).toBe(true)
+    expect(off.bundle.name).toBe('停用组合包')
+    expect(c.totalAmount).toBe(100)
+  })
+
+  it('CS-15 游客 checkStock：公开 active 列表没有的组合包标失效但不自动删除', async () => {
+    api.get.mockResolvedValue({ data: { success: true, data: [] } })
+    const c = useCartStore()
+    c.items = [{
+      id: 'guest_b1', bundle_id: 41, product_id: null, quantity: 1, price: 50,
+      product: null, bundle: { id: 41, name: '限量组合包', price: 50, status: 'active', available_stock: 0 }
+    }]
+
+    const result = await c.checkStock()
+
+    expect(result.success).toBe(true)
+    expect(c.items).toHaveLength(1)
+    expect(c.items[0].unavailable).toBe(true)
+    expect(c.items[0].offShelf).toBe(true)
+    expect(c.items[0].bundle.name).toBe('限量组合包')
+    expect(c.totalAmount).toBe(0)
+    expect(api.delete).not.toHaveBeenCalled()
+    expect(JSON.parse(localStorage.getItem('guest_cart'))[0].unavailable).toBe(true)
+
+    const removed = await c.removeFromCart('guest_b1')
+    expect(removed.success).toBe(true)
+    expect(c.items).toHaveLength(0)
+  })
+
+  it('CS-16 登录 checkStock：不存在于 active 列表的组合包仅允许用户手动删除', async () => {
+    useUserStore().__setLogged(true)
+    api.get.mockResolvedValue({ data: { success: true, data: [] } })
+    api.delete.mockResolvedValue({ data: { success: true } })
+    const c = useCartStore()
+    c.items = [{
+      id: 51, bundle_id: 41, product_id: null, quantity: 1, price: 50,
+      product: null, bundle: { id: 41, name: '限量组合包', price: 50, status: 'active', available_stock: 3 }
+    }]
+
+    const result = await c.checkStock()
+
+    expect(result.success).toBe(true)
+    expect(c.items).toHaveLength(1)
+    expect(c.items[0].unavailable).toBe(true)
+    expect(c.items[0].bundle.name).toBe('限量组合包')
+    expect(c.totalAmount).toBe(0)
+    expect(api.put).not.toHaveBeenCalled()
+    expect(api.delete, '库存检查不得删除失效组合包').not.toHaveBeenCalled()
+
+    const removed = await c.removeFromCart(51)
+    expect(removed.success).toBe(true)
+    expect(api.delete).toHaveBeenCalledWith('/cart/51')
+    expect(c.items).toHaveLength(0)
+  })
 })

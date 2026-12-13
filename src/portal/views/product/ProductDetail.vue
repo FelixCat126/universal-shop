@@ -33,12 +33,15 @@
       <div class="lg:grid lg:grid-cols-2 lg:gap-x-8 lg:items-start">
         <!-- 产品图片区域 -->
         <div class="flex flex-col-reverse">
-          <!-- 主图片（点击进 modal + fade-in；hover 弹簧缩放） -->
-          <div
-            class="aspect-square w-full cursor-zoom-in"
+          <!-- 主图片（原生按钮支持键盘；点击进 modal + fade-in；hover 弹簧缩放） -->
+          <button
+            type="button"
+            class="block aspect-square w-full min-h-[44px] cursor-zoom-in appearance-none border-0 bg-transparent p-0"
+            :aria-label="t('product.imagePreview')"
             v-motion
             :hovered="{ scale: 1.02, transition: subtleSpring }"
             @click="showImageModal = true"
+            @keydown.enter.prevent="showImageModal = true"
           >
             <ImageFade
               :src="product.image_url || defaultImage"
@@ -51,7 +54,7 @@
               @error="handleImageError"
               @load="handleImageLoad"
             />
-          </div>
+          </button>
         </div>
 
         <!-- 产品信息区域 -->
@@ -266,7 +269,7 @@
           <div class="fixed inset-0 bg-black/70 backdrop-blur-sm" aria-hidden="true"></div>
 
           <div
-            :ref="imagePanelRef"
+            ref="imagePanelRef"
             role="dialog"
             aria-modal="true"
             aria-labelledby="product-image-preview-title"

@@ -136,6 +136,10 @@ export default {
     loadMore: '加载更多',
     noMoreProducts: '已加载全部商品',
     searchPlaceholder: '搜索商品...',
+    sortBy: '商品排序',
+    sortNewest: '最新上架',
+    sortPriceAsc: '价格从低到高',
+    sortPriceDesc: '价格从高到低',
     discount: '折',
     // 产品详情页新增
     back: '返回',

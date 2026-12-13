@@ -59,6 +59,9 @@ export const useCartStore = defineStore('cart', () => {
       if (!item.bundle) {
         return { ...item, product: null, price: 0, unavailable: true }
       }
+      if (item.bundle.status !== 'active') {
+        return { ...item, price: 0, unavailable: true, offShelf: true }
+      }
       return {
         ...item,
         price: Number(item.bundle.price) || 0
@@ -512,8 +515,8 @@ export const useCartStore = defineStore('cart', () => {
         })
       }
 
-      // 组合包：拉取公开套餐列表刷新可售套数（接口不可用时静默跳过，不影响商品库存检查）
-      const bundleItems = items.value.filter(item => item.bundle_id && item.bundle)
+      // 组合包：公开接口只返回 active 套餐；已下架/不存在的项必须保留并标记失效
+      const bundleItems = items.value.filter(item => item.bundle_id)
       if (bundleItems.length) {
         try {
           const bundleRes = await api.get('/bundles')
@@ -521,10 +524,26 @@ export const useCartStore = defineStore('cart', () => {
             const bundleById = new Map(bundleRes.data.data.map(b => [Number(b.id), b]))
             bundleItems.forEach(item => {
               const latest = bundleById.get(Number(item.bundle_id))
-              if (!latest) return
+              if (!latest) {
+                if (!item.unavailable || !item.offShelf || item.price !== 0) changed = true
+                item.unavailable = true
+                item.offShelf = true
+                item.price = 0
+                return
+              }
+
+              const needsRecovery = item.unavailable || item.offShelf || item.bundle?.status !== 'active'
+              item.bundle = latest
+              item.price = Number(latest.price) || 0
+              if (needsRecovery) {
+                item.unavailable = false
+                item.offShelf = false
+                changed = true
+              }
+
               const stock = Number(latest.available_stock)
               item.bundle.available_stock = stock
-              // 如果可售套数不足，调整数量
+              // 如果可售套数不足，调整数量；失效项已在上面提前返回，不会自动删除
               if (Number.isFinite(stock) && item.quantity > stock) {
                 if (userStore.isLoggedIn) {
                   serverCorrections.push({ item, quantity: Math.max(stock, 0) })
@@ -556,6 +575,8 @@ export const useCartStore = defineStore('cart', () => {
       // 游客：保留原有本地修正与落盘逻辑
       const beforeCount = items.value.length
       items.value = items.value.filter(item => {
+        // 失效项必须留给用户手动删除，库存检查不能静默清掉名称与删除入口
+        if (item.unavailable) return true
         if (item.bundle_id) {
           if (!item.bundle) return true
           const stock = Number(item.bundle.available_stock)

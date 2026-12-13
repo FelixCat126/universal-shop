@@ -1035,7 +1035,7 @@ class UserController {
        * 正常注册账号（用户自己设过密码）仍拒绝复用，避免冒用他人已注册手机号下单
        */
       if (isAutoRegister && existingPhone.must_reset_password === true) {
-        // 复用既有账号：不是新建，不发注册赠券
+        // 复用既有账号：响应不再标记为新注册；首单曾失败时由订单成功路径幂等补注册礼
         existingPhone.__created = false
         return existingPhone
       }
@@ -1114,7 +1114,7 @@ class UserController {
           throw businessError('该手机号关联的账户已被禁用，无法下单', 'ACCOUNT_DISABLED')
         }
         if (racedUser.must_reset_password === true) {
-          // 并发下由胜方创建的账号：不是本次新建，不发注册赠券
+          // 并发下由胜方创建的账号：本请求不标记为新注册，注册礼由订单成功路径幂等发放
           racedUser.__created = false
           return racedUser
         }

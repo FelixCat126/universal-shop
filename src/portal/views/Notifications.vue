@@ -230,7 +230,8 @@ async function open (n) {
     // 标记失败不阻断跳转
   }
   if (n.link) {
-    router.push(n.link)
+    // 新数据存 vue-router 内部路径；存量数据可能带 base 路径 /portal，最多剥离一次。
+    router.push(n.link.replace(/^\/portal(?=\/|$)/, '') || '/')
   } else {
     await load()
   }

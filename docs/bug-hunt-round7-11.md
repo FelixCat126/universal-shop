@@ -10124,3 +10124,30 @@ PF-6 最终补强后合作方 6 场景 × 2 project 再次 12/12 通过。
 - 合作方生产账号/订单维持 0（不为扫面造测试账号）；合作方最终源码由
   本地 6 场景 × 2 project 的 12/12 真实浏览器回归覆盖
 - 测试账号清理快照仍在服务器 `/root/backups/adhoc/`；K2~K5 继续按用户要求搁置
+
+### 84.42 商品发现、长期运行与忠诚度批次（第 154~167 轮）
+
+| 轮 | 实证问题与修复 | 常驻护栏 |
+|---|---|---|
+| 154 | 英文正名/泰文名/别名 LIKE 区分大小写，门户与合作方统一 ILIKE | C-2b + PP-2c |
+| 155 | 商品排序只有文档宣称；落地 newest/price_asc/price_desc 白名单 + id 兜底 + 可访问 select，删除虚假销量排序宣称 | C-2c + portal.Home |
+| 156 | 首页搜索进详情返回后关键词/结果丢失；两个列表入口统一 q URL 同步与滚动上下文 | portal.Home 返回链路 |
+| 157 | 停用组合包仍按可售结算；归一化与库存刷新均标失效、排除金额，保留名称与手删入口 | CS-13~16 |
+| 158 | 主图预览只能鼠标打开；原生 button + aria-label，复用 dialog 焦点管理 | portal.ProductDetail 键盘链路 |
+| 159 | SW 跨部署清理已做但版本内 query 可无限复制；同资源忽略 query、128 条上限、put+trim 纳入 waitUntil | SWC-6/7 |
+| 160 | 待发货/待支付全历史 FILTER；改状态索引 count，库存用外层索引范围 + CASE 聚合，查询预算 ≤8 | DQ-2 + GE-2 |
+| 161 | 冷缓存同 key 并发击穿；每进程最多100个 miss leader/follower 合并，失败释放且可重试 | responseCacheCoalescing 50并发 |
+| 162 | 导出回收每日固定上限、启动24h才清；同轮循环清完 + 启动即清 + overlap guard；缺失文件也释放引用 | EJS-6b/c + retentionScheduler |
+| 163 | 站内信深链 `/portal` 双拼变404；兼容存量前缀，新通知写内部路由 | portal.Notifications 点击 |
+| 164 | 批量状态通知全取 orders[0]，多人多单串单；逐订单数据一次 bulkCreate | AB-13 |
+| 165 | 游客首单失败已建号，重试成功注册礼永久漏发；用户行事务锁按用户/模板幂等补发 | G-18 + G-13并发 |
+| 166 | total=NULL 被当0，不限量券定向发放必400；仅非null检查总量 | AG-9 |
+| 167 | 过期券仍显示未使用且可改void；管理/用户共用惰性过期，expired不能void | AG-10~12 |
+
+**反向验证**：商品发现9个、性能8个、忠诚度8个预期失败均实际复现并恢复。
+另由统一审查补入导出 ENOENT 防堵与统计 CASE 索引门禁，未新增破坏性迁移。
+二次审查继续补三处：缓存写悬挂以 500ms 时限释放 follower（responseCacheWriteHang）；
+同路径 q/sort/category 变化重新驱动列表；注册礼统一模板→用户锁顺序（CLO-1）。
+三项均通过独立反向验证。
+最终三套回归：integration 105 + API 1730 + Vue 383 全绿；
+完整 Playwright 双 project **287 passed + 1 skipped + 0 failed**（15.2 分钟）。

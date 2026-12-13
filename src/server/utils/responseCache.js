@@ -21,6 +21,12 @@ const cache = createSharedStore('http-cache')
  */
 const pendingWrites = new Set()
 /**
+ * 同 key 的 miss 合并只发生在当前进程内；即使缓存后端是 Redis，也不宣称跨实例合并。
+ * Map 只保存正在执行的 leader，容量封顶；满员时新 key 保持原有直透+写缓存语义。
+ */
+const pendingMisses = new Map()
+const MAX_PENDING_MISSES = 100
+/**
  * 缓存代次：每次清缓存 +1。
  *
  * 写入缓存是 fire-and-forget（不阻塞响应），所以「清缓存」可能发生在某次写入
@@ -33,6 +39,22 @@ const pendingWrites = new Set()
 let cacheGeneration = 0
 /** 等待在途写入的上限（毫秒）—— 不能无限等，否则在途写入堆积时会把请求拖死 */
 const PENDING_WAIT_TIMEOUT_MS = 500
+
+function sendCached (res, hit) {
+  res.setHeader('X-Cache', 'HIT')
+  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  // 存储层实现差异：内存版原样返回字符串，Redis 版会 JSON.parse 成对象。
+  // res.end() 只接受 string/Buffer，因此这里统一序列化为字符串。
+  return res.status(200).end(typeof hit === 'string' ? hit : JSON.stringify(hit))
+}
+
+function finishMiss (entry) {
+  if (!entry || entry.settled) return
+  entry.settled = true
+  if (entry.timeout) clearTimeout(entry.timeout)
+  if (pendingMisses.get(entry.key) === entry) pendingMisses.delete(entry.key)
+  entry.resolve()
+}
 
 /**
  * @param {object} [opts]
@@ -47,6 +69,7 @@ const PENDING_WAIT_TIMEOUT_MS = 500
  */
 export function cacheGet ({ ttlMs = 30_000, keyFn, skipFn } = {}) {
   return async (req, res, next) => {
+    let missEntry = null
     try {
       if (req.method !== 'GET') return next()
       if (req.headers.authorization) return next() // 身份相关请求不缓存
@@ -55,12 +78,30 @@ export function cacheGet ({ ttlMs = 30_000, keyFn, skipFn } = {}) {
 
       const key = keyFn ? keyFn(req) : `${req.method} ${req.originalUrl}`
       const hit = await cache.get(key)
-      if (hit) {
-        res.setHeader('X-Cache', 'HIT')
-        res.setHeader('Content-Type', 'application/json; charset=utf-8')
-        // 存储层实现差异：内存版原样返回字符串，Redis 版会 JSON.parse 成对象。
-        // res.end() 只接受 string/Buffer，因此这里统一序列化为字符串。
-        return res.status(200).end(typeof hit === 'string' ? hit : JSON.stringify(hit))
+      if (hit) return sendCached(res, hit)
+
+      const existing = pendingMisses.get(key)
+      if (existing) {
+        // follower 等 leader 的缓存写入结束再读；失败没有缓存时恢复原直透语义
+        await existing.done
+        const followerHit = await cache.get(key)
+        if (followerHit) return sendCached(res, followerHit)
+        return next()
+      }
+
+      if (pendingMisses.size < MAX_PENDING_MISSES) {
+        let resolve
+        const done = new Promise(r => { resolve = r })
+        missEntry = { key, done, resolve, write: null, settled: false }
+        pendingMisses.set(key, missEntry)
+        const finish = () => finishMiss(missEntry)
+        // cache.set / 代次清理若悬挂，响应可返回但 write 永远不 settle。
+        // 必须有独立的时限释放，否则 follower 会永远卡在 existing.done。
+        missEntry.timeout = setTimeout(finish, PENDING_WAIT_TIMEOUT_MS)
+        if (typeof missEntry.timeout.unref === 'function') missEntry.timeout.unref()
+        // next(err) / 非 JSON 响应不会触发成功写缓存，响应结束时也必须释放 leader
+        res.once('finish', () => { if (!missEntry.write) finish() })
+        res.once('close', () => { if (!missEntry.write) finish() })
       }
 
       const orig = res.json.bind(res)
@@ -89,6 +130,11 @@ export function cacheGet ({ ttlMs = 30_000, keyFn, skipFn } = {}) {
               .catch(() => {})
             pendingWrites.add(write)
             write.then(() => pendingWrites.delete(write), () => pendingWrites.delete(write))
+            if (missEntry) {
+              missEntry.write = write
+              // follower 必须等到缓存可读才醒来；无论写入成败都清除本 key 的 leader
+              write.finally(() => finishMiss(missEntry))
+            }
             res.setHeader('X-Cache', 'MISS')
           }
         } catch { /* 缓存写入失败不影响主流程 */ }
@@ -96,6 +142,7 @@ export function cacheGet ({ ttlMs = 30_000, keyFn, skipFn } = {}) {
       }
       next()
     } catch (err) {
+      finishMiss(missEntry)
       next(err)
     }
   }

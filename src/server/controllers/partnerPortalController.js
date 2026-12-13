@@ -405,8 +405,9 @@ class PartnerPortalController {
       }
       if (name) {
         where[Op.or] = [
-          { name: { [Op.like]: likeContains(name) } },
-          { alias: { [Op.like]: likeContains(name) } }
+          { name: { [Op.iLike]: likeContains(name) } },
+          { name_th: { [Op.iLike]: likeContains(name) } },
+          { alias: { [Op.iLike]: likeContains(name) } }
         ]
       }
 

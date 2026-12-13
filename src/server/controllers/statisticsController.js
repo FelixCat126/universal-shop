@@ -266,18 +266,11 @@ class StatisticsController {
     const todayStart = startOfBusinessDay(tz)
 
     /**
-     * 查询合并：**9 条 → 4 条**，orders 表的全表扫从 5 次降到 3 次。
+     * 总览查询预算保持在 8 条以内。总单数/营收、今日订单/营收需要在同一次扫描里
+     * 计算不同口径，保留 FILTER；待发货/待支付则是单一状态条件，拆成带 WHERE 的
+     * count 后可以直接复用 idx_order_status，避免为了两个数字再扫全表。
      *
-     * 原来的写法是「每个数字一条 count」，于是：
-     *   - COUNT(*) 与 SUM(...) 各扫一遍 orders（总数与营收）
-     *   - COUNT(*) 与活跃数各扫一遍 users
-     *   - 待发货/待支付各扫一遍 orders，低库存/缺货各扫一遍 products
-     * 而这些数字**全都可以用一条查询里的多个 FILTER 聚合一次算出来** ——
-     * PG 的 FILTER 让"不同口径的行数"可以在一次扫描里同时得到。
-     *
-     * 口径一个都没变（数字与优化前逐项相等，见 dashboard.actionable.test.js），
-     * 变的只是**少扫了几遍表** —— 面板是运营每 30 秒自动刷新的页面，
-     * 用户量越大，这几遍全表扫越贵。
+     * 口径不变（数字与优化前逐项相等，见 dashboard.actionable.test.js）。
      */
     const revenueSql = revenueStatusSql((v) => sequelize.escape(v))
 
@@ -344,39 +337,34 @@ class StatisticsController {
        * 否则点进商品页看到的条数和面板上的数字对不上。
        */
       Promise.all([
-        // 待发货 + 待支付（一次扫 orders）
-        Order.findOne({
-          attributes: [
-            [
-              sequelize.literal(
-                'COUNT(*) FILTER (WHERE status IN (\'paid\', \'shipping\'))'
-              ),
-              'shipment'
-            ],
-            [
-              sequelize.literal('COUNT(*) FILTER (WHERE status = \'pending\')'),
-              'payment'
-            ]
-          ],
-          raw: true
-        }),
+        // 单一状态条件拆成两条 WHERE count，复用 status 索引而不是全表 FILTER
+        (async () => {
+          const [shipment, payment] = await Promise.all([
+            Order.count({ where: { status: { [Op.in]: ['paid', 'shipping'] } } }),
+            Order.count({ where: { status: 'pending' } })
+          ])
+          return { shipment, payment }
+        })(),
         /**
-         * 低库存 + 缺货（第 57 轮）：**用 count() 而不是 COUNT(*) FILTER**。
-         *
-         * FILTER 聚合是"扫一遍全表再挑行" —— 商品上万后，
-         * 每 15 秒（缓存 TTL）就要全表扫一次，纯粹白烧。
-         *
-         * 改成两条 count：条件 `stock > 0 AND stock <= 10` / `stock = 0`
-         * 都能**直接命中 idx_product_stock 的索引区间** → 只扫相关行。
-         *
-         * 口径一个都没变（仍是全部商品，不区分 status），数字与之前逐项相等。
-         * 形状保持 { low, out }，调用方不用改。
+         * 低库存 + 缺货合并成一条聚合，但 WHERE 先把扫描范围限定为 stock <= 10。
+         * 这样仍能复用 idx_product_stock 的索引区间，CASE 只区分该区间里的
+         * 0 与 1..10，不会退化成全表 FILTER；省下的查询用于订单状态索引 count。
+         * 口径仍是全部商品（不区分 status），形状保持 { low, out, stagnant }。
          */
         (async () => {
           const thirtyDaysAgo = businessDayStartDaysAgo(tz, new Date(), 30)
-          const [low, out, stagnant] = await Promise.all([
-            Product.count({ where: { stock: { [Op.gt]: 0, [Op.lte]: 10 } } }),
-            Product.count({ where: { stock: 0 } }),
+          const [stockStats, stagnant] = await Promise.all([
+            Product.findOne({
+              attributes: [
+                [
+                  sequelize.literal('COUNT(CASE WHEN stock > 0 AND stock <= 10 THEN 1 END)'),
+                  'low'
+                ],
+                [sequelize.literal('COUNT(CASE WHEN stock = 0 THEN 1 END)'), 'out']
+              ],
+              where: { stock: { [Op.lte]: 10 } },
+              raw: true
+            }),
             Product.count({
               where: {
                 status: 'active',
@@ -388,7 +376,7 @@ class StatisticsController {
               }
             })
           ])
-          return { low, out, stagnant }
+          return { low: Number(stockStats?.low) || 0, out: Number(stockStats?.out) || 0, stagnant }
         })()
       ])
     ])

@@ -2,7 +2,7 @@ import { Op } from 'sequelize'
 import sequelize from '../config/database.js'
 import CouponTemplate from '../models/CouponTemplate.js'
 import UserCoupon from '../models/UserCoupon.js'
-import { claimCouponForUser } from '../services/couponService.js'
+import { claimCouponForUser, expireUnusedCoupons } from '../services/couponService.js'
 import { logger } from '../utils/logger.js'
 
 /** 券实例 + 模板字段拍平（mine/claim 共用的输出契约） */
@@ -140,18 +140,7 @@ class CouponController {
   static async mine (req, res) {
     try {
       const userId = req.user.userId
-      const now = new Date()
-
-      await UserCoupon.update(
-        { status: 'expired' },
-        {
-          where: {
-            user_id: userId,
-            status: 'unused',
-            expire_at: { [Op.ne]: null, [Op.lt]: now }
-          }
-        }
-      )
+      await expireUnusedCoupons({ user_id: userId })
 
       const where = { user_id: userId }
       if (['unused', 'used', 'expired', 'void'].includes(req.query.status)) {

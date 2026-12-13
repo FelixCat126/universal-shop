@@ -552,7 +552,7 @@ class OrderController {
 
       let userId = req.user?.userId
       let isGuestOrder = false
-      // 本次游客下单是否**新建**了账号（复用既有游客账号时为 false，不发注册赠券）
+      // 本次游客下单是否新建账号（只用于响应中的 autoRegistered/token，不再决定是否补注册礼）
       let guestUserCreated = false
 
       // 标准化处理推荐码（在所有分支之前定义）
@@ -1228,12 +1228,11 @@ class OrderController {
       const responseData = await buildCreateOrderResponseData(result.orderId, { userId, isGuestOrder, guestUserCreated })
 
       /**
-       * 注册赠券：游客自动注册建号时发放，但**必须等订单真正创建成功**。
-       * 早期在建号时就发券，而建号发生在商品/库存/计价校验之前，
-       * 导致"下单失败"也会留下已注册账号 + 已发放赠券 ——
-       * 攻击者可用一批手机号反复触发失败下单来批量造号并薅走注册赠券。
+       * 注册赠券：游客自动注册首单失败时账号已经存在，后续补库存重试仍要补发。
+       * 因此每次游客订单成功都调用，由服务层按用户/模板幂等，不再依赖 __created；
+       * 后续或并发订单不会重复发券、重复通知。
        */
-      if (isGuestOrder && guestUserCreated) {
+      if (isGuestOrder) {
         try {
           await grantRegisterGiftCoupons(userId)
         } catch (giftError) {

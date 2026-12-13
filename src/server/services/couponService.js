@@ -62,6 +62,24 @@ function isUniqueViolationError (err) {
 }
 
 /**
+ * 共享惰性过期：只把指定范围内已到期且仍 unused 的券置为 expired。
+ * 管理端实例查询/作废与用户端我的券使用同一口径，used/void 不受影响。
+ */
+export async function expireUnusedCoupons (where = {}) {
+  const [affected] = await UserCoupon.update(
+    { status: 'expired' },
+    {
+      where: {
+        ...where,
+        status: 'unused',
+        expire_at: { [Op.ne]: null, [Op.lt]: new Date() }
+      }
+    }
+  )
+  return affected
+}
+
+/**
  * 取模板行并加 FOR UPDATE 锁。
  *
  * 锁模板行而不是锁券实例行：所有发券路径（自助领券 / 注册赠券 / 定向发券）
@@ -262,7 +280,9 @@ export async function grantCouponsToUsers ({ templateId, userIds, note }) {
             raw: true
           })
           : [],
-        UserCoupon.count({ where: { template_id: template.id }, transaction })
+        template.total != null
+          ? UserCoupon.count({ where: { template_id: template.id }, transaction })
+          : 0
       ])
       const mineCountMap = new Map(mineRows.map(r => [Number(r.user_id), Number(r.cnt) || 0]))
       const perUser = Number(template.per_user) || 1
@@ -275,7 +295,7 @@ export async function grantCouponsToUsers ({ templateId, userIds, note }) {
             { userId, template, count: targets.length }
           )
         }
-        if (issuedCount + i >= template.total) {
+        if (template.total != null && issuedCount + i >= template.total) {
           throw toGrantLimitError(
             Object.assign(new Error('该抵扣券已被领完'), { code: COUPON_LIMIT_TOTAL }),
             { userId, template, count: targets.length }
@@ -307,7 +327,7 @@ export async function grantCouponsToUsers ({ templateId, userIds, note }) {
             template_name: template.name,
             count: granted.length
           },
-          link: '/portal/profile?tab=coupons'
+          link: '/profile?tab=coupons'
         })
       } catch (notifyError) {
         logger.error('发优惠券到账通知失败（不影响发券）', { err: notifyError?.message })
@@ -342,9 +362,58 @@ function toGrantLimitError (err, { userId, template, count }) {
 }
 
 /**
+ * 注册赠券幂等领取：同用户同模板已有券时不再发放。
+ *
+ * user_coupons 没有来源字段，也没有适合注册礼的唯一约束（普通领取允许 per_user > 1），
+ * 因此不为历史数据新增唯一索引；改为在事务内锁用户行，再查已有券并补发。
+ * 同一游客的后续/并发订单都会在这里串行化，只有实际创建券的调用方才发通知。
+ */
+async function claimRegisterGiftCoupon ({ templateId, userId }) {
+  return withDeadlockRetry(async () => {
+    const transaction = await sequelize.transaction()
+    try {
+      const template = await lockTemplate(templateId, transaction)
+      if (!template || template.status !== 'active') {
+        throw businessError('该抵扣券不存在或已停用')
+      }
+      assertWithinValidity(template)
+
+      // 与自助/定向领券保持同一把「模板 → 用户」锁顺序。
+      // 反过来的话，普通领券持模板等待用户外键锁，而本路径持用户等模板，会形成锁环。
+      const user = await User.findByPk(userId, {
+        attributes: ['id'],
+        transaction,
+        lock: transaction.LOCK.UPDATE
+      })
+      if (!user) {
+        throw businessError('用户不存在')
+      }
+
+      const existing = await UserCoupon.findOne({
+        where: { template_id: template.id, user_id: userId },
+        attributes: ['id'],
+        transaction
+      })
+      if (existing) {
+        await transaction.commit()
+        return null
+      }
+
+      await assertIssuable({ template, userId, transaction, checkPerUser: false })
+      const coupon = await issueCoupon({ template, userId, transaction })
+      await transaction.commit()
+      return coupon
+    } catch (err) {
+      await transaction.rollback().catch(() => {})
+      throw err
+    }
+  })
+}
+
+/**
  * 注册赠券：对 register_gift=true 且 active 且在有效期的模板各发 1 张。
- * 仅在新用户创建成功后调用（复用既有账号的路径不发）；跳过每人限领、保留总量检查；
- * 单模板失败只记日志，不影响注册与其他模板发放。
+ * 可在每次游客订单成功后调用；已有券时幂等跳过，不依赖用户是否由本次请求创建。
+ * 单模板失败只记日志，不影响注册主流程与其他模板发放。
  */
 export async function grantRegisterGiftCoupons (userId) {
   const now = new Date()
@@ -356,12 +425,14 @@ export async function grantRegisterGiftCoupons (userId) {
         { [Op.or]: [{ valid_from: null }, { valid_from: { [Op.lte]: now } }] },
         { [Op.or]: [{ valid_to: null }, { valid_to: { [Op.gte]: now } }] }
       ]
-    }
+    },
+    order: [['id', 'ASC']]
   })
   for (const template of templates) {
     try {
-      await claimCouponForUser({ templateId: template.id, userId, checkPerUser: false })
-      // 站内通知（第 54 轮）：注册赠券到账
+      const coupon = await claimRegisterGiftCoupon({ templateId: template.id, userId })
+      if (!coupon) continue
+      // 站内通知（第 54 轮）：只有本轮实际补发的注册赠券才通知
       await notifyUser({
         userId,
         type: 'coupon',
@@ -370,7 +441,7 @@ export async function grantRegisterGiftCoupons (userId) {
           template_name: template.name,
           source: 'register_gift'
         },
-        link: '/portal/profile?tab=coupons'
+        link: '/profile?tab=coupons'
       })
     } catch (err) {
       logger.warn('注册赠券发放失败（已跳过该模板）', {

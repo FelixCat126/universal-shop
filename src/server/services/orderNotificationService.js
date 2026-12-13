@@ -1,6 +1,7 @@
 import { Op } from 'sequelize'
 import Order from '../models/Order.js'
-import { notifyUser, notifyUsers } from './notificationService.js'
+import Notification from '../models/Notification.js'
+import { notifyUser } from './notificationService.js'
 import { isSmsChannelConfigured, sendSms, SMS_EVENTS, getBusinessSmsPolicy } from './smsService.js'
 import { logger } from '../utils/logger.js'
 
@@ -105,17 +106,19 @@ export async function notifyOrderStatusChangedBatch (orderIds, status) {
       paranoid: false
     })
 
-    await notifyUsers({
-      userIds: orders.map((o) => o.user_id).filter(Boolean),
+    await Notification.bulkCreate(orders.filter((order) => order.user_id).map((order) => ({
+      user_id: order.user_id,
       type: 'order_status',
       data: {
-        order_no: orders[0]?.order_no || '',
+        order_no: order.order_no,
         status,
-        amount: Number(orders[0]?.total_amount_thb) || 0,
+        tracking_number: order.tracking_number || null,
+        amount: Number(order.total_amount_thb) || 0,
         currency: 'THB'
       },
-      link: orders[0] ? `/portal/orders/${orders[0].id}` : null
-    })
+      link: `/orders/${order.id}`,
+      is_read: false
+    })))
 
     return { orders }
   } catch (error) {
@@ -148,7 +151,7 @@ export async function notifyOrderStatusChanged (orderId, status) {
         amount: Number(order.total_amount_thb) || 0,
         currency: 'THB'
       },
-      link: `/portal/orders/${order.id}`
+      link: `/orders/${order.id}`
     })
   } catch (error) {
     logger.error('发订单状态通知失败（不影响业务）', { orderId, status, err: error?.message })

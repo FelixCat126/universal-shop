@@ -1948,6 +1948,9 @@ function pagedItems (name) {
 export const ROUTE_SCHEMAS = {
   /* ---------------- 商品 ---------------- */
   'GET /api/products': {
+    query: [
+      { name: 'sort', schema: { type: 'string', enum: ['newest', 'price_asc', 'price_desc'], default: 'newest', description: '排序：最新上架 / 价格升序 / 价格降序；非法值回退 newest' } }
+    ],
     response: envelopeSchema({
       type: 'object',
       properties: {

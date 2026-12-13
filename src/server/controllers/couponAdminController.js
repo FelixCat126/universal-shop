@@ -2,7 +2,7 @@ import sequelize from '../config/database.js'
 import CouponTemplate from '../models/CouponTemplate.js'
 import UserCoupon from '../models/UserCoupon.js'
 import User from '../models/User.js'
-import { grantCouponsToUsers } from '../services/couponService.js'
+import { grantCouponsToUsers, expireUnusedCoupons } from '../services/couponService.js'
 import { resolvePagination } from '../utils/pagination.js'
 import { logger } from '../utils/logger.js'
 import { parseId } from '../utils/params.js'
@@ -176,6 +176,7 @@ class CouponAdminController {
         return res.status(404).json({ success: false, message: '抵扣券模板不存在' })
       }
       const { page, pageSize, limit, offset } = resolvePagination(req.query, { maxPageSize: 100 })
+      await expireUnusedCoupons({ template_id: id })
       const { count, rows } = await UserCoupon.findAndCountAll({
         where: { template_id: id },
         include: [{ model: User, as: 'user', attributes: ['id', 'nickname', 'phone'] }],
@@ -261,6 +262,7 @@ class CouponAdminController {
         return res.status(400).json({ success: false, message: '请填写作废原因' })
       }
 
+      await expireUnusedCoupons({ id })
       const coupon = await UserCoupon.findByPk(id)
       if (!coupon) {
         return res.status(404).json({ success: false, message: '抵扣券实例不存在' })

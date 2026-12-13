@@ -11,7 +11,7 @@
  *   EJ-7  不支持的导出类型 → 400
  *   EJ-8  清理：老任务与文件被清除
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
@@ -26,6 +26,8 @@ import {
   recoverStaleExportJobs
 } from '@server/services/exportJobService.js'
 import fs from 'fs'
+import os from 'os'
+import path from 'path'
 
 const models = () => TestDatabase.getSequelize().models
 
@@ -170,6 +172,39 @@ describe('ExportJob.async', () => {
     expect(fs.existsSync(filePath)).toBe(false)
     expect(await ExportJob.count()).toBe(0)
   })
+
+  it('EJ-8b 一次调用按时间分批清完超过 500 个真实文件任务', async () => {
+    const { admin } = await adminCtx()
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-export-jobs-cleanup-'))
+    const findSpy = vi.spyOn(ExportJob, 'findAll')
+    try {
+      const files = Array.from({ length: 501 }, (_, i) => path.join(dir, `${i}.xlsx`))
+      for (const file of files) fs.writeFileSync(file, 'temporary export')
+      await ExportJob.bulkCreate(files.map((filePath, i) => ({
+        admin_id: admin.id,
+        admin_username: admin.username,
+        type: 'users',
+        status: i % 2 === 0 ? 'done' : 'failed',
+        params: {},
+        file_path: filePath,
+        file_name: `${i}.xlsx`
+      })))
+      await TestDatabase.getSequelize().query('UPDATE export_jobs SET created_at = ?', {
+        replacements: [new Date(Date.now() - 10 * 86400000)]
+      })
+
+      const result = await cleanupExportJobs({ keepDays: 7 })
+
+      expect(result).toEqual({ removed: 501, filesRemoved: 501 })
+      expect(await ExportJob.count()).toBe(0)
+      expect(files.every(file => !fs.existsSync(file))).toBe(true)
+      expect(findSpy.mock.calls.length, '501 条不能只查第一批 500 就返回').toBeGreaterThan(1)
+      expect(findSpy.mock.calls[0][0].order).toEqual([['created_at', 'ASC'], ['id', 'ASC']])
+    } finally {
+      findSpy.mockRestore()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60000)
 
   it('EJ-9 僵死任务（进程中断）被回收为 failed', async () => {
     const { token } = await adminCtx()

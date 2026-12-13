@@ -136,6 +136,10 @@ export default {
     loadMore: 'โหลดเพิ่มเติม',
     noMoreProducts: 'แสดงครบทุกรายการแล้ว',
     searchPlaceholder: 'ค้นหาสินค้า...',
+    sortBy: 'เรียงลำดับสินค้า',
+    sortNewest: 'มาใหม่ล่าสุด',
+    sortPriceAsc: 'ราคาจากต่ำไปสูง',
+    sortPriceDesc: 'ราคาจากสูงไปต่ำ',
     discount: 'ลด',
     // 产品详情页新增
     back: 'กลับ',

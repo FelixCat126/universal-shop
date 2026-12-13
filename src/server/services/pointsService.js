@@ -130,7 +130,7 @@ export async function grantPurchasePoints (userId, orderId, points, options = {}
       reason: 'earn_purchase',
       order_id: orderId || null
     },
-    link: orderId ? `/portal/orders/${orderId}` : '/portal/profile?tab=points'
+    link: orderId ? `/orders/${orderId}` : '/profile?tab=points'
   })
 }
 
