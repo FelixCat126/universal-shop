@@ -37,6 +37,21 @@ process.env.EXPORT_WORKER_INTERVAL_MS = '2000'
 process.env.LOG_FILE = process.env.LOG_FILE || 'logs/e2e-server.log'
 process.env.LOG_FILE_LEVEL = process.env.LOG_FILE_LEVEL || 'error'
 
+// 每个 Playwright 分片使用独立 schema。必须在任何模型定义之前绑定，
+// 否则表、enum 和连接池会落回 public，多个服务启动时会互相 TRUNCATE。
+const E2E_SCHEMA = process.env.E2E_SCHEMA || ''
+if (E2E_SCHEMA) {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(E2E_SCHEMA) || E2E_SCHEMA.length > 63) {
+    throw new Error(`非法 E2E_SCHEMA：${JSON.stringify(E2E_SCHEMA)}`)
+  }
+  const { default: sequelize } = await import('../../src/server/config/database.js')
+  sequelize.options.define.schema = E2E_SCHEMA
+  sequelize.dialect.queryGenerator.options.schema = E2E_SCHEMA
+  TestDatabase.installSchemaHook(sequelize, E2E_SCHEMA)
+  TestDatabase.patchDescribeTableQuery(sequelize)
+  TestDatabase.setSchema(E2E_SCHEMA)
+}
+
 await TestDatabase.initialize()
 await TestDatabase.syncModels()
 await TestDatabase.clearAllData()
@@ -57,6 +72,9 @@ const pgClient = new Client({
     process.env.DATABASE_URL_TEST || 'postgres://shop:shop@127.0.0.1:5432/shop_test'
 })
 await pgClient.connect()
+// 裸 pg 连接不受 Sequelize 模型 schema 绑定影响，必须显式切换；
+// 否则表在分片 schema，幂等唯一索引却会误建到 public。
+await pgClient.query(`SET search_path TO "${E2E_SCHEMA || 'public'}"`)
 await pgClient.query(`
   CREATE UNIQUE INDEX IF NOT EXISTS uniq_orders_user_client_key
     ON orders (user_id, client_order_key)

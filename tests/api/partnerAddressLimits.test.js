@@ -34,7 +34,6 @@ let partnerToken
 let addressId
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const created = await TestHelpers.createPartnerWithAddress()
   partnerToken = created.token
   addressId = created.address.id

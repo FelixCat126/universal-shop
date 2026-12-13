@@ -57,7 +57,6 @@ describe('短信服务护栏', () => {
   let sent
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     await seedSystemConfigBaseline()
     sent = []
     // 拦截 webhook：记录每次请求，模拟成功

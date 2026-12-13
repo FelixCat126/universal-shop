@@ -26,7 +26,6 @@ import { _resetGuestOrderProtectionForTests, _setGuestOrderProtectionForTests } 
 const models = () => TestDatabase.getSequelize().models
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   await _resetGuestOrderProtectionForTests()
   _setGuestOrderProtectionForTests({ threshold: 3, phoneLimit: 20, ipLimit: 100 })
 })

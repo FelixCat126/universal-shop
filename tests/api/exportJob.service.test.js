@@ -11,7 +11,7 @@
  *   EJS-7 任务被抢占（条件 UPDATE 影响 0 行）→ 跳过，不重复执行
  *   EJS-8 测试环境 triggerExportJobs 不自动跑（避免与用例抢任务）
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -33,10 +33,6 @@ async function adminCtx (role = 'super_admin') {
   const admin = await TestHelpers.createAdminUser({ role })
   return { admin, token: TestHelpers.generateAdminToken(admin) }
 }
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 describe('导出任务 service', () => {
   it('EJS-1 worker 执行订单导出：状态 done + 行数正确 + 文件落盘', async () => {

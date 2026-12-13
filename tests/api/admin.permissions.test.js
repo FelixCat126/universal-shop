@@ -17,13 +17,10 @@
  *     PM-7 admin       × administrators → 200
  *     PM-8 operator    × administrators → 403
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
-import { TestDatabase } from '../setup/test-database.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 async function tokenFor (role) {
   const admin = await TestHelpers.createAdminUser({ role })

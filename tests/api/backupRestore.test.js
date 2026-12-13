@@ -69,7 +69,6 @@ function unpack (tarPath) {
 }
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   fs.rmSync(OUT, { recursive: true, force: true })
 })
 

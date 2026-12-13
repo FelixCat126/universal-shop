@@ -37,7 +37,6 @@ describe('站内通知 + 条款/年龄确认护栏', () => {
   let product
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     await seedSystemConfigBaseline()
     const { User, Product } = models()
     user = await User.create(await TestDataFactory.createUser())

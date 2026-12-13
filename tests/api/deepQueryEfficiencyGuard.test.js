@@ -57,7 +57,6 @@ function captureSql () {
 
 describe('深水区查询效率护栏（第 57 轮）', () => {
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     invalidateStatsCaches('all')
   })
 

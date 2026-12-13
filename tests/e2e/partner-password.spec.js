@@ -13,6 +13,7 @@
  * 结尾再把密码改回去 —— 跑多少遍结果都一样。
  */
 import { test, expect, request } from '@playwright/test'
+import { E2E_BASE_URL } from './helpers/runtime.js'
 
 const ADMIN_USER = 'e2e_admin'
 const ADMIN_PASS = 'E2eAdmin#2026'
@@ -27,7 +28,7 @@ const PLAIN_NEW_PASS = 'E2ePlainNew#2026'
 
 /** 管理员 API 上下文（带令牌） */
 async function adminApi () {
-  const ctx = await request.newContext({ baseURL: 'http://127.0.0.1:3000' })
+  const ctx = await request.newContext({ baseURL: E2E_BASE_URL })
   const login = await ctx.post('/api/admin/login', {
     data: { username: ADMIN_USER, password: ADMIN_PASS }
   })

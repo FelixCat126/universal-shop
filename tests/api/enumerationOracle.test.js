@@ -14,17 +14,13 @@
  * 现在：check-phone 返回**恒定形状**（查不查库都一样），
  * verify-referral 的用户名做掩码。
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 
 const models = () => TestDatabase.getSequelize().models
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 describe('公开端点不泄露"是否存在"', () => {
   it('EO-1 check-phone：已注册与未注册的响应完全一致', async () => {

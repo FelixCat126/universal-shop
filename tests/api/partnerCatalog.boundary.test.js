@@ -33,7 +33,6 @@ let productB
 let delisted
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const models = TestDatabase.getSequelize().models
   const { Product, ProductCategory } = models
 

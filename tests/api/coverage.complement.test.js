@@ -15,15 +15,13 @@
  *     CC-16 admin GET /partner-orders/export → xlsx
  *     CC-17 upload 鉴权（无 token 401 / 普通 user 403）
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 import { seedRegionsBaseline, seedSystemConfigBaseline } from '../setup/test-baseline.js'
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 describe('P6.coverage.complement — 行政区划', () => {
   it('CC-1 GET /api/administrative-regions/provinces → 200 数组', async () => {

@@ -5,15 +5,11 @@
  *   PD-3 PUT /:id/default 设置默认 → 200，单 partner 仅一个默认
  *   PD-4 DELETE 默认地址 → 200，并自动让最近更新的地址成新默认
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 const ADDR_BODY = {
   recipient_name: '收货人',

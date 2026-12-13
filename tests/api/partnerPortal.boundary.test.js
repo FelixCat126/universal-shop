@@ -43,7 +43,6 @@ const ADDR_BODY = {
 }
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const created = await TestHelpers.createPartnerWithAddress()
   partner = created.partner
   token = created.token

@@ -30,7 +30,6 @@ let product
 let ProductModel
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { Administrator, Product } = TestDatabase.getSequelize().models
   const admin = await Administrator.create({
     username: `po_admin_${Date.now()}`,

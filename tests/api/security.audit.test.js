@@ -16,7 +16,6 @@ import { seedSystemConfigBaseline } from '../setup/test-baseline.js'
 import { _resetLoginGuardForTests } from '@server/middlewares/loginGuard.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   _resetLoginGuardForTests()
 })
 

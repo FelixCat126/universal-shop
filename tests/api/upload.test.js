@@ -44,7 +44,6 @@ let adminToken
 let userToken
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { Administrator, User } = models()
   const admin = await Administrator.create({
     username: `up_admin_${Date.now()}`,

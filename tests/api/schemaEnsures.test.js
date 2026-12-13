@@ -15,7 +15,7 @@
  *   SE-6 export_jobs 表被删 → 整表重建
  *   SE-7 连续跑两次不报错（幂等），且不会改动既有数据
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { prepareSchema } from '@server/utils/schemaEnsures.js'
@@ -55,10 +55,6 @@ async function hasIndex (table, name) {
 }
 
 describe('生产 schema 准备 schemaEnsures', () => {
-  beforeEach(async () => {
-    await TestDatabase.clearAllData()
-  })
-
   it('SE-1 token_version 被删后能补回（users/administrators/partners）', async () => {
     for (const t of ['users', 'administrators', 'partners']) {
       await dropColumn(t, 'token_version')

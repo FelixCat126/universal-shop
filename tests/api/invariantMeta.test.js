@@ -26,7 +26,7 @@
  *
  * 两者都没有 → 测试失败。这样**新增一条永远绿的检查会被当场拦下**。
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { QueryTypes } from 'sequelize'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
@@ -37,10 +37,6 @@ const sequelize = () => TestDatabase.getSequelize()
 const models = () => sequelize().models
 
 describe('体检项的元测试', () => {
-  beforeEach(async () => {
-    await TestDatabase.clearAllData()
-  })
-
   afterEach(async () => {
     await TestDatabase.clearAllData()
   })

@@ -4,16 +4,12 @@
  *   OQ-2 GET /api/orders/:id 详情 happy → 200
  *   OQ-3 GET /api/orders/:id 跨用户 → 404
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 async function userWithToken () {
   const sequelize = TestDatabase.getSequelize()

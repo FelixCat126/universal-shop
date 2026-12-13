@@ -19,7 +19,6 @@ let token
 let category
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { Administrator, ProductCategory } = TestDatabase.getSequelize().models
   const admin = await Administrator.create({
     username: `sa_admin_${Date.now()}`,

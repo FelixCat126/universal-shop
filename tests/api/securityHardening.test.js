@@ -13,7 +13,6 @@ import sharp from 'sharp'
 import request from 'supertest'
 import app from '@server/app.js'
 import AuditLog from '@server/models/AuditLog.js'
-import { TestDatabase } from '../setup/test-database.js'
 import { waitForCondition } from '../helpers/test-helpers.js'
 import { issueCaptcha, verifyCaptcha, _getCaptchaAnswerForTests } from '@server/utils/captcha.js'
 import {
@@ -25,7 +24,6 @@ import {
 } from '@server/middlewares/loginGuard.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   _resetLoginGuardForTests()
 })
 

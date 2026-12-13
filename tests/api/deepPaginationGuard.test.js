@@ -74,7 +74,6 @@ function maxOffsetIn (sqls) {
 }
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   user = await models().User.create(await TestDataFactory.createUser({
     country_code: '+86', phone: '13900007777'
   }))

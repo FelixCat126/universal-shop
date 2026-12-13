@@ -18,7 +18,7 @@
  *   DA-8 订单列表非法状态 → 400（别静默忽略）
  *   DA-9 导出沿用同样的多状态筛选
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
@@ -27,8 +27,6 @@ import { TestDataFactory } from '../factories/index.js'
 import { getBusinessTimezone, localCalendarDate, localDayStartUtc, addDaysToCalendarDate } from '@server/utils/businessTimezone.js'
 
 const models = () => TestDatabase.getSequelize().models
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 async function adminCtx () {
   const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })

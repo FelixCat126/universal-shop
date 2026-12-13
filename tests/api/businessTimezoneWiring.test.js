@@ -35,7 +35,6 @@ const FROZEN_NOW = new Date('2026-03-10T16:30:00Z')
 //   曼谷 UTC+7 → 2026-03-10 23:30（今天 = 3/10）
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })
   adminToken = TestHelpers.generateAdminToken(admin)
   vi.useFakeTimers({ toFake: ['Date'] })

@@ -58,7 +58,6 @@ describe('商品写操作留痕', () => {
   let adminToken
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const admin = await TestHelpers.createAdminUser({ role: 'admin' })
     adminToken = TestHelpers.generateAdminToken(admin)
   })

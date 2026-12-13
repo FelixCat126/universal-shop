@@ -4,17 +4,13 @@
  *   PP-2 GET /api/partner/products 价目快照（折扣应用 + MOQ 配置回填）
  *   PP-3 未登录 → 401
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 import { seedSystemConfigBaseline } from '../setup/test-baseline.js'
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 describe('P2.partner.profile_catalog', () => {
   it('PP-1 GET /api/partner/me happy', async () => {

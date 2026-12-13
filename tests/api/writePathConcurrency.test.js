@@ -41,7 +41,6 @@ let product
 let category
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   await seedSystemConfigBaseline()
   const { User, Product, ProductCategory, Administrator } = models()
   user = await User.create(await TestDataFactory.createUser({

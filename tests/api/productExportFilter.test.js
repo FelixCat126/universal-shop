@@ -48,7 +48,6 @@ describe('商品导出与列表同一口径', () => {
   let token
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const admin = await TestHelpers.createAdminUser({ role: 'admin' })
     token = TestHelpers.generateAdminToken(admin)
   })

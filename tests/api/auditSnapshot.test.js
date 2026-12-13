@@ -22,7 +22,6 @@ const models = () => TestDatabase.getSequelize().models
 let adminToken
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { Administrator } = models()
   const admin = await Administrator.create({
     username: `audit_admin_${Date.now()}`,

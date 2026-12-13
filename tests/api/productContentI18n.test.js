@@ -52,7 +52,6 @@ describe('商品多语言描述', () => {
   let token
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const admin = await TestHelpers.createAdminUser({ role: 'admin' })
     token = TestHelpers.generateAdminToken(admin)
   })

@@ -48,7 +48,6 @@ function attachUserCsv (content, { mode } = {}) {
 }
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { Administrator } = models()
   const admin = await Administrator.create({
     username: `csvtx_admin_${Date.now()}`,

@@ -18,15 +18,11 @@
  *   DQ-1 总览数据方法的查询条数不超过 8
  *   DQ-2 待发货/待支付使用带 WHERE 的索引 count，数值口径不变
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { TestDatabase } from '../setup/test-database.js'
 import { sequelize } from '@server/models/index.js'
 import StatisticsController from '@server/controllers/statisticsController.js'
 import { TestDataFactory } from '../factories/index.js'
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 describe('仪表盘查询条数', () => {
   it('DQ-1 总览数据方法的查询条数不超过 8', async () => {

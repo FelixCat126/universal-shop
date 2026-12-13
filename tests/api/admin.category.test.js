@@ -7,14 +7,12 @@
  *   AC-5 DELETE 空分类 → 200
  *   AC-6 DELETE 非空分类（含商品） → 400 拒绝
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 async function adminCtx () {
   const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })

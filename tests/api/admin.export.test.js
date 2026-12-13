@@ -5,14 +5,12 @@
  *   EX-3 GET /api/admin/orders/export JSON 数组 → 200
  *   EX-4 任一导出后 OperationLog 写入一条 export 记录
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers, waitForCondition } from '../helpers/test-helpers.js'
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 async function adminCtx () {
   const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })

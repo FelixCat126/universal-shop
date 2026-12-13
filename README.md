@@ -2,7 +2,7 @@
 
 > Vue 3 + Node.js + PostgreSQL 16 全栈电商系统：用户门户 / 合作方门户（批发 + MOQ）/ 管理后台 三端独立 SPA，支持 zh-CN / en-US / th-TH 三语 + 多币种结算。
 
-[![Tests](https://img.shields.io/badge/tests-2402%2B-brightgreen)]() [![PostgreSQL](https://img.shields.io/badge/postgres-16-blue)]() [![Vue](https://img.shields.io/badge/vue-3.5-42b883)]() [![Node](https://img.shields.io/badge/node-%E2%89%A520.9-339933)]()
+[![Tests](https://img.shields.io/badge/tests-2415%2B-brightgreen)]() [![PostgreSQL](https://img.shields.io/badge/postgres-16-blue)]() [![Vue](https://img.shields.io/badge/vue-3.5-42b883)]() [![Node](https://img.shields.io/badge/node-%E2%89%A520.9-339933)]()
 
 ## 1. 项目结构
 
@@ -71,25 +71,31 @@ npm run dev
 npm run test:api          # 后端接口/单元（PG 实库）
 npm run test:integration  # 并发 / 跨端集成（PG 实库）
 npm run test:vue          # 前端组件 + Pinia（happy-dom）
-npm run test:e2e          # 真实浏览器 E2E（Playwright）
+npm run test:e2e          # 真实浏览器 E2E（默认 8 个隔离分片）
 npm run test:mobile       # 管理端/门户/合作方窄屏真实布局回归
-npm run test:full         # 三套 Vitest + 三端构建 + 完整 Playwright
-npm run test:all          # 三套 Vitest 全量
+npm run test:regression   # integration 先行 + API + Vue（严格、实时输出）
+npm run test:full         # 严格回归 + 三端构建 + 完整 Playwright
+npm run test:all          # 同 test:regression
 npm run test:coverage     # 带覆盖率（后端口径，vitest.coverage.config.js）
 
 > 用例数**不在这里手抄** —— 见下面的「测试矩阵全景」（由脚本生成，任何机器上算得出来）。
 ```
+
+E2E 每片使用独立端口、PG schema、日志、导出目录和 blob 报告；片内仍单 worker，
+合并报告逐项核对“spec id + projectName”，不靠减少用例提速。
+`E2E_SHARDS=1 npm run test:e2e` 可回退串行；也可用 `E2E_SHARDS=2/4/8` 覆盖并发。
+编排器首败即失败，超时/信号会回收整个子进程组，不用 flaky 重试放绿。
 
 测试矩阵全景（数字由 `scripts/docs/gen-test-counts.mjs` 生成，别手抄）：
 
 <!-- test-counts:start -->
 | 类别 | 路径 | 定义数 | 执行数 | 文件数 | 备注 |
 |---|---|---|---|---|---|
-| 接口 / 单元 | `tests/api/**` | 1718 | 1718 | 244 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
+| 接口 / 单元 | `tests/api/**` | 1731 | 1731 | 248 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
 | 集成（并发 / 跨端） | `tests/integration/**` | 105 | 105 | 13 | Vitest + 真实 PG |
 | 前端单元 | `tests/vue/**` | 429 | 429 | 78 | Vitest + happy-dom（vitest.vue.config.js） |
 | E2E | `tests/e2e/**` | 150 | 300 | 52 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
-| **合计** | | **2402** | **2552** | **387** | |
+| **合计** | | **2415** | **2565** | **391** | |
 <!-- test-counts:end -->
 
 > 刷新数字：`node scripts/docs/gen-test-counts.mjs --write`
@@ -101,9 +107,9 @@ npm run test:coverage     # 带覆盖率（后端口径，vitest.coverage.config
 > `docker compose --profile test up -d redis`，
 > 端口不同就同时设 `TEST_REDIS_PORT`（compose 侧）和 `TEST_REDIS_URL`（测试侧）。
 
-> 测试环境与生产结构一致：`tests/setup/test-setup.js` 在建表后会调用
-> `prepareSchema()` 补建自定义索引（如 `uniq_orders_user_client_key`），
-> 否则并发幂等等依赖索引的行为在测试中无法被验证。
+> 测试环境与生产结构一致：本轮 `pg_dump` 模板包含 `prepareSchema()` 的完整结果，
+> 各文件恢复到自己的独立 schema；模板不可用则回退逐文件建表并显式调用
+> `prepareSchema()`，并发幂等依赖的 `uniq_orders_user_client_key` 等索引不会漏建。
 
 > ⚠️ **lint 现状（如实写，别写成"lint 干净"）**：
 > `npx eslint src --ext .js,.vue` → **0 error / 1041 warning**，

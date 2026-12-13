@@ -110,18 +110,26 @@ export async function grantPurchasePoints (userId, orderId, points, options = {}
   }
   if (options.transaction) {
     await run(options.transaction)
-  } else {
-    await sequelize.transaction(run)
+    /**
+     * 调用方事务此时仍未提交：不能在这里另取连接写通知。
+     * 高并发下持锁事务等空闲连接、其它事务等它释放行锁，会形成连接池自死锁；
+     * 而且外层回滚时还会误发“积分到账”。afterCommit 才同时保证时序与真实性。
+     */
+    options.transaction.afterCommit(() => notifyUser({
+      userId,
+      type: 'points',
+      data: {
+        delta: n,
+        reason: 'earn_purchase',
+        order_id: orderId || null
+      },
+      link: orderId ? `/orders/${orderId}` : '/profile?tab=points'
+    }))
+    return
   }
+  await sequelize.transaction(run)
 
-  /**
-   * 站内通知（第 54 轮）：积分到账了，用户**必须知道**。
-   *
-   * 积分体系在没有通知的情况下等于"看不见的账"——
-   * 用户不知道自己积了多少、为什么突然多出来。
-   *
-   * 放在事务**之后**：通知失败不影响积分入账（notifyUser 内部吞异常）。
-   */
+  /** 独立事务已经提交；通知失败仍由 notifyUser 内部兜底，不影响积分入账。 */
   await notifyUser({
     userId,
     type: 'points',

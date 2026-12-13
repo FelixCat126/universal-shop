@@ -22,7 +22,6 @@ import { _resetLoginGuardForTests } from '@server/middlewares/loginGuard.js'
 import { issueCaptcha, _getCaptchaAnswerForTests } from '@server/utils/captcha.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   // 与生产 app.js ensureClientOrderKeyIndex 对齐：测试 syncModels 不建该部分唯一索引，须在此补齐
   await TestDatabase.getSequelize().query(
     'CREATE UNIQUE INDEX IF NOT EXISTS uniq_orders_user_client_key ON orders (user_id, client_order_key) WHERE client_order_key IS NOT NULL'

@@ -49,7 +49,6 @@ describe('合作方商品页「默认分类」护栏', () => {
   let partnerToken
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const { token } = await TestHelpers.createPartnerWithAddress()
     partnerToken = token
   })

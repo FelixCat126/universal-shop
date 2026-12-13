@@ -60,7 +60,6 @@ function firstIndex (pattern) {
 }
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   captureSql()
 })
 

@@ -10,7 +10,7 @@
  * 这些行为在开发/测试环境（NODE_ENV=test）下不生效，
  * 因此需要显式切换 NODE_ENV 来覆盖生产分支。
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
@@ -35,10 +35,6 @@ async function makeUser () {
 
 const originalNodeEnv = process.env.NODE_ENV
 const originalSms = process.env.SMS_WEBHOOK_URL
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 afterEach(async () => {
   process.env.NODE_ENV = originalNodeEnv

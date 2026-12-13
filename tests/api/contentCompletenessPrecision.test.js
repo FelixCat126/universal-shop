@@ -31,7 +31,6 @@ describe('内容完整度汇总的精度', () => {
   let token
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const admin = await TestHelpers.createAdminUser({ role: 'admin' })
     token = TestHelpers.generateAdminToken(admin)
   })

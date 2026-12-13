@@ -30,7 +30,6 @@ const csv = (s) => Buffer.from('﻿' + s, 'utf8')
 let token
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { Administrator } = TestDatabase.getSequelize().models
   const admin = await Administrator.create({
     username: `pcv_admin_${Date.now()}`,

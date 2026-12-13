@@ -25,7 +25,6 @@ let token
 let user
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   admin = await TestHelpers.createAdminUser({ role: 'super_admin' })
   token = TestHelpers.generateAdminToken(admin)
   user = await models().User.create(await TestDataFactory.createUser({

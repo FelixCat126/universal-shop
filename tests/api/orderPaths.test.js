@@ -33,7 +33,6 @@ let productModel
 let category
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { Administrator } = TestDatabase.getSequelize().models
   const admin = await Administrator.create({
     username: `or_admin_${Date.now()}`,

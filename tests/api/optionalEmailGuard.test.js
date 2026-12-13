@@ -36,7 +36,6 @@ describe('选填邮箱的空值护栏', () => {
 
   // 用例之间要清库（邮箱唯一键会互相干扰），所以每个用例都重新建管理员
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })
     adminToken = TestHelpers.generateAdminToken(admin)
   })

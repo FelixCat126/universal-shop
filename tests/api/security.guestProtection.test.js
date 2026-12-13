@@ -13,7 +13,6 @@ import { _resetGuestOrderProtectionForTests, _setGuestOrderProtectionForTests } 
 import { cleanupAbandonedGuestAccounts } from '@server/services/guestAccountCleanup.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   await _resetGuestOrderProtectionForTests()
   _setGuestOrderProtectionForTests({ threshold: 3, phoneLimit: 20, ipLimit: 100 })
 })

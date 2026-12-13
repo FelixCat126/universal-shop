@@ -6,14 +6,12 @@
  *   AU-4 GET /api/admin/users/:userId/addresses → 200 + 数组
  *   AU-5 GET /api/export/users xlsx → 200
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 async function adminCtx () {
   const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })

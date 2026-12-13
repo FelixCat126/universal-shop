@@ -14,7 +14,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import app from '@server/app.js'
-import { TestDatabase } from '../setup/test-database.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 
 let adminToken
@@ -22,7 +21,6 @@ let tmpDir
 let savedLogDir
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })
   adminToken = TestHelpers.generateAdminToken(admin)
 

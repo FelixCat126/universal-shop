@@ -15,7 +15,6 @@ import { TestHelpers } from '../helpers/test-helpers.js'
 import { _resetLoginGuardForTests } from '@server/middlewares/loginGuard.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   _resetLoginGuardForTests()
 })
 

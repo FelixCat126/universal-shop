@@ -18,7 +18,6 @@ let userA, userB, tokenA, tokenB, adminToken, partnerToken
 let orderA, addressA, product
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { User, Order, OrderItem, Address, Product, ProductCategory, Partner, Administrator } = models()
 
   userA = await User.create(await TestDataFactory.createUser({

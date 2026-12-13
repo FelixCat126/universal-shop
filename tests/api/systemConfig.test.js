@@ -23,7 +23,6 @@ import { TestHelpers, withHttpServer } from '../helpers/test-helpers.js'
 let adminToken
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { Administrator } = TestDatabase.getSequelize().models
   const admin = await Administrator.create({
     username: `cfg_admin_${Date.now()}`,

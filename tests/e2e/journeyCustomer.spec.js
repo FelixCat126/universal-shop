@@ -75,6 +75,8 @@ async function ensureAddressAtCheckout (page) {
   await expect(page).toHaveURL(/\/checkout/, { timeout: 20_000 })
 
   const addAddress = page.getByRole('button', { name: /添加.*地址|Add address/i }).first()
+  // URL 变化早于结算页异步渲染；count() 不会等待，读到 0 就会错误地跳过建地址。
+  await expect(addAddress).toBeVisible({ timeout: 20_000 })
   if (await addAddress.count()) {
     // 新注册的客户没有地址 → 结算页要明确提示并给入口
     await expect(page.getByText(/还没有|暂无地址|请先添加地址|noAddresses/i).first())

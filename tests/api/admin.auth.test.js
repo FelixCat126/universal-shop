@@ -9,12 +9,10 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
-import { TestDatabase } from '../setup/test-database.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 import { _resetLoginGuardForTests } from '@server/middlewares/loginGuard.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   _resetLoginGuardForTests()
 })
 

@@ -37,7 +37,6 @@ const csv = (s) => Buffer.from('﻿' + s, 'utf8')
 let category
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { ProductCategory } = TestDatabase.getSequelize().models
   category = await ProductCategory.create({ name: '测试分类' })
 })

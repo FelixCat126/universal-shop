@@ -49,7 +49,6 @@ let tz
 const DAY = { y: 2026, m: 12, d: 8 }
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   tz = await getBusinessTimezone()
   const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })
   adminToken = TestHelpers.generateAdminToken(admin)

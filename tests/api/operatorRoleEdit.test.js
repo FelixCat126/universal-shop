@@ -22,7 +22,7 @@
  *   OR-3 改完角色后**鉴权缓存立即失效**（改完就按新权限走，不等 TTL）
  *   OR-4 前端有「编辑」入口（静态护栏：不能又退回"只能启停"）
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -33,8 +33,6 @@ import { TestHelpers } from '../helpers/test-helpers.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const models = () => TestDatabase.getSequelize().models
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 async function adminCtx (role = 'super_admin') {
   const admin = await TestHelpers.createAdminUser({ role })

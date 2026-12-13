@@ -18,7 +18,7 @@ async function runMigration () {
 
 async function indexExists (name) {
   const [rows] = await sequelize.query(
-    'SELECT indexname FROM pg_indexes WHERE indexname = ?',
+    'SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ?',
     { replacements: [name] }
   )
   return rows.length > 0

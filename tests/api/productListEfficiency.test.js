@@ -46,7 +46,6 @@ function captureSql () {
 
 describe('商品列表效率护栏', () => {
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     // 响应缓存会跨用例存活 → 每次先清，否则拿到上一个用例的列表
     await clearResponseCache()
   })

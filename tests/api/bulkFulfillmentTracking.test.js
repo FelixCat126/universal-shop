@@ -76,7 +76,6 @@ describe('批量发货：逐单物流单号', () => {
   let token
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })
     token = TestHelpers.generateAdminToken(admin)
   })

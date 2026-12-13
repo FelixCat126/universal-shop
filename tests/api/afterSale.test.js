@@ -1,17 +1,13 @@
 /**
  * 售后闭环 + 订单删除权限（6 用例）
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 import { seedSystemConfigBaseline } from '../setup/test-baseline.js'
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 const models = () => TestDatabase.getSequelize().models
 

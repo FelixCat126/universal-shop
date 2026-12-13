@@ -7,16 +7,12 @@
  *   C-5 GET /api/products/:id 不存在 → 404
  *   C-6 POST /api/products/check-stock 批量库存查 → 200
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 describe('P1.portal.catalog', () => {
   it('C-1 GET /api/products 列表 happy → 200 + 分页', async () => {

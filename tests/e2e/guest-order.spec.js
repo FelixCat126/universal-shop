@@ -63,7 +63,7 @@ test.describe('游客下单真实浏览器 E2E', () => {
 
     const token = await page.evaluate(() => localStorage.getItem('token'))
     expect(token).toBeTruthy()
-    const response = await page.request.get('http://127.0.0.1:3000/api/orders', {
+    const response = await page.request.get('/api/orders', {
       headers: { Authorization: `Bearer ${token}` }
     })
     expect(response.ok()).toBeTruthy()

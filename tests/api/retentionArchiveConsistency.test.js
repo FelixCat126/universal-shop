@@ -34,7 +34,6 @@ const models = () => TestDatabase.getSequelize().models
 let user
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { User } = models()
   user = await User.create({
     username: 'ra_' + Date.now(), nickname: '归档用户', country_code: '+86',

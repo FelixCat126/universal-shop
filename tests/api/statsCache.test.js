@@ -27,7 +27,6 @@ process.env.STATS_CACHE_ENABLED = '1'
 let token
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   // 清缓存：测试库每个用例前清库，缓存里留着上一条用例的计数
   const { invalidateStatsCaches } = await import('@server/utils/statsCache.js')
   invalidateStatsCaches()

@@ -27,7 +27,6 @@ let product
 let category
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const models = TestDatabase.getSequelize().models
   const { Product: ProductModel, ProductCategory } = models
   category = await ProductCategory.create({ name: '幂等测试分类' })

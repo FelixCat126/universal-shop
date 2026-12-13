@@ -10,14 +10,12 @@
  *   AT-8 合作方列表分页（第 36 轮补：原来一次性拉全量，与其它后台页形态不一致）
  *   AT-9 合作方列表关键词筛选
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 async function adminCtx () {
   const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })

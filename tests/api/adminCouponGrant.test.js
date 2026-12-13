@@ -12,7 +12,7 @@
  *
  * 另外固化两条边界：作废必须带原因（400）、无管理员令牌（401）。
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
@@ -54,10 +54,6 @@ async function makeTemplate (overrides = {}) {
 }
 
 describe('P3.admin.couponGrant', () => {
-  beforeEach(async () => {
-    await TestDatabase.clearAllData()
-  })
-
   it('AG-1 定向发券成功 → 用户券表多出对应券、状态可用、券码唯一', async () => {
     const { token } = await adminCtx()
     const tpl = await makeTemplate({ total: 10, per_user: 2 })

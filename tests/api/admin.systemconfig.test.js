@@ -35,7 +35,6 @@ import { TestHelpers } from '../helpers/test-helpers.js'
 import { clearResponseCache } from '@server/utils/responseCache.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   await clearResponseCache()
 })
 

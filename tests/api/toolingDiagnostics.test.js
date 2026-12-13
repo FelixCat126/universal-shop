@@ -202,14 +202,6 @@ describe('坑二：不变量脚本要连对库、且说清"查不了"还是"数�
     const dbUrl = process.env.DATABASE_URL_TEST ||
       'postgres://shop:shop@127.0.0.1:5432/shop_test'
 
-    const res = await runNode(
-      `process.env.NODE_ENV = 'test'
-       process.env.DATABASE_URL_TEST = ${JSON.stringify(dbUrl)}
-       await import(${JSON.stringify(INVARIANTS_SCRIPT)})
-      `,
-      { env: { DATABASE_URL_TEST: dbUrl } }
-    )
-    const out = `${res.stdout}${res.stderr}`
     // 参数：--schema 决定查哪个 schema（测试库每个文件一个 schema）
     const withSchema = await runNode(
       `process.env.NODE_ENV = 'test'
@@ -227,6 +219,7 @@ describe('坑二：不变量脚本要连对库、且说清"查不了"还是"数�
     const res2 = await runNode(
       `process.env.NODE_ENV = 'test'
        process.env.DATABASE_URL_TEST = ${JSON.stringify(dbUrl)}
+       process.argv = [process.argv[0], ${JSON.stringify(INVARIANTS_SCRIPT)}, ${JSON.stringify(`--schema=${schema}`)}]
        await import(${JSON.stringify(INVARIANTS_SCRIPT)})
       `,
       { env: { DATABASE_URL_TEST: dbUrl } }

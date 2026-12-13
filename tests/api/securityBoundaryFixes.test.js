@@ -21,7 +21,6 @@ let adminToken
 let operatorToken
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { Administrator } = models()
   const admin = await Administrator.create({
     username: `sx_admin_${Date.now()}`,

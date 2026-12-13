@@ -30,7 +30,6 @@ describe('分类列表的在售商品数', () => {
   let catB
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const { ProductCategory } = models()
     catA = await ProductCategory.create({ name: 'CC 有货分类', sort_order: 1 })
     catB = await ProductCategory.create({ name: 'CC 空分类', sort_order: 2 })

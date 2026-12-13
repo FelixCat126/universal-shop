@@ -29,7 +29,6 @@ let product
 let category
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { _clearResetFlagCacheForTests } = await import('@server/middlewares/passwordChangeGuard.js')
   await _clearResetFlagCacheForTests()
 

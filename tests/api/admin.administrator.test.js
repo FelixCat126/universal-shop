@@ -6,13 +6,10 @@
  *   AM-4 admin（非 super_admin）创建 super_admin → 403
  *   AM-5 PUT /:id/reset-password → 200
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
-import { TestDatabase } from '../setup/test-database.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 async function adminCtx (role = 'super_admin') {
   const admin = await TestHelpers.createAdminUser({ role })

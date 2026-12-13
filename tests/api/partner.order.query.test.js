@@ -4,16 +4,12 @@
  *   PQ-2 GET /api/partner/orders/:id 详情 happy
  *   PQ-3 跨方访问别人订单 → 404
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 async function partnerOrder (partner, overrides = {}) {
   const sequelize = TestDatabase.getSequelize()

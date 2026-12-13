@@ -33,7 +33,6 @@ let product
 let category
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const models = TestDatabase.getSequelize().models
   const { Product: ProductModel, ProductCategory } = models
 

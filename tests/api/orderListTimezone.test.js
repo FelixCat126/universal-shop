@@ -29,7 +29,6 @@ afterEach(() => {
 })
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })
   token = TestHelpers.generateAdminToken(admin)
 })

@@ -61,7 +61,7 @@ test.describe('Portal 登录用户下单', () => {
 
     // 订单确实落库了，且只有一单
     const token = await page.evaluate(() => localStorage.getItem('token'))
-    const response = await page.request.get('http://127.0.0.1:3000/api/orders', {
+    const response = await page.request.get('/api/orders', {
       headers: { Authorization: `Bearer ${token}` }
     })
     expect(response.ok()).toBeTruthy()

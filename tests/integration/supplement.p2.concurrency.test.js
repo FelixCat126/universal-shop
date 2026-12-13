@@ -16,7 +16,6 @@ import { _resetLoginGuardForTests } from '@server/middlewares/loginGuard.js'
 import { clearResponseCache } from '@server/utils/responseCache.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   _clearAuthCacheForTests()
   _resetLoginGuardForTests()
   await clearResponseCache()

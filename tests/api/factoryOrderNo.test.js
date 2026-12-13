@@ -9,13 +9,9 @@
  *   FN-2 单号格式仍然可读（TEST 前缀 + 数字）
  *   FN-3 真的落库：同一批里不会有唯一索引冲突
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 describe('订单工厂的单号唯一性', () => {
   it('FN-1 连续创建多个订单 → 单号互不相同', () => {

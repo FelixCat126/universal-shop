@@ -16,7 +16,7 @@
  *   DI-10 被推荐码指向不存在的用户 → 被抓
  *   DI-11 导出任务的文件已被删 → 被抓
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { checkDataInvariants } from '@server/utils/dataInvariants.js'
@@ -31,10 +31,6 @@ async function runChecks () {
   })
   return Object.fromEntries(results.map(r => [r.name, r.violations]))
 }
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 describe('数据不变量校验器', () => {
   it('DI-1 干净库：所有检查通过', async () => {

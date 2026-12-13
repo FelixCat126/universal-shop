@@ -23,13 +23,10 @@
  *   PP-3 管理端创建/重置：强口令真的能登录（防"一刀切拒一切"）
  *   PP-4 合作方管理端：弱口令同样被拒（同一把尺子的另一半）
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
-import { TestDatabase } from '../setup/test-database.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 async function adminCtx (role = 'super_admin') {
   const admin = await TestHelpers.createAdminUser({ role })

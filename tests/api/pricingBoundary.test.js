@@ -24,7 +24,6 @@ let productA
 let productB
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { ProductCategory: PC, Product: P } = models()
   cat = await PC.create({ name: 'cat-' + Date.now(), sort_order: 1 })
   productA = await P.create({

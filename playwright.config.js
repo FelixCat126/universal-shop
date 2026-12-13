@@ -1,14 +1,21 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const E2E_PORT = Number(process.env.E2E_PORT || 3000)
+const E2E_BASE_URL = process.env.E2E_BASE_URL || `http://127.0.0.1:${E2E_PORT}`
+const blobOutputDir = process.env.PLAYWRIGHT_BLOB_OUTPUT_DIR
+
 export default defineConfig({
   testDir: './tests/e2e',
+  outputDir: process.env.E2E_OUTPUT_DIR || 'test-results',
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
   workers: 1,
-  reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
+  reporter: blobOutputDir
+    ? [['list'], ['blob', { outputDir: blobOutputDir }]]
+    : [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL: E2E_BASE_URL,
     ignoreHTTPSErrors: true,
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -34,7 +41,7 @@ export default defineConfig({
      * `check:build` 源码比产物新就退出码 1 → 这里直接起不来，错误信息也更直白。
      */
     command: 'node scripts/check-build-fresh.mjs && node tests/e2e/start-test-server.mjs',
-    url: 'http://127.0.0.1:3000/api/health',
+    url: `${E2E_BASE_URL}/api/health`,
     /**
      * **不复用**已存在的服务。
      *
@@ -54,8 +61,14 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       NODE_ENV: 'test',
-      PORT: '3000',
+      PORT: String(E2E_PORT),
+      BIND_HOST: '127.0.0.1',
       DATABASE_URL_TEST: process.env.DATABASE_URL_TEST || 'postgres://shop:shop@127.0.0.1:5432/shop_test',
+      E2E_SCHEMA: process.env.E2E_SCHEMA || '',
+      LOG_FILE: process.env.LOG_FILE || 'logs/e2e-server.log',
+      EXPORT_DIR: process.env.EXPORT_DIR || '',
+      // E2E 各服务使用自己的进程内共享状态；Redis 契约由 API 的 SR 套件覆盖。
+      REDIS_URL: '',
       JWT_SECRET: 'e2e-jwt-secret-key-for-testing-only-32-chars',
       JWT_ADMIN_SECRET: 'e2e-admin-secret-key-for-testing-only',
       JWT_PARTNER_SECRET: 'e2e-partner-secret-key-for-testing-only',

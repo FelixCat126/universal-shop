@@ -11,7 +11,7 @@
  *   EJ-7  不支持的导出类型 → 400
  *   EJ-8  清理：老任务与文件被清除
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
@@ -35,10 +35,6 @@ async function adminCtx (role = 'super_admin') {
   const admin = await TestHelpers.createAdminUser({ role })
   return { admin, token: TestHelpers.generateAdminToken(admin) }
 }
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 describe('ExportJob.async', () => {
   it('EJ-1 创建任务立即返回 jobId', async () => {

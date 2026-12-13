@@ -28,7 +28,6 @@ const models = () => TestDatabase.getSequelize().models
 let user
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { User } = models()
   user = await User.create(await TestDataFactory.createUser({
     country_code: '+86',

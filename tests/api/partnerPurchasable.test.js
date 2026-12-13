@@ -54,7 +54,6 @@ describe('合作方商品目录：能不能订', () => {
   }
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const { ProductCategory } = models()
     category = await ProductCategory.create({ name: 'PB 分类' })
 

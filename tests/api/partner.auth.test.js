@@ -13,7 +13,6 @@ import { TestDataFactory } from '../factories/index.js'
 import { _resetLoginGuardForTests } from '@server/middlewares/loginGuard.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   _resetLoginGuardForTests()
 })
 

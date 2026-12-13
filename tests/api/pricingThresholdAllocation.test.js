@@ -26,7 +26,6 @@ let cat
 let cheap
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { ProductCategory, Product } = models()
   cat = await ProductCategory.create({ name: '满减测试分类' })
   cheap = await Product.create({

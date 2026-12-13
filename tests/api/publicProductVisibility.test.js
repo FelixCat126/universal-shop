@@ -29,7 +29,7 @@
  * - PV-3 专门保护管理端：**管理端必须仍然看得到下架商品**，
  *   否则运营就没法检查/恢复下架商品了 —— 不能为了前台干净把后台也堵死。
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
@@ -37,8 +37,6 @@ import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 
 const models = () => TestDatabase.getSequelize().models
-
-beforeEach(async () => { await TestDatabase.clearAllData() })
 
 async function makeCategory () {
   const sequelize = TestDatabase.getSequelize()

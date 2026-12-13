@@ -33,7 +33,6 @@ let product
 let category
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const models = TestDatabase.getSequelize().models
   const { Product: ProductModel, ProductCategory, Administrator } = models
   category = await ProductCategory.create({ name: '故障注入分类' })

@@ -36,6 +36,7 @@ import {
   cleanupPartnerFixtureProduct,
   addFixtureToCart
 } from './helpers/partner-fixture.js'
+import { E2E_BASE_URL } from './helpers/runtime.js'
 
 const ADMIN_USER = 'e2e_admin'
 const ADMIN_PASS = 'E2eAdmin#2026'
@@ -45,7 +46,7 @@ const PARTNER_PASS = 'E2ePartner#2026'
 
 /** 管理员 API 上下文（带令牌） */
 async function adminApi () {
-  const ctx = await request.newContext({ baseURL: 'http://127.0.0.1:3000' })
+  const ctx = await request.newContext({ baseURL: E2E_BASE_URL })
   const login = await ctx.post('/api/admin/login', {
     data: { username: ADMIN_USER, password: ADMIN_PASS }
   })

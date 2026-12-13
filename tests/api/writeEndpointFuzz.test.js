@@ -22,7 +22,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
-import { TestDatabase } from '../setup/test-database.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 import { collectRoutes } from '@server/utils/routeInventory.js'
 
@@ -67,7 +66,6 @@ describe('写接口的坏入参', () => {
   let partnerToken
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const admin = await TestHelpers.createAdminUser({ role: 'super_admin' })
     adminToken = TestHelpers.generateAdminToken(admin)
     /**

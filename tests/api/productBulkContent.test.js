@@ -38,7 +38,6 @@ describe('批量补泰文名', () => {
   let token
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const admin = await TestHelpers.createAdminUser({ role: 'admin' })
     token = TestHelpers.generateAdminToken(admin)
   })

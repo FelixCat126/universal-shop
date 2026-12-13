@@ -17,12 +17,10 @@ import express from 'express'
 import { UniqueConstraintError } from 'sequelize'
 import app from '@server/app.js'
 import { errorHandler, ApiError } from '@server/middlewares/errorHandler.js'
-import { TestDatabase } from '../setup/test-database.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
 import { _clearAuthCacheForTests } from '@server/middlewares/authMiddleware.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   _clearAuthCacheForTests()
 })
 

@@ -15,6 +15,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    globalSetup: ['./tests/setup/global-schema-template.js'],
     setupFiles: ['./tests/setup/test-setup.js'],
     /**
      * 排除：

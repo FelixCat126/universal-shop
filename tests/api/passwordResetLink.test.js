@@ -44,7 +44,6 @@ describe('一次性改密链接', () => {
   let user
 
   beforeEach(async () => {
-    await TestDatabase.clearAllData()
     const admin = await TestHelpers.createAdminUser({ role: 'admin' })
     adminToken = TestHelpers.generateAdminToken(admin)
 

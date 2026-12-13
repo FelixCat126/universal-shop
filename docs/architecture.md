@@ -375,11 +375,11 @@ src/server/
 <!-- test-counts:start -->
 | 类别 | 路径 | 定义数 | 执行数 | 文件数 | 备注 |
 |---|---|---|---|---|---|
-| 接口 / 单元 | `tests/api/**` | 1718 | 1718 | 244 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
+| 接口 / 单元 | `tests/api/**` | 1731 | 1731 | 248 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
 | 集成（并发 / 跨端） | `tests/integration/**` | 105 | 105 | 13 | Vitest + 真实 PG |
 | 前端单元 | `tests/vue/**` | 429 | 429 | 78 | Vitest + happy-dom（vitest.vue.config.js） |
 | E2E | `tests/e2e/**` | 150 | 300 | 52 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
-| **合计** | | **2402** | **2552** | **387** | |
+| **合计** | | **2415** | **2565** | **391** | |
 <!-- test-counts:end -->
 
 > 数字由 `scripts/docs/gen-test-counts.mjs` 生成（别手抄）；刷新方法见 `docs/test-counts.md`。
@@ -387,8 +387,10 @@ src/server/
 > ⚠️ 共享状态层（`tests/api/sharedState.test.js`）需要 Redis：
 > **探测不到 Redis 直接判失败**，不再静默跳过（那半个后端以前一直没被测过）。
 
-- `npm run test:integration` / `test:api` / `test:vue` / `test:all`
-- 数据隔离：`TestDatabase.clearAllData()` 用 `TRUNCATE … RESTART IDENTITY CASCADE`
+- `npm run test:regression`：integration 先行且与 Vue 并行，随后 API；`test:full` 再构建并跑 E2E
+- E2E 默认 8 个隔离分片，独立端口 / schema / 日志 / 导出目录 / blob，合并后逐项核对清单
+- 数据隔离：每文件独立 PG schema，每测试 `TRUNCATE … CASCADE`（不重置序列，避免旧 token 指向新角色）
+- 后端建表：本轮 `pg_dump` 模板包含 `prepareSchema()` 结果，失败时回退逐文件完整建表
 - 测试基线：`tests/setup/test-baseline.js` 提供 SystemConfig / 分类 / 行政区划 fixtures
 
 ## 7. 监控与维护

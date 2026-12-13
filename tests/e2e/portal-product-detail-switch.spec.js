@@ -10,11 +10,12 @@
  *   PD-1 点相关推荐 → URL 变了且页面显示的是新商品
  */
 import { test, expect, request } from '@playwright/test'
+import { E2E_BASE_URL } from './helpers/runtime.js'
 
 test.describe('门户商品详情页切换', () => {
   test('PD-1 点「相关推荐」→ 页面换成新商品', async ({ page }) => {
     // 用公开 API 拿两个商品的 id（详情页的"相关推荐"是同分类的其它在售商品）
-    const api = await request.newContext({ baseURL: 'http://127.0.0.1:3000' })
+    const api = await request.newContext({ baseURL: E2E_BASE_URL })
     const res = await api.get('/api/products?page=1&pageSize=50')
     expect(res.ok()).toBeTruthy()
     const body = await res.json()

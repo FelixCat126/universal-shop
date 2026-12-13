@@ -158,6 +158,32 @@ async function writeSchemaFingerprint (db, fingerprint) {
 }
 
 /**
+ * 把本轮全局模板完整恢复到当前文件自己的 schema。
+ * 返回 false 表示没有可用模板；恢复失败由调用方清理后回退原建表路径。
+ */
+async function cloneSchemaTemplate (db, expected, fingerprint) {
+  const template = process.env.TEST_SCHEMA_TEMPLATE
+  const dumpFile = process.env.TEST_SCHEMA_TEMPLATE_SQL
+  if (!testSchema || !template || !dumpFile) return false
+  const original = await fsPromises.readFile(dumpFile, 'utf8')
+  // pg_dump 16.14 首尾会带 psql 专用的 \restrict / \unrestrict；
+  // node-pg 不是 psql，只剥离这两条元命令，SQL DDL 本身原样执行。
+  const dump = original.split('\n').filter(line =>
+    !line.startsWith('\\restrict ') && !line.startsWith('\\unrestrict ')
+  ).join('\n')
+  const sql = dump
+    .replaceAll(template, testSchema)
+    .replace(`CREATE SCHEMA ${testSchema};`, `CREATE SCHEMA IF NOT EXISTS ${testSchema};`) +
+    `\nSET search_path TO "${testSchema}";`
+  await db.query(sql)
+  if (!await allTablesPresent(db, expected)) {
+    throw new Error('模板恢复后表数量或关键列不完整')
+  }
+  await writeSchemaFingerprint(db, fingerprint)
+  return true
+}
+
+/**
  * 业务表是否真的就绪。
  *
  * 光比「表的数量」不够：模型改了列但表没重建时，数量照样对得上，
@@ -380,7 +406,21 @@ export class TestDatabase {
     if (await readSchemaFingerprint(sequelize) === fingerprint &&
         await allTablesPresent(sequelize, expected)) {
       console.log('ℹ️ 表结构已是最新，直接复用（不重建，避免抽走其它文件正在用的表）')
-      return
+      return false
+    }
+
+    if (process.env.TEST_SCHEMA_TEMPLATE && process.env.TEST_SCHEMA_TEMPLATE_SQL) {
+      try {
+        if (await cloneSchemaTemplate(sequelize, expected, fingerprint)) {
+          console.log('⚡ 已从本轮模板恢复独立 schema（跳过重复建表与 prepareSchema）')
+          return true
+        }
+      } catch (error) {
+        // 新文件 schema 尚未承载任何用例；清掉半成品后走原路径，不能带着残表继续。
+        await this._dropAllTables()
+        await invalidateSchemaFingerprint(sequelize)
+        console.warn(`⚠️ 模板恢复失败，回退完整建表：${error.message}`)
+      }
     }
 
     /**
@@ -399,16 +439,17 @@ export class TestDatabase {
       if (await readSchemaFingerprint(sequelize) === fingerprint &&
           await allTablesPresent(sequelize, expected)) {
         console.log('ℹ️ 表结构已由其它文件建好，直接复用')
-        return
+        return false
       }
-      await this._rebuildSchema(fingerprint, expected)
+      await this._rebuildSchema(fingerprint)
+      return false
     } finally {
       await sequelize.query('SELECT pg_advisory_unlock(862427114)').catch(() => {})
     }
   }
 
   /** 真正重建表结构（调用方需已持有咨询锁） */
-  static async _rebuildSchema (fingerprint, expected) {
+  static async _rebuildSchema (fingerprint) {
     try {
       /**
        * PG force sync 说明：
@@ -478,7 +519,7 @@ export class TestDatabase {
         // 攒在 /tmp 里没人清。schema 都没了，标记留着也没意义。
         await invalidateSchemaFingerprint(sequelize).catch(() => {})
         await sequelize.close()
-      } catch {}
+      } catch { /* 连接关闭失败时没有更多可恢复动作；模块引用仍会清空 */ }
       sequelize = null
       console.log('✅ 测试数据库连接已关闭')
     }

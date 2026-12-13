@@ -27,7 +27,6 @@ import { runMigrations } from '@server/migrations/index.js'
 const models = () => TestDatabase.getSequelize().models
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   await seedSystemConfigBaseline()
 })
 

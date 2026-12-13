@@ -26,7 +26,6 @@ const sequelize = () => TestDatabase.getSequelize()
 let tmpDir
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'migration-retry-test-'))
 })
 

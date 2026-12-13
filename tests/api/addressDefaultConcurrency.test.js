@@ -45,7 +45,6 @@ let addrB
 const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   user = await models().User.create(await TestDataFactory.createUser({
     country_code: '+86', phone: '13900008888'
   }))

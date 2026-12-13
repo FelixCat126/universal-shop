@@ -32,7 +32,6 @@ let userId
 const PASSWORD = 'UserPwd#2026'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   const { User } = TestDatabase.getSequelize().models
   const user = await User.create(await TestDataFactory.createUser({
     password: PASSWORD,

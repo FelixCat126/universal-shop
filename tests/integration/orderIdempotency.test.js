@@ -7,16 +7,12 @@
  * 注：测试库由 TestDatabase sync 建表，不含生产库的 (user_id, client_order_key)
  * 部分唯一索引；顺序双发由控制器幂等预检兜底，并发同 key 的索引兜底只在生产库生效。
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 async function userWithToken () {
   const sequelize = TestDatabase.getSequelize()

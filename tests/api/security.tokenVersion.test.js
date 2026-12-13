@@ -12,7 +12,6 @@ import { _clearAuthCacheForTests } from '@server/middlewares/authMiddleware.js'
 import { _clearAdminAuthCacheForTests } from '@server/middlewares/adminAuthMiddleware.js'
 
 beforeEach(async () => {
-  await TestDatabase.clearAllData()
   _clearAuthCacheForTests()
   _clearAdminAuthCacheForTests()
 })

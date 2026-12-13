@@ -10,7 +10,7 @@
  *   HB-6  分页 page 上限生效（深翻页被钳制）
  *   HB-7  事务内提前 return 不泄漏连接
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import request from 'supertest'
 import app from '@server/app.js'
 import { TestDatabase } from '../setup/test-database.js'
@@ -40,10 +40,6 @@ async function makeProduct (overrides = {}) {
 }
 
 describe('Hardening.boundary', () => {
-  beforeEach(async () => {
-    await TestDatabase.clearAllData()
-  })
-
   it('HB-1 非法 id 路径返回 400 而非 500', async () => {
     const { token } = await makeUserToken()
     // 未认证时先命中鉴权（401/403 也算非 500），用管理员 token 走业务分支

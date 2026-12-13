@@ -10,7 +10,7 @@
  *   RT-5 分批删除：batchSize=1 时多行也能删完（不能只删一批就停）
  *   RT-6 测试环境不启动定时清理器
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { TestDatabase } from '../setup/test-database.js'
 import { TestDataFactory } from '../factories/index.js'
 import { TestHelpers } from '../helpers/test-helpers.js'
@@ -34,10 +34,6 @@ async function backdate (table, patch, where = {}) {
 
 const DAY = 86400000
 const models = () => TestDatabase.getSequelize().models
-
-beforeEach(async () => {
-  await TestDatabase.clearAllData()
-})
 
 describe('数据保留策略 retention', () => {
   it('RT-1 超期的审计/操作日志/积分流水被删，期内的保留', async () => {
