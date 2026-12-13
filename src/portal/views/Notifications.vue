@@ -1,13 +1,15 @@
 <template>
-  <div class="notifications-page max-w-3xl mx-auto px-3 sm:px-6 py-6">
+  <div class="notifications-page min-h-screen bg-slate-50">
+    <div class="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
     <!-- 标题区 -->
-    <div class="flex items-center justify-between gap-3 mb-4">
-      <h1 class="text-lg sm:text-xl font-bold text-gray-900">{{ t('notifications.title') }}</h1>
+    <div class="notifications-header mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_6px_24px_rgba(15,23,42,0.04)] sm:p-5">
+      <h1 class="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">{{ t('notifications.title') }}</h1>
       <div class="flex items-center gap-2">
         <button
-          v-if="unread > 0"
           type="button"
-          class="px-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-md hover:bg-gray-50 min-h-[44px]"
+          data-testid="notifications-mark-all-read"
+          :disabled="unread === 0"
+          class="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:opacity-60 sm:text-sm"
           @click="markAllRead"
         >
           {{ t('notifications.markAllRead') }}
@@ -16,52 +18,64 @@
     </div>
 
     <!-- 未读提示 -->
-    <p v-if="unread > 0" class="mb-4 text-sm text-gray-600">
+    <p v-if="unread > 0" class="notifications-unread-summary mb-4 inline-flex rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-800 ring-1 ring-inset ring-blue-100" role="status">
       {{ t('notifications.unreadCount', { count: unread }) }}
     </p>
 
     <!-- 列表 -->
-    <div v-if="loading" class="py-16 text-center text-gray-500">
+    <div v-if="loading" class="rounded-2xl border border-slate-200 bg-white py-16 text-center text-slate-500" aria-busy="true">
       {{ t('common.loading') }}
     </div>
 
     <div
       v-else-if="rows.length === 0"
-      class="py-16 text-center text-gray-500 bg-white rounded-lg border border-gray-100"
+      class="notifications-empty rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center shadow-[0_6px_24px_rgba(15,23,42,0.035)]"
     >
-      {{ t('notifications.empty') }}
+      <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+        <BellIcon class="h-7 w-7" aria-hidden="true" />
+      </div>
+      <p class="text-sm font-medium text-slate-600">{{ t('notifications.empty') }}</p>
     </div>
 
-    <ul v-else class="space-y-2">
+    <ul v-else class="space-y-3">
       <li
         v-for="n in rows"
         :key="n.id"
-        class="rounded-lg border bg-white p-3 sm:p-4 transition-colors"
-        :class="n.is_read ? 'border-gray-100' : 'border-blue-200 bg-blue-50/40'"
+        class="notification-card relative overflow-hidden rounded-2xl border bg-white p-4 pl-5 shadow-[0_4px_20px_rgba(15,23,42,0.035)] transition-[border-color,box-shadow] sm:p-5 sm:pl-6"
+        :class="n.is_read ? 'notification-card--read border-slate-200' : 'notification-card--unread border-blue-200 bg-blue-50/60 shadow-[0_6px_24px_rgba(37,99,235,0.07)]'"
+        :data-read="n.is_read ? 'true' : 'false'"
       >
         <div class="flex items-start gap-3">
           <span
-            class="mt-1.5 h-2 w-2 rounded-full shrink-0"
-            :class="n.is_read ? 'bg-gray-300' : 'bg-blue-500'"
+            class="notification-status-dot mt-2 h-2.5 w-2.5 shrink-0 rounded-full ring-4"
+            :class="n.is_read ? 'bg-slate-300 ring-slate-100' : 'bg-blue-600 ring-blue-100'"
             aria-hidden="true"
           />
           <div class="min-w-0 flex-1">
-            <p class="text-sm sm:text-base font-medium text-gray-900">
+            <p
+              class="notification-title break-words text-sm leading-6 sm:text-base"
+              :class="n.is_read ? 'font-medium text-slate-700' : 'font-semibold text-slate-950'"
+            >
               {{ contentOf(n).title }}
             </p>
-            <p v-if="contentOf(n).body" class="mt-1 text-xs sm:text-sm text-gray-600 leading-relaxed">
+            <p
+              v-if="contentOf(n).body"
+              class="notification-body mt-1.5 break-words text-xs leading-relaxed sm:text-sm"
+              :class="n.is_read ? 'text-slate-500' : 'text-slate-700'"
+            >
               {{ contentOf(n).body }}
             </p>
-            <p class="mt-1.5 text-xs text-gray-400">
-              {{ formatTime(n.created_at) }}
-              <span v-if="n.link && !n.is_read" class="ml-2">
-                <button
-                  type="button"
-                  class="text-blue-600 underline hover:text-blue-700"
-                  @click="open(n)"
-                >{{ t('notifications.viewDetail') }}</button>
-              </span>
-            </p>
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <time class="notification-time text-xs leading-6 text-slate-500" :datetime="n.created_at">
+                {{ formatTime(n.created_at) }}
+              </time>
+              <button
+                v-if="n.link && !n.is_read"
+                type="button"
+                class="notification-detail-link -my-1 inline-flex min-h-[44px] items-center rounded-lg px-2 text-sm font-semibold text-blue-700 underline decoration-blue-300 underline-offset-4 transition-colors hover:bg-blue-100/70 hover:text-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                @click="open(n)"
+              >{{ t('notifications.viewDetail') }}</button>
+            </div>
           </div>
         </div>
       </li>
@@ -75,7 +89,7 @@
     <div v-if="total > pageSize" class="mt-4 flex items-center justify-center gap-3">
       <button
         type="button"
-        class="min-h-[44px] rounded-lg border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+        class="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
         :disabled="page <= 1"
         @click="goToPage(page - 1)"
       >
@@ -84,12 +98,13 @@
       <span class="text-sm text-gray-600">{{ page }} / {{ totalPages }}</span>
       <button
         type="button"
-        class="min-h-[44px] rounded-lg border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+        class="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
         :disabled="page >= totalPages"
         @click="goToPage(page + 1)"
       >
         {{ t('common.next') }}
       </button>
+    </div>
     </div>
   </div>
 </template>
@@ -99,6 +114,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
+import { BellIcon } from '@heroicons/vue/24/outline'
 import { notificationAPI } from '../api/notifications.js'
 import { formatAmountWithSymbol } from '../../shared/money.js'
 
@@ -214,6 +230,7 @@ async function loadUnread () {
 }
 
 async function markAllRead () {
+  if (unread.value === 0) return
   try {
     await notificationAPI.markAllRead()
     await load()
@@ -239,3 +256,21 @@ async function open (n) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.notification-card--unread::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: #2563eb;
+  content: '';
+}
+
+.notification-card--read {
+  box-shadow: 0 2px 12px rgb(15 23 42 / 0.025);
+}
+
+.notification-time {
+  font-variant-numeric: tabular-nums;
+}
+</style>

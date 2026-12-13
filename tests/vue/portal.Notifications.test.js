@@ -81,3 +81,89 @@ describe('R163 Notifications.open', () => {
     expect(mocks.push).toHaveBeenCalledWith(expected)
   })
 })
+
+describe('R177 Notifications 视觉与可访问性', () => {
+  it('已读/未读卡片层次清晰，时间语义化，详情链接保留 44px 热区', async () => {
+    const createdAt = '2026-01-01T00:00:00.000Z'
+    mocks.list.mockResolvedValue({
+      data: {
+        data: {
+          notifications: [
+            { id: 1, type: 'system', data: { message: ' unread ' }, is_read: false, created_at: createdAt, link: '/orders/1' },
+            { id: 2, type: 'system', data: { message: ' read ' }, is_read: true, created_at: createdAt, link: '/orders/2' }
+          ],
+          total: 2
+        }
+      }
+    })
+    const wrapper = mount(Notifications)
+    await flushPromises()
+
+    const cards = wrapper.findAll('.notification-card')
+    expect(cards).toHaveLength(2)
+    expect(cards[0].attributes('data-read')).toBe('false')
+    expect(cards[0].classes()).toContain('notification-card--unread')
+    expect(cards[0].get('.notification-title').classes()).toContain('font-semibold')
+    expect(cards[1].attributes('data-read')).toBe('true')
+    expect(cards[1].classes()).toContain('notification-card--read')
+    expect(cards[1].get('.notification-title').classes()).toContain('font-medium')
+
+    const time = cards[0].get('time.notification-time')
+    expect(time.attributes('datetime')).toBe(createdAt)
+    expect(time.text().trim()).not.toBe('')
+    const detailLinks = wrapper.findAll('.notification-detail-link')
+    expect(detailLinks).toHaveLength(1)
+    expect(detailLinks[0].classes()).toContain('min-h-[44px]')
+    wrapper.unmount()
+  })
+
+  it('空态使用独立卡片和装饰性图标', async () => {
+    mocks.list.mockResolvedValue({ data: { data: { notifications: [], total: 0 } } })
+    mocks.unreadCount.mockResolvedValue({ data: { data: { unread: 0 } } })
+    const wrapper = mount(Notifications)
+    await flushPromises()
+
+    const empty = wrapper.get('.notifications-empty')
+    expect(empty.text()).toContain('notifications.empty')
+    expect(empty.get('svg').attributes('aria-hidden')).toBe('true')
+    wrapper.unmount()
+  })
+})
+
+describe('R199 Notifications 全部已读按钮', () => {
+  it('零未读时按钮仍常显但禁用，点击不会发空请求', async () => {
+    mocks.list.mockResolvedValue({ data: { data: { notifications: [], total: 0 } } })
+    mocks.unreadCount.mockResolvedValue({ data: { data: { unread: 0 } } })
+    const wrapper = mount(Notifications)
+    await flushPromises()
+
+    const button = wrapper.get('[data-testid="notifications-mark-all-read"]')
+    expect(button.text()).toBe('notifications.markAllRead')
+    expect(button.attributes('disabled')).toBeDefined()
+    expect(button.classes()).toEqual(expect.arrayContaining([
+      'disabled:cursor-not-allowed',
+      'disabled:bg-slate-100',
+      'disabled:opacity-60'
+    ]))
+
+    await button.trigger('click')
+    await flushPromises()
+    expect(mocks.markAllRead).not.toHaveBeenCalled()
+    expect(mocks.list).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('有未读时按钮可用并调用一次全部已读', async () => {
+    mocks.list.mockResolvedValue({ data: { data: { notifications: [], total: 0 } } })
+    mocks.unreadCount.mockResolvedValue({ data: { data: { unread: 2 } } })
+    const wrapper = mount(Notifications)
+    await flushPromises()
+
+    const button = wrapper.get('[data-testid="notifications-mark-all-read"]')
+    expect(button.attributes('disabled')).toBeUndefined()
+    await button.trigger('click')
+    await flushPromises()
+    expect(mocks.markAllRead).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+})

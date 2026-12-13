@@ -21,31 +21,90 @@
 .sk-line.w-1\/2 { width: 50%; }
 .sk-line.w-3\/4 { width: 75%; }
 
-/* 商品卡片骨架 */
+/* 商品卡片骨架：与 Home 商品卡的图片留白、价格区和双按钮对齐 */
 .sk-card {
   display: flex;
   flex-direction: column;
   height: 100%;
   background: var(--ui-surface, #fff);
+  border: 1px solid #e2e8f0;
   border-radius: var(--radius-lg, 0.75rem);
-  box-shadow: var(--shadow-e2, 0 2px 8px rgba(0, 0, 0, 0.06));
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035);
   overflow: hidden;
 }
 .sk-card .sk-image {
-  width: 100%;
-  height: 12rem; /* 与 portal 商品图 h-48 对齐 */
-  background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
+  width: calc(100% - 1rem);
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  margin: 0.5rem 0.5rem 0;
+  border-radius: var(--radius-lg, 0.75rem);
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
   background-size: 200% 100%;
   animation: ui-shimmer 1.4s ease-in-out infinite;
 }
 .sk-card .sk-body {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 1rem;
+  padding: 0.75rem;
 }
 .sk-card .sk-line {
   margin: 0;
+}
+.sk-card .sk-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.sk-card .sk-footer {
+  margin-top: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid #f1f5f9;
+}
+.sk-card .sk-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-bottom: 0.75rem;
+}
+.sk-card .sk-line-price {
+  height: 1.5rem;
+}
+.sk-card .sk-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.sk-card .sk-button {
+  width: 100%;
+  height: 2.75rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: ui-shimmer 1.4s ease-in-out infinite;
+}
+.sk-card .sk-button-primary {
+  background: linear-gradient(90deg, #e2e8f0 25%, #cbd5e1 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+}
+@media (min-width: 640px) {
+  .sk-card {
+    border-radius: var(--radius-xl, 1rem);
+  }
+  .sk-card .sk-image {
+    width: calc(100% - 1.5rem);
+    margin: 0.75rem 0.75rem 0;
+  }
+  .sk-card .sk-body {
+    padding: 1rem;
+  }
+  .sk-card .sk-actions {
+    flex-direction: row;
+  }
+  .sk-card .sk-button {
+    height: 2.25rem;
+  }
 }
 
 /* 详情页骨架（左图右信息） */

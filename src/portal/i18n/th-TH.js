@@ -366,6 +366,7 @@ export default {
     shippingAddress: 'ที่อยู่จัดส่ง',
     remark: 'หมายเหตุ',
     selectAddress: 'เลือกที่อยู่จัดส่ง',
+    defaultAddressSelectedHint: 'เลือกที่อยู่เริ่มต้นแล้ว สามารถเปลี่ยนได้',
     paymentMethod: 'วิธีการชำระเงิน',
     shipping: 'ค่าจัดส่ง',
     shippingFee: 'ค่าจัดส่ง',

@@ -1,5 +1,5 @@
 <template>
-  <div id="app" class="min-h-screen bg-gray-50">
+  <div id="app" class="min-h-screen bg-[#f6f8fb] text-slate-900">
     <!-- 致命错误兜底：组件抛错时别白屏，给一句说明 + 重试 -->
     <div
       v-if="fatalError"
@@ -48,29 +48,32 @@
 
     <!-- 顶部导航栏（滚动时 backdrop-blur 渐变） -->
     <header
-      class="bg-white/85 backdrop-blur-md border-b sticky top-0 z-40 transition-shadow duration-300"
+      class="sticky top-0 z-40 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl transition-shadow duration-300"
       :class="{ 'shadow-sm': hasScrolled }"
     >
-      <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div class="flex items-center justify-between gap-2 sm:gap-4 h-16 min-w-0">
+      <div class="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+        <div class="flex h-16 min-w-0 items-center justify-between gap-2 sm:h-20 sm:gap-4">
           <!--
             品牌区（第 99 轮）：原来这里显示的是 `nav.home`（"首页"）——
             整个顶栏最显眼的位置写着"首页"，顾客**看不到店名**。
             现在显示站点名（与 <title> 后缀、og:site_name 同一个来源）。
             窄屏靠 truncate 兜底，不会把右侧按钮挤爆。
           -->
-          <div class="min-w-0 shrink">
+          <div class="min-w-0 flex-1">
             <router-link
               :to="{ name: 'Home' }"
               data-testid="brand"
-              class="block truncate py-1 text-lg sm:text-xl font-bold text-gray-900 hover:text-blue-600"
+              class="flex min-w-0 max-w-full items-center gap-2.5 rounded-xl px-1 py-1.5 text-slate-950 transition-colors hover:text-blue-700"
             >
-              {{ SITE.name }}
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-white shadow-[0_4px_12px_rgba(37,99,235,0.22)] sm:h-10 sm:w-10">
+                <ShoppingBagIcon class="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+              </span>
+              <span class="truncate text-base font-bold tracking-[-0.02em] sm:text-xl">{{ SITE.name }}</span>
             </router-link>
           </div>
           
           <!-- 右侧操作 -->
-          <div class="flex items-center shrink-0 gap-1.5 sm:gap-4 min-w-0">
+          <div class="flex min-w-0 shrink-0 items-center gap-1 sm:gap-3">
             <!--
               语言 + 币种：sm+ 留在顶栏，**移动端下沉到页脚**。
               原因（实测 390px 视口）：顶栏右区本来就占 306px，
@@ -84,7 +87,7 @@
                 v-model="currentLanguage"
                 data-testid="language-select"
                 @change="changeLanguage($event.target.value)"
-                class="portal-lang-select border border-gray-300 rounded-md focus:ring-blue-500 focus:ring-blue-500"
+                class="portal-lang-select rounded-lg border-slate-200 bg-white/80 text-slate-600 shadow-sm focus:border-blue-500 focus:ring-blue-500"
               >
                 <option value="zh-CN">{{ t('language.chinese') }}</option>
                 <option value="th-TH">{{ t('language.thai') }}</option>
@@ -94,7 +97,7 @@
               <span class="text-xs text-gray-500 whitespace-nowrap hidden lg:inline">{{ t('exchangeDisplay.currency') }}</span>
               <select 
                 :value="portalCurrency.selectedCode"
-                class="portal-currency-select border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 tabular-nums"
+                class="portal-currency-select rounded-lg border-slate-200 bg-white/80 tabular-nums text-slate-600 shadow-sm focus:border-blue-500 focus:ring-blue-500"
                 @change="onCurrencyChange($event.target.value)"
               >
                 <option
@@ -121,10 +124,10 @@
               <router-link
                 v-if="userStore.isAuthenticated"
                 to="/notifications"
-                class="relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-md hover:bg-gray-50 shrink-0"
+                class="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-blue-600 sm:h-10 sm:w-10"
                 :aria-label="t('notifications.title')"
               >
-                <BellIcon class="w-5 h-5 text-gray-700" aria-hidden="true" />
+                <BellIcon class="h-5 w-5" aria-hidden="true" />
                 <span
                   v-if="unreadCount > 0"
                   class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] rounded-full flex items-center justify-center"
@@ -133,14 +136,15 @@
               </router-link>
 
               <!-- 购物车 -->
-              <router-link 
+              <router-link
                 to="/cart"
-                class="relative p-1.5 sm:p-2 text-gray-400 hover:text-gray-500 shrink-0 inline-flex items-center justify-center h-11 w-11 sm:h-auto sm:w-auto"
+                :aria-label="t('nav.cart')"
+                class="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600 sm:h-10 sm:w-10"
               >
-                <ShoppingCartIcon class="h-6 w-6" aria-hidden="true" />
-                <span 
+                <ShoppingCartIcon class="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                <span
                   v-if="cartStore.itemCount > 0"
-                  class="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center"
+                  class="absolute -right-1.5 -top-1.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full border-2 border-white bg-blue-600 px-1 text-[10px] font-bold leading-none text-white"
                 >
                   {{ cartStore.itemCount }}
                 </span>
@@ -150,14 +154,14 @@
               <template v-if="userStore.isAuthenticated">
                 <router-link
                   to="/profile"
-                  class="px-2.5 py-2 sm:px-3 text-xs sm:text-sm border border-gray-300 rounded-md hover:bg-gray-50 whitespace-nowrap inline-flex items-center justify-center min-h-[44px] sm:min-h-0"
+                  class="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 sm:min-h-0 sm:px-3 sm:text-sm"
                 >
                   {{ t('nav.profile') }}
                 </router-link>
                 <button
                   type="button"
                   @click="handleLogout"
-                  class="px-2.5 py-2 sm:px-3 text-xs sm:text-sm border border-gray-300 rounded-md hover:bg-gray-50 whitespace-nowrap inline-flex items-center justify-center min-h-[44px] sm:min-h-0"
+                  class="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 sm:min-h-0 sm:px-3 sm:text-sm"
                 >
                   {{ t('nav.logout') }}
                 </button>
@@ -166,13 +170,13 @@
               <template v-else>
                 <router-link
                   to="/login"
-                  class="px-2.5 py-2 sm:px-3 text-xs sm:text-sm border border-gray-300 rounded-md hover:bg-gray-50 whitespace-nowrap inline-flex items-center justify-center min-h-[44px] sm:min-h-0"
+                  class="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 sm:min-h-0 sm:px-3 sm:text-sm"
                 >
                   {{ t('nav.login') }}
                 </router-link>
                 <router-link
                   to="/register"
-                  class="px-2.5 py-2 sm:px-3 text-xs sm:text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 whitespace-nowrap inline-flex items-center justify-center min-h-[44px] sm:min-h-0"
+                  class="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 sm:min-h-0 sm:px-4 sm:text-sm"
                 >
                   {{ t('nav.register') }}
                 </router-link>
@@ -218,7 +222,7 @@
       </router-view>
     </div>
 
-    <footer class="border-t bg-white/80 py-4 sm:py-6 text-center text-xs text-gray-500">
+    <footer class="border-t border-slate-200/70 bg-white/80 py-4 text-center text-xs text-slate-500 sm:py-6">
       <!--
         移动端专属：语言 / 币种切换（桌面在顶栏，移动端下沉到这里 ——
         顶栏在 390px 下放不下，见上方顶栏注释）。
@@ -230,7 +234,7 @@
           data-testid="language-select"
           @change="changeLanguage($event.target.value)"
           :aria-label="t('language.label')"
-          class="portal-lang-select border border-gray-300 rounded-md focus:ring-blue-500 focus:ring-blue-500"
+          class="portal-lang-select rounded-lg border-slate-200 bg-white/80 text-slate-600 shadow-sm focus:border-blue-500 focus:ring-blue-500"
         >
           <option value="zh-CN">{{ t('language.chinese') }}</option>
           <option value="th-TH">{{ t('language.thai') }}</option>
@@ -239,7 +243,7 @@
         <select
           :value="portalCurrency.selectedCode"
           :aria-label="t('exchangeDisplay.currency')"
-          class="portal-currency-select border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 tabular-nums"
+          class="portal-currency-select rounded-lg border-slate-200 bg-white/80 tabular-nums text-slate-600 shadow-sm focus:border-blue-500 focus:ring-blue-500"
           @change="onCurrencyChange($event.target.value)"
         >
           <option
@@ -278,7 +282,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, onErrorCaptured } from 'vue'
-import { BellIcon, ShoppingCartIcon } from '@heroicons/vue/24/outline'
+import { BellIcon, ShoppingBagIcon, ShoppingCartIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import { syncDocumentLang } from '../utils/htmlLang.js'
 import { useRoute, useRouter } from 'vue-router'

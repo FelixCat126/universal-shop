@@ -8,71 +8,78 @@
       v-if="partnerStore.token"
       data-testid="partner-credit-summary"
       aria-labelledby="partner-credit-title"
-      class="mb-4 rounded-xl border border-primary-100 bg-primary-50/60 px-3 py-3 sm:px-4 shadow-soft"
+      class="partner-card partner-credit-summary mb-5 overflow-hidden rounded-xl border border-primary-100 bg-white shadow-soft"
     >
-      <div class="min-w-0">
-        <h2 id="partner-credit-title" class="text-sm font-semibold text-gray-900">{{ t('shop.creditTitle') }}</h2>
-        <p class="mt-0.5 text-xs leading-relaxed text-gray-500">{{ t('shop.creditReadonlyHint') }}</p>
+      <div class="flex items-start gap-3 border-b border-primary-100/80 bg-gradient-to-r from-primary-50 to-white px-4 py-3.5 sm:px-5">
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-sm" aria-hidden="true">
+          <CreditCardIcon class="h-5 w-5" />
+        </div>
+        <div class="min-w-0">
+          <h2 id="partner-credit-title" class="text-base font-bold tracking-tight text-primary-800">{{ t('shop.creditTitle') }}</h2>
+          <p class="mt-1 text-xs leading-relaxed text-gray-500 [overflow-wrap:anywhere]">{{ t('shop.creditReadonlyHint') }}</p>
+        </div>
       </div>
-      <div
-        v-if="!partnerStore.profileFresh"
-        data-testid="partner-profile-stale"
-        role="status"
-        class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2 text-xs text-amber-800"
-      >
-        <span>{{ partnerStore.profileLoading ? t('shop.profileRefreshing') : t('shop.profileStale') }}</span>
-        <button
-          type="button"
-          data-testid="partner-profile-retry"
-          class="min-h-[44px] px-3 font-semibold text-primary-700 touch-manipulation disabled:opacity-50"
-          :disabled="partnerStore.profileLoading"
-          @click="partnerStore.refreshProfile"
+      <div class="p-3.5 sm:p-4">
+        <div
+          v-if="!partnerStore.profileFresh"
+          data-testid="partner-profile-stale"
+          role="status"
+          class="partner-alert flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800"
         >
-          {{ t('common.retry') }}
-        </button>
+          <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ partnerStore.profileLoading ? t('shop.profileRefreshing') : t('shop.profileStale') }}</span>
+          <button
+            type="button"
+            data-testid="partner-profile-retry"
+            class="min-h-[44px] shrink-0 rounded-lg border border-amber-200 bg-white px-3 text-sm font-semibold text-amber-900 touch-manipulation hover:bg-amber-100 disabled:opacity-50"
+            :disabled="partnerStore.profileLoading"
+            @click="partnerStore.refreshProfile"
+          >
+            {{ t('common.retry') }}
+          </button>
+        </div>
+        <dl v-else class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+          <div class="min-w-0 rounded-xl border border-primary-100/80 bg-primary-50/45 px-3 py-3">
+            <dt class="text-xs font-medium leading-relaxed text-gray-500">{{ t('shop.creditLimit') }}</dt>
+            <dd data-testid="partner-credit-limit" class="mt-1 text-base font-bold leading-snug tracking-tight text-primary-800 tabular-nums sm:text-lg [overflow-wrap:anywhere]">
+              {{ creditMoney(partnerStore.profile.credit_limit) }}
+            </dd>
+          </div>
+          <div class="min-w-0 rounded-xl border border-primary-100/80 bg-primary-50/45 px-3 py-3">
+            <dt class="text-xs font-medium leading-relaxed text-gray-500">{{ t('shop.creditUsed') }}</dt>
+            <dd data-testid="partner-credit-used" class="mt-1 text-base font-bold leading-snug tracking-tight text-primary-800 tabular-nums sm:text-lg [overflow-wrap:anywhere]">
+              {{ creditMoney(partnerStore.profile.credit_used) }}
+            </dd>
+          </div>
+          <div class="col-span-2 min-w-0 rounded-xl border border-gray-100 bg-gray-50/80 px-3 py-3 sm:col-span-1 sm:border-primary-100/80 sm:bg-primary-50/45">
+            <dt class="text-xs font-medium leading-relaxed text-gray-500">{{ t('shop.billingCycle') }}</dt>
+            <dd data-testid="partner-billing-cycle" class="mt-1 text-base font-bold leading-snug tracking-tight text-gray-900 sm:text-lg [overflow-wrap:anywhere]">
+              {{ billingCycleLabel }}
+            </dd>
+          </div>
+        </dl>
       </div>
-      <dl v-else class="mt-3 grid grid-cols-3 gap-2 sm:gap-3">
-        <div class="min-w-0 rounded-lg bg-white/80 px-2.5 py-2">
-          <dt class="text-xs text-gray-500">{{ t('shop.creditLimit') }}</dt>
-          <dd data-testid="partner-credit-limit" class="mt-0.5 text-sm sm:text-base font-semibold text-gray-900 [overflow-wrap:anywhere]">
-            {{ creditMoney(partnerStore.profile.credit_limit) }}
-          </dd>
-        </div>
-        <div class="min-w-0 rounded-lg bg-white/80 px-2.5 py-2">
-          <dt class="text-xs text-gray-500">{{ t('shop.creditUsed') }}</dt>
-          <dd data-testid="partner-credit-used" class="mt-0.5 text-sm sm:text-base font-semibold text-gray-900 [overflow-wrap:anywhere]">
-            {{ creditMoney(partnerStore.profile.credit_used) }}
-          </dd>
-        </div>
-        <div class="min-w-0 rounded-lg bg-white/80 px-2.5 py-2">
-          <dt class="text-xs text-gray-500">{{ t('shop.billingCycle') }}</dt>
-          <dd data-testid="partner-billing-cycle" class="mt-0.5 text-sm sm:text-base font-semibold text-gray-900 [overflow-wrap:anywhere]">
-            {{ billingCycleLabel }}
-          </dd>
-        </div>
-      </dl>
     </section>
 
     <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 lg:gap-6">
       <!-- 移动端：商品在上；lg 仍为左栏 -->
       <section class="lg:col-span-3 space-y-3 sm:space-y-4 order-1 lg:order-1">
-        <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 bg-white rounded-xl border border-gray-100 shadow-soft p-3 sm:p-4">
-          <h2 class="text-base sm:text-lg font-semibold text-gray-900 shrink-0">
+        <div class="partner-card flex flex-col gap-3 rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-soft sm:flex-row sm:items-center sm:p-4">
+          <h2 class="shrink-0 text-lg font-bold tracking-tight text-gray-900">
             {{ t('shop.title') }}
-            <span class="block sm:inline text-[11px] sm:text-xs font-normal text-gray-400 sm:ml-2">{{ t('shop.priceNoteThb') }}</span>
+            <span class="mt-0.5 block text-xs font-normal leading-relaxed text-gray-500 sm:ml-2 sm:mt-0 sm:inline">{{ t('shop.priceNoteThb') }}</span>
           </h2>
-          <div class="flex-1 flex flex-col xs:flex-row gap-2 min-w-0">
+          <div class="flex min-w-0 flex-1 flex-col gap-2 xs:flex-row">
             <input
               v-model.trim="keyword"
               type="search"
               enterkeyhint="search"
               :placeholder="t('shop.search')"
-              class="flex-1 rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 text-base py-2.5 px-3"
+              class="min-h-[44px] min-w-0 flex-1 rounded-xl border-gray-300 px-3.5 py-2.5 text-base shadow-sm focus:border-primary-500 focus:ring-primary-500"
               @keyup.enter="runSearch"
             />
             <button
               type="button"
-              class="touch-manipulation min-h-[44px] px-4 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 sm:shrink-0"
+              class="min-h-[44px] rounded-xl bg-primary-600 px-5 text-sm font-semibold text-white shadow-sm touch-manipulation hover:bg-primary-700 sm:shrink-0"
               @click="runSearch"
             >
               {{ t('shop.searchBtn') }}
@@ -136,66 +143,103 @@
             <li
               v-for="row in products"
               :key="row.id"
-              class="bg-white rounded-xl border border-gray-100 shadow-soft overflow-hidden flex flex-col xs:flex-row xs:items-stretch gap-3 p-3 sm:p-4"
+              class="partner-card partner-product-card overflow-hidden rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-soft transition-shadow hover:shadow-medium sm:p-4"
             >
-              <div class="shrink-0 flex xs:block justify-center">
-                <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-lg bg-gray-100 overflow-hidden ring-1 ring-gray-100">
+              <div class="flex min-w-0 items-start gap-3 sm:gap-4">
+                <div class="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-gray-100 ring-1 ring-gray-200/80 sm:h-28 sm:w-28">
                   <img
                     v-if="imgUrl(row.image)"
                     :src="imgUrl(row.image)"
                     :srcset="imageSrcSet(imgUrl(row.image))"
                     alt=""
-                    class="w-full h-full object-cover"
+                    class="h-full w-full object-cover"
                     loading="lazy"
                   />
-                  <div v-else class="w-full h-full flex items-center justify-center text-gray-400 text-xs">
+                  <div v-else class="flex h-full w-full items-center justify-center p-2 text-center text-xs text-gray-400">
                     {{ t('shop.noImage') }}
                   </div>
                 </div>
+                <div class="min-w-0 flex-1">
+                  <h3 class="line-clamp-2 text-[15px] font-semibold leading-snug text-gray-900 sm:text-base [overflow-wrap:anywhere]">{{ row.name || '-' }}</h3>
+                  <p class="mt-2 text-lg font-bold leading-tight tracking-tight text-primary-700 tabular-nums sm:text-xl [overflow-wrap:anywhere]">
+                    {{ thbMoney(row.unit_price_thb) }}
+                  </p>
+                  <p class="mt-2 text-xs leading-relaxed text-gray-500 [overflow-wrap:anywhere]">
+                    <template v-if="canOrder(row)">
+                      {{ t('shop.cartHint', { min: moqU(row), step: moqM(row) }) }}
+                    </template>
+                    <!--
+                      库存不够起订量（第 71 轮）：
+                      之前这里只给 `min=起订量 / max=库存`，库存 5 时是 **min > max 的非法区间**，
+                      而且按钮不禁用 → 合作方点了才被后端拒「库存不足」。
+                      现在后端直接给 `purchasable`，这里如实说"订不了、差多少"。
+                    -->
+                    <template v-else>
+                      <span class="font-semibold text-amber-700">{{ t('shop.outOfStock') }}</span>
+                      <span data-testid="partner-out-of-stock">{{ t('shop.outOfStockHint', { min: moqU(row) }) }}</span>
+                    </template>
+                  </p>
+                </div>
               </div>
-              <div class="flex-1 min-w-0 flex flex-col gap-2">
-                <h3 class="font-semibold text-gray-900 text-[15px] sm:text-base leading-snug">{{ row.name || '-' }}</h3>
-                <p class="text-sm text-gray-600">
-                  <span class="font-medium text-primary-700">{{ thbMoney(row.unit_price_thb) }}</span>
-                </p>
-                <p class="text-xs text-gray-500">
-                  <template v-if="canOrder(row)">
-                    {{ t('shop.cartHint', { min: moqU(row), step: moqM(row) }) }}
-                  </template>
-                  <!--
-                    库存不够起订量（第 71 轮）：
-                    之前这里只给 `min=起订量 / max=库存`，库存 5 时是 **min > max 的非法区间**，
-                    而且按钮不禁用 → 合作方点了才被后端拒「库存不足」。
-                    现在后端直接给 `purchasable`，这里如实说"订不了、差多少"。
-                  -->
-                  <template v-else>
-                    <span class="text-amber-600 font-medium">{{ t('shop.outOfStock') }}</span>
-                    <span data-testid="partner-out-of-stock">{{ t('shop.outOfStockHint', { min: moqU(row) }) }}</span>
-                  </template>
-                </p>
-                <div class="flex flex-wrap items-end gap-2 sm:gap-3 mt-auto pt-1">
-                  <div class="w-full xs:w-auto xs:min-w-[8rem]">
-                    <label class="sr-only">{{ t('shop.qty') }}</label>
+              <div class="mt-3.5 flex min-w-0 flex-col gap-2.5 border-t border-gray-100 pt-3 sm:ml-32 sm:mt-0 sm:flex-row sm:items-end sm:border-t-0 sm:pt-3">
+                <div class="min-w-0 flex-1">
+                  <label class="mb-1.5 block text-xs font-medium text-gray-600">{{ t('shop.qty') }}</label>
+                  <div
+                    data-testid="partner-product-quantity-controls"
+                    class="grid min-w-0 max-w-full grid-cols-[44px_minmax(0,1fr)_44px_minmax(44px,auto)] items-stretch gap-1.5"
+                  >
+                    <button
+                      type="button"
+                      data-testid="partner-qty-decrease"
+                      :aria-label="t('shop.decreaseQty')"
+                      class="inline-flex h-11 min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-gray-300 bg-white px-0 text-xl font-semibold text-gray-700 shadow-sm touch-manipulation hover:bg-gray-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      :disabled="!canDecreaseQty(row)"
+                      @click="decreaseQty(row)"
+                    >
+                      <span aria-hidden="true">−</span>
+                    </button>
                     <input
                       v-model.number="row._qty"
+                      data-testid="partner-qty-input"
                       type="number"
+                      :aria-label="t('shop.qty')"
                       :min="canOrder(row) ? moqU(row) : 1"
                       :max="canOrder(row) ? maxQty(row) : 1"
                       :step="moqM(row)"
                       :disabled="!canOrder(row)"
                       inputmode="numeric"
-                      class="block w-full rounded-lg border-gray-300 text-base py-2.5 px-3 focus:border-primary-500 focus:ring-primary-500 touch-manipulation disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="block min-h-[44px] w-full min-w-0 rounded-xl border-gray-300 px-2 py-2 text-center text-base shadow-sm touch-manipulation focus:border-primary-500 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
                     />
+                    <button
+                      type="button"
+                      data-testid="partner-qty-increase"
+                      :aria-label="t('shop.increaseQty')"
+                      class="inline-flex h-11 min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-gray-300 bg-white px-0 text-xl font-semibold text-gray-700 shadow-sm touch-manipulation hover:bg-gray-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      :disabled="!canIncreaseQty(row)"
+                      @click="increaseQty(row)"
+                    >
+                      <span aria-hidden="true">+</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="partner-qty-max"
+                      :aria-label="t('shop.setMaxQty')"
+                      class="inline-flex min-h-[44px] min-w-[44px] max-w-full shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-primary-200 bg-white px-2 text-xs font-semibold text-primary-700 shadow-sm touch-manipulation hover:bg-primary-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      :disabled="!canOrder(row) || maxMoqQty(row) === null"
+                      @click="fillMaxQty(row)"
+                    >
+                      {{ t('shop.maxQty') }}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    class="touch-manipulation min-h-[44px] flex-1 xs:flex-none px-4 rounded-lg bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                    :disabled="!canOrder(row)"
-                    @click="add(row)"
-                  >
-                    {{ canOrder(row) ? t('shop.addCart') : t('shop.outOfStock') }}
-                  </button>
                 </div>
+                <button
+                  type="button"
+                  class="min-h-[44px] min-w-0 shrink-0 rounded-xl bg-primary-600 px-3 py-2 text-center text-sm font-semibold leading-snug text-white shadow-sm touch-manipulation hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
+                  :disabled="!canOrder(row)"
+                  @click="add(row)"
+                >
+                  {{ canOrder(row) ? t('shop.addCart') : t('shop.outOfStock') }}
+                </button>
               </div>
             </li>
             <!--
@@ -207,7 +251,7 @@
               <p class="mb-3 text-xs">{{ loadError }}</p>
               <button
                 type="button"
-                class="rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
+                class="min-h-[44px] rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm touch-manipulation hover:bg-primary-700"
                 @click="load"
               >
                 {{ t('common.retry') }}
@@ -245,73 +289,90 @@
       <!-- 移动端：订货清单与结算在底部；lg 仍为右侧栏 -->
       <aside class="lg:col-span-2 order-2 lg:order-2">
         <div
-          class="space-y-3 lg:sticky lg:top-[4.75rem]"
+          class="space-y-4 lg:sticky lg:top-24"
           :style="{ paddingBottom: 'max(0px, env(safe-area-inset-bottom, 0px))' }"
         >
-          <div class="bg-white rounded-xl border border-gray-100 shadow-soft p-3 sm:p-4">
-            <h2 class="text-base font-semibold text-gray-900 mb-1">{{ t('shop.cartTitle') }}</h2>
-            <ul v-if="partnerStore.cart.length" class="divide-y divide-gray-100 max-h-[40vh] lg:max-h-none overflow-y-auto overscroll-contain">
-              <li v-for="line in partnerStore.cart" :key="line.product_id" class="flex flex-col gap-3 py-3 first:pt-0">
-                <div class="flex gap-3 min-w-0">
-                  <div class="w-14 h-14 rounded-lg bg-gray-100 overflow-hidden shrink-0 ring-1 ring-gray-100">
-                    <img v-if="imgUrl(line.image)" :src="imgUrl(line.image)" alt="" class="w-full h-full object-cover" />
+          <div class="partner-card partner-cart-panel rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-soft sm:p-4">
+            <div class="mb-3 flex items-center justify-between gap-3">
+              <h2 class="text-base font-bold tracking-tight text-gray-900">{{ t('shop.cartTitle') }}</h2>
+              <span v-if="partnerStore.cart.length" class="inline-flex min-w-7 items-center justify-center rounded-full bg-primary-50 px-2.5 py-1 text-xs font-bold text-primary-700 ring-1 ring-inset ring-primary-100">
+                {{ partnerStore.cart.length }}
+              </span>
+            </div>
+            <ul v-if="partnerStore.cart.length" class="max-h-[42vh] divide-y divide-gray-100 overflow-y-auto overscroll-contain lg:max-h-[min(42vh,26rem)]">
+              <li v-for="line in partnerStore.cart" :key="line.product_id" class="py-4 first:pt-1 last:pb-1">
+                <div class="flex min-w-0 gap-3">
+                  <div class="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-gray-100 ring-1 ring-gray-200/80">
+                    <img v-if="imgUrl(line.image)" :src="imgUrl(line.image)" alt="" class="h-full w-full object-cover" />
                   </div>
                   <div class="min-w-0 flex-1">
-                    <p class="font-medium text-gray-900 text-sm truncate">{{ line.name }}</p>
-                    <p class="text-xs text-gray-500">{{ thbMoney(line.unit_price_thb) }} × {{ line.quantity }}</p>
+                    <p class="line-clamp-2 text-sm font-semibold leading-snug text-gray-900 [overflow-wrap:anywhere]">{{ line.name }}</p>
+                    <p class="mt-1.5 text-sm font-semibold text-primary-700 tabular-nums [overflow-wrap:anywhere]">{{ thbMoney(line.unit_price_thb) }}</p>
                   </div>
                 </div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <label class="text-xs text-gray-500 whitespace-nowrap">{{ t('shop.qty') }}</label>
-                  <input
-                    v-model.number="line.quantity"
-                    type="number"
-                    :min="moqU(line)"
-                    :max="maxCartQty(line)"
-                    :step="moqM(line)"
-                    inputmode="numeric"
-                    class="w-full xs:w-28 rounded-lg border-gray-300 text-sm py-2.5 px-2 focus:border-primary-500 focus:ring-primary-500 touch-manipulation"
-                    @change="chgQtyCommit(line)"
-                  />
-                  <button type="button" class="text-sm text-red-600 font-medium touch-manipulation px-2 min-h-[44px]" @click="partnerStore.removeFromCart(line.product_id)">
-                    {{ t('shop.remove') }}
+                <div class="mt-3 flex items-end gap-2 rounded-xl bg-gray-50/90 p-2">
+                  <div class="min-w-0 flex-1">
+                    <label class="mb-1 block text-xs font-medium text-gray-600">{{ t('shop.qty') }}</label>
+                    <input
+                      v-model.number="line.quantity"
+                      type="number"
+                      :min="moqU(line)"
+                      :max="maxCartQty(line)"
+                      :step="moqM(line)"
+                      inputmode="numeric"
+                      class="min-h-[44px] w-full min-w-0 rounded-lg border-gray-300 bg-white px-3 py-2 text-base shadow-sm touch-manipulation focus:border-primary-500 focus:ring-primary-500"
+                      @change="chgQtyCommit(line)"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    class="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-red-100 bg-white px-3 text-sm font-semibold text-red-600 touch-manipulation hover:border-red-200 hover:bg-red-50"
+                    @click="partnerStore.removeFromCart(line.product_id)"
+                  >
+                    <TrashIcon class="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{{ t('shop.remove') }}</span>
                   </button>
                 </div>
               </li>
             </ul>
-            <p v-else class="text-center py-8 text-sm text-gray-400 border border-dashed border-gray-200 rounded-lg">{{ t('shop.cartEmpty') }}</p>
-            <div class="mt-4 pt-3 border-t border-gray-100">
-              <div class="flex items-baseline justify-between gap-2">
-                <span class="text-sm text-gray-600">{{ t('shop.estTotal') }}</span>
-                <div class="text-right">
-                  <strong class="text-xl text-primary-700 tabular-nums">{{ thbMoney(cartSum) }}</strong>
-                </div>
+            <p v-else class="rounded-xl border border-dashed border-gray-200 bg-gray-50/60 px-4 py-8 text-center text-sm leading-relaxed text-gray-400">{{ t('shop.cartEmpty') }}</p>
+            <div class="mt-4 rounded-xl border border-primary-100 bg-primary-50/60 px-3.5 py-3">
+              <div class="flex min-w-0 items-center justify-between gap-3">
+                <span class="shrink-0 text-sm font-semibold text-primary-900">{{ t('shop.estTotal') }}</span>
+                <strong class="min-w-0 text-right text-xl font-bold tracking-tight text-primary-700 tabular-nums sm:text-2xl [overflow-wrap:anywhere]">{{ thbMoney(cartSum) }}</strong>
               </div>
             </div>
           </div>
 
-          <div class="bg-white rounded-xl border border-gray-100 shadow-soft p-3 sm:p-4 space-y-3">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-              <h3 class="text-sm font-semibold text-gray-900">{{ t('shop.addressTitle') }}</h3>
-              <router-link to="/addresses" class="inline-flex items-center min-h-[44px] text-xs font-medium text-primary-600">{{ t('shop.manageAddresses') }}</router-link>
+          <div class="partner-card space-y-3.5 rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-soft sm:p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-gray-900">{{ t('shop.addressTitle') }}</h3>
+              <router-link to="/addresses" class="inline-flex min-h-[44px] items-center rounded-lg px-2 text-xs font-semibold text-primary-700 touch-manipulation hover:bg-primary-50">{{ t('shop.manageAddresses') }}</router-link>
             </div>
-            <p class="text-xs text-gray-500">{{ t('shop.addressHint') }}</p>
+            <p class="text-xs leading-relaxed text-gray-500">{{ t('shop.addressHint') }}</p>
             <div v-if="addresses.length">
-              <label class="block text-xs font-medium text-gray-600 mb-1">{{ t('shop.selectAddress') }}</label>
-              <select v-model.number="selectedAddressId" class="w-full rounded-lg border-gray-300 text-base py-2.5 px-3 touch-manipulation">
+              <label class="mb-1.5 block text-xs font-semibold text-gray-700">{{ t('shop.selectAddress') }}</label>
+              <select v-model.number="selectedAddressId" class="min-h-[44px] w-full min-w-0 rounded-xl border-gray-300 bg-white px-3 py-2.5 text-base shadow-sm touch-manipulation focus:border-primary-500 focus:ring-primary-500">
                 <option v-for="a in addresses" :key="a.id" :value="a.id">{{ addressOneLine(a) }}</option>
               </select>
-              <pre v-if="selectedAddress" class="mt-2 text-xs text-gray-700 whitespace-pre-wrap bg-gray-50 rounded-lg p-2 border border-gray-100">{{ formatAddressFull(selectedAddress) }}</pre>
+              <p
+                v-if="selectedAddress?.is_default"
+                data-testid="partner-default-address-hint"
+                class="mt-1.5 text-xs leading-relaxed text-gray-500 [overflow-wrap:anywhere]"
+              >
+                {{ t('shop.defaultAddressSelected') }}
+              </p>
+              <pre v-if="selectedAddress" class="mt-2 max-w-full whitespace-pre-wrap rounded-xl border border-gray-100 bg-gray-50 p-3 font-sans text-xs leading-relaxed text-gray-700 [overflow-wrap:anywhere]">{{ formatAddressFull(selectedAddress) }}</pre>
             </div>
-            <p v-else class="text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-lg p-3">{{ t('shop.noAddress') }}</p>
+            <p v-else class="partner-alert rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-relaxed text-amber-800 [overflow-wrap:anywhere]">{{ t('shop.noAddress') }}</p>
             <div>
-              <label class="block text-xs font-medium text-gray-600 mb-1">{{ t('shop.notes') }}</label>
-              <textarea v-model="checkout.notes" rows="2" :placeholder="t('shop.notesPh')" class="block w-full rounded-lg border-gray-300 text-base py-2.5 px-3" />
+              <label class="mb-1.5 block text-xs font-semibold text-gray-700">{{ t('shop.notes') }}</label>
+              <textarea v-model="checkout.notes" rows="2" :placeholder="t('shop.notesPh')" class="block min-h-[44px] w-full min-w-0 rounded-xl border-gray-300 px-3 py-2.5 text-base shadow-sm focus:border-primary-500 focus:ring-primary-500" />
             </div>
             <button
               type="button"
               :disabled="submitting || !partnerStore.cart.length || !selectedAddressId || (isAgent && cartDistinctSku > 3)"
-              class="w-full touch-manipulation min-h-[48px] rounded-xl bg-green-600 text-white font-semibold hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-green-600 focus:ring-offset-2"
+              class="min-h-[48px] w-full rounded-xl bg-primary-600 px-4 py-3 text-base font-semibold text-white shadow-md shadow-primary-900/10 touch-manipulation hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
               @click="openConfirm"
             >
               {{ t('shop.submit') }}
@@ -324,7 +385,7 @@
     <Teleport to="body">
       <div
         v-if="confirmOpen"
-        class="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50"
+        class="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
         @click.self="confirmOpen = false"
       >
         <div
@@ -333,7 +394,7 @@
           aria-modal="true"
           aria-labelledby="partner-confirm-title"
           tabindex="-1"
-          class="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white p-5 shadow-strong"
+          class="partner-card partner-dialog max-h-[88vh] w-full overflow-y-auto rounded-t-2xl border border-gray-200/80 bg-white p-4 shadow-strong sm:max-w-lg sm:rounded-2xl sm:p-5"
           :style="{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }"
           @click.stop
         >
@@ -341,7 +402,7 @@
           <p class="text-xs text-gray-500 mt-1">{{ t('shop.confirmHint') }}</p>
           <div class="mt-4 space-y-2">
             <p class="text-xs font-medium text-gray-600">{{ t('shop.confirmAddress') }}</p>
-            <pre class="text-sm text-gray-800 whitespace-pre-wrap bg-gray-50 rounded-lg p-3 border border-gray-100">{{ selectedAddress ? formatAddressFull(selectedAddress) : '' }}</pre>
+            <pre class="max-w-full whitespace-pre-wrap rounded-xl border border-gray-100 bg-gray-50 p-3 font-sans text-sm leading-relaxed text-gray-800 [overflow-wrap:anywhere]">{{ selectedAddress ? formatAddressFull(selectedAddress) : '' }}</pre>
           </div>
           <div class="mt-4">
             <p class="text-xs font-medium text-gray-600 mb-2">{{ t('shop.confirmItems') }}</p>
@@ -349,20 +410,20 @@
               <li v-for="line in partnerStore.cart" :key="line.product_id" class="flex gap-2 text-sm border-b border-gray-100 pb-2">
                 <img v-if="imgUrl(line.image)" :src="imgUrl(line.image)" class="w-10 h-10 rounded object-cover shrink-0" alt="" />
                 <div class="min-w-0 flex-1">
-                  <p class="font-medium truncate">{{ line.name }}</p>
+                  <p class="line-clamp-2 font-medium leading-snug [overflow-wrap:anywhere]">{{ line.name }}</p>
                   <p class="text-xs text-gray-500">× {{ line.quantity }} · {{ thbMoney(line.unit_price_thb) }}</p>
                 </div>
               </li>
             </ul>
-            <p class="mt-2 text-right text-sm text-gray-700">
-              {{ t('shop.estTotal') }} <strong class="text-primary-700">{{ thbMoney(cartSum) }}</strong>
+            <p class="mt-3 flex flex-wrap items-baseline justify-end gap-x-2 gap-y-1 text-right text-sm text-gray-700">
+              {{ t('shop.estTotal') }} <strong class="text-lg text-primary-700 tabular-nums [overflow-wrap:anywhere]">{{ thbMoney(cartSum) }}</strong>
             </p>
           </div>
-          <div class="mt-5 flex gap-2">
-            <button type="button" class="flex-1 py-3 rounded-xl border border-gray-200 font-medium touch-manipulation" @click="confirmOpen = false">
+          <div class="mt-5 flex flex-col gap-2 min-[420px]:flex-row">
+            <button type="button" class="min-h-[48px] flex-1 rounded-xl border border-gray-200 bg-white px-4 py-3 font-semibold text-gray-700 touch-manipulation hover:bg-gray-50" @click="confirmOpen = false">
               {{ t('shop.confirmCancel') }}
             </button>
-            <button type="button" class="flex-1 py-3 rounded-xl bg-green-600 text-white font-semibold touch-manipulation" :disabled="submitting" @click="doSubmit">
+            <button type="button" class="min-h-[48px] flex-1 rounded-xl bg-primary-600 px-4 py-3 font-semibold text-white shadow-sm touch-manipulation hover:bg-primary-700 disabled:opacity-50" :disabled="submitting" @click="doSubmit">
               {{ submitting ? t('shop.submitting') : t('shop.confirmOk') }}
             </button>
           </div>
@@ -391,6 +452,7 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { CreditCardIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import config from '../../config/index.js'
 import { loadPublicConfig } from '../../utils/publicConfig.js'
 import { formatPhoneDisplay } from '../../portal/utils/phoneValidation.js'
@@ -484,6 +546,63 @@ function canOrder (row) {
   if (typeof row.purchasable === 'boolean') return row.purchasable
   const stock = Number(row.stock)
   return Number.isFinite(stock) && stock >= moqU(row)
+}
+
+/** 步进按钮只维护商品卡草稿；加入清单时仍由既有 store 做最终 MOQ/库存校验。 */
+function draftQty (row) {
+  const qty = Math.floor(Number(row._qty))
+  return Number.isFinite(qty) ? Math.max(moqU(row), qty) : moqU(row)
+}
+
+/** 将任意手工数量先归一到 MOQ 序列，再向指定方向走一步。 */
+function nextMoqQty (row, direction) {
+  const unit = moqU(row)
+  const step = moqM(row)
+  const current = draftQty(row)
+  const offset = current - unit
+  const aligned = direction > 0
+    ? unit + Math.ceil(offset / step) * step
+    : unit + Math.floor(offset / step) * step
+  // 已对齐时 +/− 才走一整步；未对齐时先归一到最近合法值。
+  if (aligned === current) return current + (direction > 0 ? step : -step)
+  return aligned
+}
+
+function canDecreaseQty (row) {
+  return canOrder(row) && draftQty(row) > moqU(row)
+}
+
+function canIncreaseQty (row) {
+  if (!canOrder(row)) return false
+  const max = maxQty(row)
+  return max === undefined || nextMoqQty(row, 1) <= max
+}
+
+function decreaseQty (row) {
+  if (!canOrder(row)) return
+  row._qty = Math.max(moqU(row), nextMoqQty(row, -1))
+}
+
+function increaseQty (row) {
+  if (!canIncreaseQty(row)) return
+  row._qty = nextMoqQty(row, 1)
+}
+
+/** 不超过库存的最大合法数量：先扣除清单已有数量，再按 MOQ 步长取整。 */
+function maxMoqQty (row) {
+  const max = maxQty(row)
+  const unit = moqU(row)
+  const step = moqM(row)
+  const existing = partnerStore.cart.find(line => line.product_id === row.id)?.quantity || 0
+  const remaining = max === undefined ? Number.POSITIVE_INFINITY : Math.max(0, max - existing)
+  if (!Number.isFinite(max) || remaining < unit) return null
+  return unit + Math.floor((remaining - unit) / step) * step
+}
+
+function fillMaxQty (row) {
+  const qty = maxMoqQty(row)
+  if (!canOrder(row) || qty === null) return
+  row._qty = qty
 }
 
 function money (v) {

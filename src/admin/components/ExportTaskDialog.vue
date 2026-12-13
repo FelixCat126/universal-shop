@@ -184,7 +184,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue'])
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 /**
  * 可导出的类型（数据驱动）。
@@ -236,12 +236,38 @@ watch(() => props.defaultType, (val) => {
   if (props.modelValue) type.value = val
 })
 
-/** 该任务是否带筛选条件 */
-function hasFilters (row) {
-  return row?.params && Object.keys(row.params).length > 0
+/**
+ * R205：当前提示与历史摘要共用同一份“有效筛选”条目。
+ * format 是输出格式而不是筛选条件，空数组也不构成筛选。
+ */
+function filterEntries (params = {}) {
+  return Object.entries(params || {}).filter(([key, value]) =>
+    key !== 'format' &&
+    value !== undefined &&
+    value !== null &&
+    value !== '' &&
+    (!Array.isArray(value) || value.length > 0)
+  )
 }
 
-/** 把筛选条件拼成一句可读描述 */
+/** 该任务是否带筛选条件（只有 format 时仍视为无筛选）。 */
+function hasFilters (row) {
+  return filterEntries(row?.params).length > 0
+}
+
+function formatFilterValue (key, value) {
+  if (key !== 'status') return Array.isArray(value) ? value.join(', ') : String(value)
+  const statuses = (Array.isArray(value) ? value : String(value).split(','))
+    .map(status => String(status).trim())
+    .filter(Boolean)
+  return statuses.map(status => {
+    const labelKey = `orders.statusOptions.${status}`
+    // 未知状态原码兜底，避免 t() 把丢失的翻译 key 直接展示给运营。
+    return te(labelKey) ? t(labelKey) : status
+  }).join(', ')
+}
+
+/** 把筛选条件拼成一句可读描述；当前任务与历史任务都使用此 formatter。 */
 function describeFilters (params = {}) {
   const labels = {
     status: t('exportTasks.colStatus'),
@@ -252,9 +278,8 @@ function describeFilters (params = {}) {
     startDate: t('exportTasks.colStartDate'),
     endDate: t('exportTasks.colEndDate')
   }
-  return Object.keys(params)
-    .filter(k => params[k] !== undefined && params[k] !== null && params[k] !== '')
-    .map(k => `${labels[k] || k}=${params[k]}`)
+  return filterEntries(params)
+    .map(([key, value]) => `${labels[key] || key}=${formatFilterValue(key, value)}`)
     .join(', ')
 }
 

@@ -73,6 +73,21 @@
               <AppIcon name="refresh" />
               {{ t('orders.reset') }}
             </el-button>
+            <!-- R202：高频状态一键筛选；页码重置统一交给 applyFilters。 -->
+            <el-button plain data-testid="orders-quick-shipping" @click="applyStatusShortcut(['paid', 'shipping'])">
+              {{ t('orders.quickAwaitingShipment') }}
+            </el-button>
+            <el-button plain data-testid="orders-quick-pending" @click="applyStatusShortcut(['pending'])">
+              {{ t('orders.quickAwaitingPayment') }}
+            </el-button>
+            <el-button
+              data-testid="orders-refresh-current"
+              :disabled="loading"
+              @click="loadOrders"
+            >
+              <AppIcon name="refresh" />
+              {{ t('orders.refreshCurrentFilters') }}
+            </el-button>
           </el-form-item>
         </el-form>
       </el-card>
@@ -94,7 +109,7 @@
 
     <!-- 统计信息 -->
     <div class="stats-section">
-      <el-row :gutter="20">
+      <el-row :gutter="20" class="order-stats-grid">
         <el-col :span="6">
           <el-card class="stats-card">
             <div class="stats-content">
@@ -148,7 +163,21 @@
         <template #header>
           <div class="table-header">
             <span>{{ t('orders.title') }}</span>
-            <span class="table-info">{{ t('orders.totalOrders') }} {{ stats.total }}</span>
+            <div class="table-header__controls">
+              <span class="table-info">{{ t('orders.totalOrders') }} {{ stats.total }}</span>
+              <!-- R203：只改变表格密度，不碰分页与筛选。 -->
+              <el-radio-group
+                v-model="tableDensity"
+                size="small"
+                class="table-density"
+                data-testid="orders-table-density"
+                :aria-label="t('orders.tableDensity')"
+                @change="setTableDensity"
+              >
+                <el-radio-button value="default">{{ t('orders.densityDefault') }}</el-radio-button>
+                <el-radio-button value="small">{{ t('orders.densityCompact') }}</el-radio-button>
+              </el-radio-group>
+            </div>
           </div>
         </template>
 
@@ -180,6 +209,14 @@
               @click="applyBulkStatus"
             >
               {{ t('orders.bulkApply') }}
+            </el-button>
+            <el-button
+              size="small"
+              data-testid="orders-clear-selection"
+              :disabled="bulkActing"
+              @click="clearBulkSelection"
+            >
+              {{ t('orders.clearBulkSelection') }}
             </el-button>
             <!--
               批量发货时**逐单填物流单号**（第 61 轮）。
@@ -218,6 +255,7 @@
           <el-table
             ref="orderTableRef"
             :data="orders"
+            :size="tableDensity"
             v-loading="loading"
             :aria-busy="loading"
             stripe
@@ -437,7 +475,7 @@
       <div v-loading="detailLoading" class="order-detail-loading-wrap">
         <div v-if="selectedOrder" class="order-detail-container">
         <!-- 订单状态流转时间线 -->
-        <div class="mb-4 px-2 py-3 bg-gray-50 rounded border border-gray-100">
+        <div class="order-timeline-scroll mb-4 px-2 py-3 bg-gray-50 rounded border border-gray-100">
           <el-steps
             :active="orderTimelineActive"
             :process-status="selectedOrder.status === 'cancelled' ? 'error' : 'finish'"
@@ -667,7 +705,66 @@ import { formatRecordedOrderAmount, formatLineRecordedFromThb } from '../../port
 const orderLineImgFallback =
   'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgdmlld0JveD0iMCAwIDIwMCAyMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMjAwIiBmaWxsPSIjRjNGNEY2Ii8+CjxwYXRoIGQ9Ik02MCA2MEgxNDBWMTQwSDYwVjYwWiIgc3Ryb2tlPSIjOUI5QkEwIiBzdHJva2Utd2lkdGg9IjIiIGZpbGw9Im5vbmUiLz4KPGNpcmNsZSBjeD0iODAiIGN5PSI4MCIgcj0iMTAiIGZpbGw9IiM5QjlCQTAiLz4KPHBhdGggZD0iTTkwIDEwMEwxMjAgNzBMMTMwIDgwTDEyMCAxMDBMOTAgMTAwWiIgZmlsbD0iIzlCOUJBMCIvPgo8L3N2Zz4K'
 
-const { t, locale } = useI18n()
+// R202-R204 的页面级轻量文案；其余订单文案继续继承管理端全局语言包。
+const ORDER_ACTION_MESSAGES = {
+  'zh-CN': {
+    orders: {
+      quickAwaitingShipment: '待发货',
+      quickAwaitingPayment: '待支付',
+      refreshCurrentFilters: '刷新当前筛选页',
+      tableDensity: '表格密度',
+      densityDefault: '默认',
+      densityCompact: '紧凑',
+      clearBulkSelection: '清空已选'
+    }
+  },
+  'en-US': {
+    orders: {
+      quickAwaitingShipment: 'Awaiting shipment',
+      quickAwaitingPayment: 'Awaiting payment',
+      refreshCurrentFilters: 'Refresh current filtered page',
+      tableDensity: 'Table density',
+      densityDefault: 'Default',
+      densityCompact: 'Compact',
+      clearBulkSelection: 'Clear selected'
+    }
+  },
+  'th-TH': {
+    orders: {
+      quickAwaitingShipment: 'รอจัดส่ง',
+      quickAwaitingPayment: 'รอชำระเงิน',
+      refreshCurrentFilters: 'รีเฟรชผลการกรองหน้าปัจจุบัน',
+      tableDensity: 'ความหนาแน่นของตาราง',
+      densityDefault: 'ปกติ',
+      densityCompact: 'กะทัดรัด',
+      clearBulkSelection: 'ล้างรายการที่เลือก'
+    }
+  }
+}
+
+const { t, locale } = useI18n({ messages: ORDER_ACTION_MESSAGES })
+
+// R203：只接受 Element Plus 的 default/small，损坏或旧版存储值一律回退默认密度。
+const TABLE_DENSITY_STORAGE_KEY = 'admin_orders_table_density'
+const TABLE_DENSITIES = ['default', 'small']
+const readTableDensity = () => {
+  try {
+    const saved = localStorage.getItem(TABLE_DENSITY_STORAGE_KEY)
+    return TABLE_DENSITIES.includes(saved) ? saved : 'default'
+  } catch {
+    return 'default'
+  }
+}
+const tableDensity = ref(readTableDensity())
+const setTableDensity = (value) => {
+  const next = TABLE_DENSITIES.includes(value) ? value : 'default'
+  tableDensity.value = next
+  try {
+    localStorage.setItem(TABLE_DENSITY_STORAGE_KEY, next)
+  } catch {
+    // 隐私模式禁用存储时仍保留本次会话内的密度切换。
+  }
+}
 const searchInputRef = ref(null)
 const orderTimelineSteps = computed(() => {
   if (selectedOrder.value?.status === 'cancelled') {
@@ -879,6 +976,14 @@ const bulkTrackingHint = computed(() => {
   return t('orders.bulkTrackingMismatch', { need, got })
 })
 
+// R204：手动清空与提交成功必须走同一条路径，避免跨页选择或物流文本残留。
+const clearBulkSelection = () => {
+  orderTableRef.value?.clearSelection()
+  selectedOrderIds.value = []
+  bulkStatus.value = ''
+  bulkTrackingText.value = ''
+}
+
 const applyBulkStatus = async () => {
   const ids = [...selectedOrderIds.value]
   if (!ids.length || !bulkStatus.value || bulkActing.value) {
@@ -942,10 +1047,8 @@ const applyBulkStatus = async () => {
       ElMessage.success(t('orders.bulkSuccess', { count: changed }))
     }
     await loadOrders()
-    // 清空选择，避免重复操作同一批
-    selectedOrderIds.value = []
-    bulkStatus.value = ''
-    orderTableRef.value?.clearSelection()
+    // 清空选择，避免重复操作同一批；同时清掉目标状态和物流单号草稿。
+    clearBulkSelection()
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || t('common.error'))
   } finally {
@@ -1037,6 +1140,12 @@ const applyFilters = () => {
   currentPage.value = 1
   pagination.page = 1
   loadOrders()
+}
+
+// R202：快捷按钮只负责规范化状态数组，加载与回第一页仍复用统一入口。
+const applyStatusShortcut = (statuses) => {
+  filters.status = [...statuses]
+  applyFilters()
 }
 
 // 搜索防抖
@@ -1502,6 +1611,62 @@ onUnmounted(() => {
   margin-bottom: 20px;
 }
 
+/* 手机先保证数字和标签完整：桌面四列、窄屏两列，不再沿用 el-col 固定 span=6。 */
+.order-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+}
+.order-stats-grid > .el-col {
+  width: auto !important;
+  max-width: none !important;
+  flex: none !important;
+}
+.order-stats-grid .stats-card {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 18px;
+}
+.order-stats-grid .stats-content {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+.order-stats-grid .stats-value {
+  font-size: clamp(14px, 4.6vw, 28px);
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.order-stats-grid .stats-label {
+  line-height: 1.35;
+  white-space: normal;
+}
+.order-stats-grid .stats-icon {
+  position: static;
+  flex-shrink: 0;
+  margin-left: 12px;
+  transform: none;
+}
+@media (max-width: 768px) {
+  .order-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .order-stats-grid .stats-card {
+    padding: 14px;
+  }
+  .order-stats-grid .stats-icon {
+    margin-left: 8px;
+  }
+  .order-stats-grid .stats-icon svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
 .stats-card {
   position: relative;
   padding: 20px;
@@ -1546,10 +1711,20 @@ onUnmounted(() => {
 
 .table-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   font-weight: 600;
   color: #303133;
+}
+
+.table-header__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
 }
 
 .table-info {
@@ -2112,5 +2287,62 @@ onUnmounted(() => {
 }
 .order-detail-dialog .el-dialog__footer {
   flex: 0 0 auto;
+}
+
+@media (max-width: 768px) {
+  /* 描述区改单列：el-col 的百分比宽度和双列 label 在手机会挤成逐字竖排。 */
+  .order-detail-dialog .order-detail-container .detail-row > .el-col {
+    width: 100% !important;
+    max-width: none !important;
+    flex: none !important;
+  }
+  .order-detail-dialog .info-card .el-card__body {
+    padding: 14px;
+  }
+  .order-detail-dialog .el-descriptions-item {
+    display: block;
+    padding: 6px 0;
+  }
+  .order-detail-dialog .el-descriptions__label,
+  .order-detail-dialog .el-descriptions__content {
+    display: block;
+    width: auto !important;
+    max-width: none !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .order-detail-dialog .el-descriptions__content .el-tag {
+    height: auto;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* 时间线保持可读的最小宽度，允许在本区域横滑，不压扁每一步文字。 */
+  .order-detail-dialog .order-timeline-scroll {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .order-detail-dialog .order-timeline-scroll .el-steps {
+    min-width: 540px;
+  }
+  .order-detail-dialog .order-timeline-scroll .el-step__title {
+    white-space: nowrap;
+  }
+
+  /* 操作区必须有自己的白底与边界，不能叠在订单内容上面。 */
+  .order-detail-dialog .el-dialog__footer {
+    position: relative;
+    z-index: 2;
+    padding: 12px 14px;
+    border-top: 1px solid #e5e7eb;
+    background: #fff;
+    box-shadow: 0 -6px 16px rgba(15, 23, 42, 0.08);
+  }
+  .order-detail-dialog .el-dialog__footer .el-input,
+  .order-detail-dialog .el-dialog__footer .el-select,
+  .order-detail-dialog .el-dialog__footer .el-button {
+    width: 100% !important;
+  }
 }
 </style>

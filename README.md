@@ -2,7 +2,7 @@
 
 > Vue 3 + Node.js + PostgreSQL 16 全栈电商系统：用户门户 / 合作方门户（批发 + MOQ）/ 管理后台 三端独立 SPA，支持 zh-CN / en-US / th-TH 三语 + 多币种结算。
 
-[![Tests](https://img.shields.io/badge/tests-2317%2B-brightgreen)]() [![PostgreSQL](https://img.shields.io/badge/postgres-16-blue)]() [![Vue](https://img.shields.io/badge/vue-3.5-42b883)]() [![Node](https://img.shields.io/badge/node-%E2%89%A520.9-339933)]()
+[![Tests](https://img.shields.io/badge/tests-2402%2B-brightgreen)]() [![PostgreSQL](https://img.shields.io/badge/postgres-16-blue)]() [![Vue](https://img.shields.io/badge/vue-3.5-42b883)]() [![Node](https://img.shields.io/badge/node-%E2%89%A520.9-339933)]()
 
 ## 1. 项目结构
 
@@ -72,7 +72,9 @@ npm run test:api          # 后端接口/单元（PG 实库）
 npm run test:integration  # 并发 / 跨端集成（PG 实库）
 npm run test:vue          # 前端组件 + Pinia（happy-dom）
 npm run test:e2e          # 真实浏览器 E2E（Playwright）
-npm run test:all          # 全量
+npm run test:mobile       # 管理端/门户/合作方窄屏真实布局回归
+npm run test:full         # 三套 Vitest + 三端构建 + 完整 Playwright
+npm run test:all          # 三套 Vitest 全量
 npm run test:coverage     # 带覆盖率（后端口径，vitest.coverage.config.js）
 
 > 用例数**不在这里手抄** —— 见下面的「测试矩阵全景」（由脚本生成，任何机器上算得出来）。
@@ -85,9 +87,9 @@ npm run test:coverage     # 带覆盖率（后端口径，vitest.coverage.config
 |---|---|---|---|---|---|
 | 接口 / 单元 | `tests/api/**` | 1718 | 1718 | 244 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
 | 集成（并发 / 跨端） | `tests/integration/**` | 105 | 105 | 13 | Vitest + 真实 PG |
-| 前端单元 | `tests/vue/**` | 350 | 350 | 69 | Vitest + happy-dom（vitest.vue.config.js） |
-| E2E | `tests/e2e/**` | 144 | 288 | 50 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
-| **合计** | | **2317** | **2461** | **376** | |
+| 前端单元 | `tests/vue/**` | 429 | 429 | 78 | Vitest + happy-dom（vitest.vue.config.js） |
+| E2E | `tests/e2e/**` | 150 | 300 | 52 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
+| **合计** | | **2402** | **2552** | **387** | |
 <!-- test-counts:end -->
 
 > 刷新数字：`node scripts/docs/gen-test-counts.mjs --write`

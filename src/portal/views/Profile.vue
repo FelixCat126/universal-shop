@@ -1,20 +1,20 @@
 <template>
-  <div class="min-h-screen bg-gray-50 p-4 sm:p-8">
-    <div class="ui-slide-up max-w-6xl mx-auto">
+  <div class="profile-page min-h-screen bg-slate-50 px-4 py-5 sm:p-8">
+    <div class="ui-slide-up mx-auto max-w-6xl">
       <!-- 返回按钮 -->
       <div class="mb-6">
         <button 
           @click="router.go(-1)" 
-          class="flex items-center text-gray-600 hover:text-gray-900"
+          class="inline-flex min-h-[44px] items-center rounded-lg px-2 text-sm font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
           ← {{ t('common.back') }}
         </button>
       </div>
 
-      <h1 class="text-2xl font-bold mb-8">{{ t('nav.profile') }}</h1>
+      <h1 class="mb-6 text-2xl font-bold tracking-tight text-slate-950 sm:mb-8 sm:text-3xl">{{ t('nav.profile') }}</h1>
 
       <!-- 用户信息卡片 -->
-      <div class="bg-white rounded-lg shadow p-6 mb-8">
+      <div class="profile-user-card mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.05)] sm:mb-8 sm:p-6">
         <div class="flex items-center space-x-4">
           <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center text-2xl shrink-0 overflow-hidden ring-2 ring-gray-100">
             <img v-if="avatarDisplayUrl" :src="avatarDisplayUrl" alt="" class="w-full h-full object-cover" />
@@ -32,7 +32,7 @@
               />
               <button
                 type="button"
-                class="text-sm px-2.5 py-1 font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 shrink-0"
+                class="inline-flex min-h-[44px] shrink-0 items-center rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50"
                 :disabled="avatarUploading"
                 @click="avatarFileInput?.click()"
               >
@@ -41,7 +41,7 @@
               <button
                 v-if="userStore.user?.avatar_url"
                 type="button"
-                class="text-sm px-2.5 py-1 text-gray-700 border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 shrink-0"
+                class="inline-flex min-h-[44px] shrink-0 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
                 :disabled="avatarUploading || profileSaving"
                 @click="removeAvatar"
               >
@@ -56,8 +56,8 @@
       </div>
 
       <!-- 统计卡片 -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <div class="bg-white p-6 rounded-lg shadow">
+      <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 sm:mb-8 lg:grid-cols-4">
+        <div class="profile-stat-card rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_4px_20px_rgba(15,23,42,0.035)] sm:p-6">
           <div class="flex items-center">
             <div class="h-8 w-8 text-green-600 flex items-center justify-center"><CheckCircleIcon class="h-8 w-8" /></div>
             <div class="ml-4">
@@ -66,7 +66,7 @@
             </div>
           </div>
         </div>
-        <div class="bg-white p-6 rounded-lg shadow">
+        <div class="profile-stat-card rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_4px_20px_rgba(15,23,42,0.035)] sm:p-6">
           <div class="flex items-center">
             <div class="h-8 w-8 text-blue-600 flex items-center justify-center"><MapPinIcon class="h-8 w-8" /></div>
             <div class="ml-4">
@@ -75,7 +75,7 @@
             </div>
           </div>
         </div>
-        <div class="bg-white p-6 rounded-lg shadow">
+        <div class="profile-stat-card rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_4px_20px_rgba(15,23,42,0.035)] sm:p-6">
           <div class="flex items-center">
             <div class="h-8 w-8 text-purple-600 flex items-center justify-center"><CurrencyDollarIcon class="h-8 w-8" /></div>
             <div class="ml-4 min-w-0">
@@ -85,7 +85,7 @@
             </div>
           </div>
         </div>
-        <div class="bg-white p-6 rounded-lg shadow">
+        <div class="profile-stat-card rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_4px_20px_rgba(15,23,42,0.035)] sm:p-6">
           <div class="flex items-center">
             <div class="h-8 w-8 text-amber-600 flex items-center justify-center"><StarIcon class="h-8 w-8" /></div>
             <div class="ml-4">
@@ -97,8 +97,8 @@
       </div>
 
       <!-- 标签导航 -->
-      <div class="bg-white rounded-lg shadow">
-        <div class="border-b border-gray-200">
+      <div class="profile-main-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_8px_30px_rgba(15,23,42,0.05)]">
+        <div class="border-b border-slate-200 bg-white p-3 sm:px-4">
           <!--
             横向可滚动（第 50 轮）：
             标签从 4 个加到 5 个（第 45 轮加了「我的售后」），
@@ -110,14 +110,16 @@
             标签排不下时**标签条自己横向滚**，页面宽度不再被撑开。
             （`scrollbar-width: none` 是为了不显示滚动条；仍可滑动。）
           -->
-          <nav class="flex space-x-8 px-6 overflow-x-auto" style="scrollbar-width: none; -webkit-overflow-scrolling: touch;">
+          <nav class="profile-tabs flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1.5" style="scrollbar-width: none; -webkit-overflow-scrolling: touch;" :aria-label="t('nav.profile')">
             <button 
+              type="button"
+              :aria-current="activeTab === 'orders' ? 'page' : undefined"
               @click="activeTab = 'orders'" 
               :class="[
-                'py-4 px-1 border-b-2 font-medium text-sm flex items-center shrink-0 whitespace-nowrap',
+                'profile-tab flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
                 activeTab === 'orders' 
-                  ? 'border-blue-500 text-blue-600' 
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
               ]"
             >
               <ShoppingBagIcon class="w-5 h-5 mr-2" />
@@ -125,60 +127,70 @@
             </button>
             <!-- 我的售后（第 45 轮）：让客户能看到自己提交的售后单被处理成什么状态 -->
             <button
+              type="button"
+              :aria-current="activeTab === 'afterSales' ? 'page' : undefined"
               @click="activeTab = 'afterSales'"
               :class="[
-                'py-4 px-1 border-b-2 font-medium text-sm flex items-center shrink-0 whitespace-nowrap',
+                'profile-tab flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
                 activeTab === 'afterSales'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
               ]"
             >
               <ExclamationCircleIcon class="w-5 h-5 mr-2" />
               {{ t('afterSale.tab') }}
             </button>
             <button 
+              type="button"
+              :aria-current="activeTab === 'addresses' ? 'page' : undefined"
               @click="activeTab = 'addresses'" 
               :class="[
-                'py-4 px-1 border-b-2 font-medium text-sm flex items-center shrink-0 whitespace-nowrap',
+                'profile-tab flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
                 activeTab === 'addresses' 
-                  ? 'border-blue-500 text-blue-600' 
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
               ]"
             >
               <MapPinIcon class="w-5 h-5 mr-2" />
               {{ t('profile.shippingAddresses') }}
             </button>
             <button
+              type="button"
+              :aria-current="activeTab === 'points' ? 'page' : undefined"
               @click="activeTab = 'points'"
               :class="[
-                'py-4 px-1 border-b-2 font-medium text-sm flex items-center shrink-0 whitespace-nowrap',
+                'profile-tab flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
                 activeTab === 'points'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
               ]"
             >
               <StarIcon class="w-5 h-5 mr-2" />
               {{ t('profile.pointsLedgerTab') }}
             </button>
             <button
+              type="button"
+              :aria-current="activeTab === 'coupons' ? 'page' : undefined"
               @click="activeTab = 'coupons'"
               :class="[
-                'py-4 px-1 border-b-2 font-medium text-sm flex items-center shrink-0 whitespace-nowrap',
+                'profile-tab flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
                 activeTab === 'coupons'
-                  ? 'border-blue-500 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
               ]"
             >
               <TicketIcon class="w-5 h-5 mr-2" />
               {{ t('coupon.tab') }}
             </button>
             <button 
+              type="button"
+              :aria-current="activeTab === 'profile' ? 'page' : undefined"
               @click="activeTab = 'profile'" 
               :class="[
-                'py-4 px-1 border-b-2 font-medium text-sm flex items-center shrink-0 whitespace-nowrap',
+                'profile-tab flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
                 activeTab === 'profile' 
-                  ? 'border-blue-500 text-blue-600' 
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-slate-200'
+                  : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
               ]"
             >
               <UserIcon class="w-5 h-5 mr-2" />
@@ -188,7 +200,7 @@
         </div>
 
         <!-- 标签内容区域 -->
-        <div class="p-6">
+        <div class="p-4 sm:p-6">
           <div v-if="activeTab === 'orders'">
             <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
               <h3 class="text-lg font-medium text-gray-900">{{ t('profile.myOrders') }}</h3>
@@ -689,7 +701,7 @@
             </div>
           </div>
 
-          <div v-else-if="activeTab === 'profile'" class="bg-white p-6 rounded-lg shadow">
+          <div v-else-if="activeTab === 'profile'" class="profile-settings-panel max-w-2xl">
             <h3 class="text-lg font-medium text-gray-900 mb-4">{{ t('user.profile') }}</h3>
             <form @submit.prevent="handleSaveProfile" class="space-y-4 max-w-lg">
               <div>
@@ -2508,6 +2520,30 @@ onUnmounted(() => {
 
 
 <style scoped>
+.profile-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.profile-stat-card,
+.profile-user-card {
+  min-width: 0;
+}
+
+.profile-stat-card p {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 479px) {
+  .profile-stat-card > .flex {
+    align-items: flex-start;
+  }
+
+  .profile-stat-card .ml-4 {
+    min-width: 0;
+    margin-left: 0.75rem;
+  }
+}
+
 /**
  * 复选框触控热区扩展：用透明伪元素把热区撑到 44×44，视觉尺寸不变。
  * 原生 checkbox 的 padding 不会扩大可点击区域（只会挤压视觉尺寸）。

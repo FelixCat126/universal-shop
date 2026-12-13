@@ -366,6 +366,7 @@ export default {
     shippingAddress: 'Shipping Address',
     remark: 'Remarks',
     selectAddress: 'Select Shipping Address',
+    defaultAddressSelectedHint: 'Default address selected; you can switch',
     paymentMethod: 'Payment Method',
     shipping: 'Shipping Fee',
     shippingFee: 'Shipping Fee',

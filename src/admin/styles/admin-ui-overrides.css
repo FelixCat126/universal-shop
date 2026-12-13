@@ -367,3 +367,669 @@ html body #app .el-table .col-actions .cell > .el-button {
 html body #app .el-table .col-actions .cell .el-button {
   white-space: nowrap;
 }
+
+/**
+ * ============================================================================
+ * R178-R182 管理端经营工作台视觉规范
+ * ============================================================================
+ * 统一令牌落在 body，teleport 到 body 的 el-dialog 也能继承；本文件仅由 admin 引入。
+ */
+html body {
+  --admin-card-radius: 12px;
+  --admin-card-border: #e2e8f0;
+  --admin-card-shadow: 0 2px 8px rgba(15, 23, 42, 0.045);
+  --admin-page-bg: #f5f7fa;
+  --admin-control-width: 180px;
+}
+
+/* R179 筛选区：卡片、控件、标签和操作按钮共用一套节奏。 */
+html body #app .filter-section,
+html body #app .filter-card {
+  margin-bottom: 16px;
+}
+
+html body #app .filter-section > .el-card,
+html body #app .el-card.filter-card {
+  border: 1px solid var(--admin-card-border);
+  border-radius: var(--admin-card-radius);
+  box-shadow: var(--admin-card-shadow);
+}
+
+html body #app .filter-section .el-card__body,
+html body #app .filter-card > .el-card__body {
+  padding: 16px;
+}
+
+html body #app :is(.search-form, .filters),
+html body #app .filter-card .el-form--inline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  align-items: end;
+  gap: 12px 16px;
+  padding: 0;
+  margin: 0;
+}
+
+html body #app :is(.search-form, .filters) > .el-form-item,
+html body #app .filter-card .el-form--inline > .el-form-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  margin: 0 !important;
+}
+
+html body #app :is(.search-form, .filters) .el-form-item__label,
+html body #app .filter-card .el-form--inline .el-form-item__label,
+html body #app .filter-form .el-form-item__label {
+  width: auto !important;
+  height: auto;
+  min-height: 20px;
+  margin-bottom: 6px;
+  padding: 0;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+html body #app :is(.search-form, .filters) > .el-form-item > .el-form-item__content,
+html body #app .filter-card .el-form--inline > .el-form-item > .el-form-item__content {
+  width: 100%;
+  min-width: 0;
+  margin-left: 0 !important;
+}
+
+html body #app :is(.search-form, .filters) :is(.el-input, .el-select, .el-date-editor),
+html body #app .filter-card .el-form--inline :is(.el-input, .el-select, .el-date-editor) {
+  width: var(--admin-control-width) !important;
+  max-width: 100%;
+}
+
+html body #app :is(.search-form, .filters) > .el-form-item:last-child,
+html body #app .filter-card .el-form--inline > .el-form-item:last-child {
+  align-self: end;
+  justify-self: stretch;
+}
+
+html body #app :is(.search-form, .filters) > .el-form-item:last-child > .el-form-item__content,
+html body #app .filter-card .el-form--inline > .el-form-item:last-child > .el-form-item__content {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: 0 !important;
+}
+
+html body #app :is(.search-form, .filters) .el-form-item__content .el-button + .el-button,
+html body #app .filter-card .el-form--inline .el-form-item__content .el-button + .el-button,
+html body #app .filter-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+/* 日志筛选原来依赖固定 el-row/el-col 宽度；改成 12 列 grid，窄屏不再留下整行空白。 */
+html body #app .filter-form .el-row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin-right: 0 !important;
+  margin-left: 0 !important;
+}
+
+html body #app .filter-form .el-row + .el-row {
+  margin-top: 12px;
+}
+
+html body #app .filter-form .el-col {
+  grid-column: span 3;
+  flex: none;
+  width: auto;
+  max-width: none;
+  padding-right: 0 !important;
+  padding-left: 0 !important;
+}
+
+html body #app .filter-form .el-col-8 {
+  grid-column: span 4;
+}
+
+html body #app .filter-form .el-col-12 {
+  grid-column: span 6;
+}
+
+html body #app .filter-form .el-form-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+html body #app .filter-form .el-form-item__content {
+  width: 100%;
+  min-width: 0;
+  margin-left: 0 !important;
+}
+
+html body #app .filter-form :is(.el-input, .el-select, .el-date-editor) {
+  width: 100% !important;
+}
+
+html body #app .filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid #edf1f5;
+}
+
+/* R180 列表卡片与表格：轻边框、轻阴影、稳定行高和清晰的条纹/悬停反馈。 */
+html body #app .table-section,
+html body #app .table-card {
+  margin-bottom: 16px;
+}
+
+html body #app .table-section > .el-card,
+html body #app .el-card.table-section,
+html body #app .el-card.table-card {
+  overflow: hidden;
+  border: 1px solid var(--admin-card-border);
+  border-radius: var(--admin-card-radius);
+  box-shadow: var(--admin-card-shadow);
+}
+
+html body #app .table-section .el-card__header,
+html body #app .table-card > .el-card__header {
+  padding: 14px 16px;
+  border-bottom: 1px solid #edf1f5;
+  background: #fff;
+}
+
+html body #app .table-section .el-card__body,
+html body #app .table-card > .el-card__body {
+  padding: 16px;
+}
+
+html body #app .table-header {
+  min-height: 24px;
+  color: #1e293b;
+  font-size: 14px;
+  gap: 12px;
+}
+
+html body #app .table-info {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+html body :is(#app, .el-dialog) .el-table {
+  --el-table-text-color: #334155;
+  --el-table-header-text-color: #334155;
+  --el-table-header-bg-color: #f8fafc;
+  --el-table-row-hover-bg-color: #eef4ff;
+  --el-table-current-row-bg-color: #e8f0fe;
+  --el-table-border-color: #e8edf3;
+  --el-fill-color-lighter: #f8fafc;
+  font-size: 13px;
+  color: #334155;
+}
+
+html body :is(#app, .el-dialog) .el-table .el-table__cell {
+  padding: 10px 0;
+  font-size: 13px;
+}
+
+html body :is(#app, .el-dialog) .el-table th.el-table__cell {
+  height: 42px;
+  padding: 10px 0;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+html body :is(#app, .el-dialog) .el-table .cell {
+  line-height: 20px;
+}
+
+html body :is(#app, .el-dialog) .el-table--small .el-table__cell {
+  padding: 6px 0;
+}
+
+html body :is(#app, .el-dialog) .el-table .el-tag {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+html body :is(#app, .el-dialog) .el-table .el-tag--primary {
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+  background-color: #eff6ff;
+}
+
+html body :is(#app, .el-dialog) .el-table .el-tag--success {
+  color: #15803d;
+  border-color: #bbf7d0;
+  background-color: #f0fdf4;
+}
+
+html body :is(#app, .el-dialog) .el-table .el-tag--warning {
+  color: #b45309;
+  border-color: #fde68a;
+  background-color: #fffbeb;
+}
+
+html body :is(#app, .el-dialog) .el-table .el-tag--danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background-color: #fef2f2;
+}
+
+html body :is(#app, .el-dialog) .el-table .el-tag--info {
+  color: #475569;
+  border-color: #e2e8f0;
+  background-color: #f8fafc;
+}
+
+html body :is(#app, .el-dialog) .el-table .col-actions .cell {
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+}
+
+html body :is(#app, .el-dialog) .el-table th.col-actions .cell {
+  color: #1e293b;
+  font-weight: 600;
+}
+
+/* R181 七类列表共用分页容器；只覆盖视觉，不触碰 total/page-count 绑定。 */
+html body :is(#app, .el-dialog) :is(.pagination-wrapper, .pagination-section, .pagination-wrap, .pager) {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  margin: 16px 0 0 !important;
+  padding: 12px 0 0 !important;
+  border: 0;
+  border-top: 1px solid #edf1f5;
+  border-radius: 0;
+  background: transparent;
+  text-align: initial;
+}
+
+html body :is(#app, .el-dialog) .el-pagination {
+  --el-pagination-font-size: 13px;
+  --el-pagination-button-width: 32px;
+  --el-pagination-button-height: 32px;
+  --el-pagination-item-gap: 8px;
+  --el-pagination-border-radius: 6px;
+  --el-pagination-bg-color: #fff;
+  --el-pagination-button-bg-color: #fff;
+  --el-pagination-button-color: #475569;
+  --el-pagination-button-disabled-color: #cbd5e1;
+  --el-pagination-button-disabled-bg-color: #f8fafc;
+  --el-pagination-hover-color: #1d4ed8;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  row-gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
+  white-space: normal;
+}
+
+html body :is(#app, .el-dialog) .el-pagination__total {
+  margin-right: auto;
+  margin-left: 0 !important;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+html body :is(#app, .el-dialog) .el-pagination__sizes {
+  margin-left: 0 !important;
+}
+
+html body :is(#app, .el-dialog) .el-pagination__sizes .el-select {
+  width: 112px;
+}
+
+html body :is(#app, .el-dialog) .el-pagination :is(.btn-prev, .btn-next),
+html body :is(#app, .el-dialog) .el-pagination .el-pager li {
+  box-sizing: border-box;
+  min-width: 32px;
+  height: 32px;
+  margin: 0 2px;
+  padding: 0 6px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background-color: #fff;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 30px;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+html body :is(#app, .el-dialog) .el-pagination .btn-prev {
+  margin-left: 12px;
+}
+
+html body :is(#app, .el-dialog) .el-pagination .el-pager li.is-active {
+  border-color: #2563eb;
+  background-color: #2563eb;
+  color: #fff;
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.2);
+}
+
+html body :is(#app, .el-dialog) .el-pagination :is(.btn-prev, .btn-next):not(:disabled):not(.is-disabled):hover,
+html body :is(#app, .el-dialog) .el-pagination .el-pager li:not(.is-active):not(.is-disabled):hover {
+  border-color: #93c5fd;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+}
+
+html body :is(#app, .el-dialog) .el-pagination :is(.btn-prev, .btn-next):disabled,
+html body :is(#app, .el-dialog) .el-pagination :is(.btn-prev, .btn-next).is-disabled,
+html body :is(#app, .el-dialog) .el-pagination .el-pager li:disabled,
+html body :is(#app, .el-dialog) .el-pagination .el-pager li.is-disabled {
+  border-color: #edf1f5;
+  background-color: #f8fafc;
+  color: #cbd5e1;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+html body :is(#app, .el-dialog) .el-pagination :is(.btn-prev, .btn-next):focus-visible,
+html body :is(#app, .el-dialog) .el-pagination .el-pager li:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+html body :is(#app, .el-dialog) .el-pagination__jump {
+  margin-left: 12px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+html body :is(#app, .el-dialog) .el-pagination__editor.el-input {
+  width: 48px;
+}
+
+/* R182 弹窗：统一轮廓、分区、表单间距和危险按钮层级，正文独立滚动。 */
+html body .el-dialog:not(.is-fullscreen) {
+  --el-dialog-border-radius: 14px;
+  --el-dialog-box-shadow: 0 24px 64px rgba(15, 23, 42, 0.2);
+  --el-dialog-padding-primary: 20px;
+  --el-dialog-title-font-size: 17px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 64px);
+  max-height: calc(100dvh - 64px);
+  margin-bottom: 32px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.2);
+}
+
+html body .el-dialog:not(.is-fullscreen) > .el-dialog__header {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 18px 24px 16px;
+  border-bottom: 1px solid #edf1f5;
+  background: #fff;
+}
+
+html body .el-dialog:not(.is-fullscreen) > .el-dialog__header.show-close {
+  padding-right: 64px;
+}
+
+html body .el-dialog .el-dialog__title {
+  color: #0f172a;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+html body .el-dialog .el-dialog__headerbtn {
+  top: 0;
+  right: 8px;
+  width: 44px;
+  height: 56px;
+}
+
+html body .el-dialog .el-dialog__headerbtn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -4px;
+  border-radius: 6px;
+}
+
+html body .el-dialog:not(.is-fullscreen) > .el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 20px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: #334155;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-overflow-scrolling: touch;
+}
+
+html body .el-dialog:not(.is-fullscreen) > .el-dialog__footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 24px 16px;
+  border-top: 1px solid #edf1f5;
+  background: #fbfcfe;
+}
+
+html body .el-dialog__footer .dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+html body .el-dialog__footer .el-button + .el-button {
+  margin-left: 0;
+}
+
+html body .el-dialog__footer .el-button--danger:not(.is-link):not(.is-text) {
+  border-color: #fecaca;
+  background-color: #fef2f2;
+  color: #b91c1c;
+}
+
+html body .el-dialog__footer .el-button--danger:not(.is-link):not(.is-text):hover,
+html body .el-dialog__footer .el-button--danger:not(.is-link):not(.is-text):focus-visible {
+  border-color: #dc2626;
+  background-color: #dc2626;
+  color: #fff;
+}
+
+html body .el-dialog__footer .el-button--danger.is-disabled,
+html body .el-dialog__footer .el-button--danger.is-disabled:hover {
+  border-color: #fee2e2;
+  background-color: #fff7f7;
+  color: #fca5a5;
+}
+
+html body .el-dialog__body .el-form-item {
+  margin-bottom: 18px;
+}
+
+html body .el-dialog__body .el-form-item:last-child {
+  margin-bottom: 0;
+}
+
+html body .el-dialog__body .el-form-item__label {
+  color: #475569;
+  font-weight: 500;
+}
+
+/* 五项以上筛选项在较窄桌面必然换行时，操作区整行靠右，避免孤悬在左侧。 */
+@media (min-width: 768px) and (max-width: 1200px) {
+  html body #app :is(.search-form, .filters):has(> .el-form-item:nth-child(5)) > .el-form-item:last-child,
+  html body #app .filter-card .el-form--inline:has(> .el-form-item:nth-child(5)) > .el-form-item:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 中等宽度下日志筛选每行两项，保留日期范围的完整宽度。 */
+@media (max-width: 1200px) {
+  html body #app .filter-form .el-col,
+  html body #app .filter-form .el-col-8 {
+    grid-column: span 6;
+  }
+
+  html body #app .filter-form .el-col-12 {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 767px) {
+  html body #app :is(.search-form, .filters),
+  html body #app .filter-card .el-form--inline {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  html body #app :is(.search-form, .filters) > .el-form-item,
+  html body #app .filter-card .el-form--inline > .el-form-item,
+  html body #app .filter-form .el-form-item {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  html body #app :is(.search-form, .filters) .el-form-item__label,
+  html body #app .filter-card .el-form--inline .el-form-item__label,
+  html body #app .filter-form .el-form-item__label {
+    width: auto !important;
+    min-height: 20px;
+    margin-bottom: 6px;
+    padding: 0;
+    line-height: 20px;
+    text-align: left;
+  }
+
+  html body #app :is(.search-form, .filters) .el-form-item__content,
+  html body #app .filter-card .el-form--inline .el-form-item__content,
+  html body #app .filter-form .el-form-item__content {
+    width: 100%;
+    margin-left: 0 !important;
+  }
+
+  html body #app :is(.search-form, .filters) :is(.el-input, .el-select, .el-date-editor),
+  html body #app .filter-card .el-form--inline :is(.el-input, .el-select, .el-date-editor) {
+    width: 100% !important;
+    max-width: none;
+  }
+
+  html body #app .filter-form .el-col,
+  html body #app .filter-form .el-col-8,
+  html body #app .filter-form .el-col-12 {
+    grid-column: 1 / -1;
+  }
+
+  html body #app .filter-actions {
+    justify-content: stretch;
+  }
+
+  html body #app .filter-actions .el-button {
+    flex: 1 1 auto;
+  }
+
+  html body :is(#app, .el-dialog) .el-pagination {
+    row-gap: 8px;
+  }
+
+  html body :is(#app, .el-dialog) .el-pagination__total {
+    flex: 0 0 100%;
+    margin-right: 0;
+  }
+
+  html body :is(#app, .el-dialog) .el-pagination__sizes {
+    margin-right: auto;
+  }
+
+  html body :is(#app, .el-dialog) .el-pagination :is(.btn-prev, .btn-next),
+  html body :is(#app, .el-dialog) .el-pagination .el-pager li {
+    min-width: 36px;
+    height: 36px;
+    line-height: 34px;
+  }
+
+  html body :is(#app, .el-dialog) .el-pagination .el-pager {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  html body :is(#app, .el-dialog) .el-pagination__jump {
+    margin-left: auto;
+  }
+
+  html body .el-dialog:not(.is-fullscreen) {
+    --el-dialog-margin-top: 16px !important;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    margin-bottom: 16px;
+    border-radius: 12px;
+  }
+
+  html body .el-dialog:not(.is-fullscreen) > .el-dialog__header {
+    padding: 16px;
+  }
+
+  html body .el-dialog:not(.is-fullscreen) > .el-dialog__header.show-close {
+    padding-right: 56px;
+  }
+
+  html body .el-dialog:not(.is-fullscreen) > .el-dialog__body {
+    padding: 16px;
+  }
+
+  html body .el-dialog:not(.is-fullscreen) > .el-dialog__footer {
+    padding: 12px 16px 14px;
+  }
+
+  html body .el-dialog__footer .el-button {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 479px) {
+  html body .el-dialog__footer > .el-button,
+  html body .el-dialog__footer .dialog-footer > .el-button {
+    flex: 1 1 96px;
+  }
+}

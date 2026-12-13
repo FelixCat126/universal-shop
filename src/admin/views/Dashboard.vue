@@ -7,58 +7,7 @@
       </el-button>
     </div>
 
-    <!--
-      生产巡检状态（第 72 轮）。
-
-      服务器上**没有任何外部通知通道**（短信在生产也是关的，
-      也没有能用的邮件/webhook）→ "出事了没人知道"这件事，
-      光靠外部告警解决不了 —— 除非运营**本来每天就在看管理端**。
-
-      所以把巡检结果（备份/恢复演练/5xx/崩溃重启/弱口令）放这儿：
-      每天打开后台第一眼就知道红不红。**零外部依赖**。
-    -->
-    <section class="health-section">
-      <el-card class="health-card" shadow="never" :class="{ 'is-ok': healthCheck.available && healthCheck.ok }">
-        <div class="health-head">
-          <span class="health-title">
-            <AppIcon name="warning" />
-            {{ t('dashboard.productionHealth') }}
-          </span>
-          <span v-if="healthCheck.available" class="health-status" :class="healthCheck.ok ? 'ok' : 'bad'">
-            {{ healthCheck.ok ? t('dashboard.healthAllOk') : t('dashboard.healthHasIssue', { count: healthCheck.failedCount }) }}
-          </span>
-          <span v-else class="health-status unknown">{{ t('dashboard.healthNotRun') }}</span>
-        </div>
-        <p v-if="!healthCheck.available" class="health-reason">{{ healthCheck.reason }}</p>
-        <ul v-else class="health-list">
-          <li v-for="c in healthCheck.checks" :key="c.name" :class="c.ok ? 'ok' : 'bad'">
-            <span class="health-dot" aria-hidden="true">{{ c.ok ? '●' : '▲' }}</span>
-            <span class="health-name">{{ c.name }}</span>
-            <span class="health-reason">{{ c.reason }}</span>
-          </li>
-        </ul>
-        <p v-if="healthCheck.checkedAt" class="health-time">
-          {{ t('dashboard.healthCheckedAt', { time: healthCheck.checkedAt }) }}
-        </p>
-        <!--
-          巡检过期（第 8 轮）
-
-          文件存在 ≠ 巡检在跑：服务器上的定时器挂掉时，文件还在，
-          内容还是**上一次**那份 —— 界面却显示"巡检正常"，
-          其实是几天前的结论。所以必须比对当前时间。
-
-          判据有两个来源（取或）：
-            · 服务端返回的 stale 字段（后端已按 36 小时阈值算好）
-            · 前端本地按 checkedAt 比对（服务端字段还没上线时的兜底）
-        -->
-        <p v-if="healthCheck.stale" class="health-stale" role="alert">
-          {{ t('dashboard.healthStale') }}
-          <span v-if="healthCheck.ageHours != null" class="health-stale-age">
-            {{ t('dashboard.healthStaleAge', { hours: healthCheck.ageHours }) }}
-          </span>
-        </p>
-      </el-card>
-    </section>
+    <!-- R178：先呈现订单、营收与待办，生产巡检保留在页面后段。 -->
 
     <!-- 今日待办：面板最该盯的一组数字 -->
     <section class="todo-section">
@@ -67,7 +16,7 @@
         <span class="section-hint">{{ t('dashboard.todayTodoHint') }}</span>
       </div>
       <div class="todo-grid">
-          <el-card class="stats-card admin-stagger" shadow="hover" :style="{ '--ui-stagger-index': 4 }">
+          <el-card class="stats-card admin-stagger" shadow="never" :style="{ '--ui-stagger-index': 4 }">
             <div class="stats-content">
               <div class="stats-value">
                 <CountUp :value="overviewStats.todayOrders || 0" />
@@ -78,7 +27,7 @@
               <AppIcon name="calendar" :size="32" color="#409EFF"/>
             </div>
           </el-card>
-          <el-card class="stats-card admin-stagger" shadow="hover" :style="{ '--ui-stagger-index': 5 }">
+          <el-card class="stats-card admin-stagger" shadow="never" :style="{ '--ui-stagger-index': 5 }">
             <div class="stats-content">
               <div
                 class="stats-value stats-value--amount"
@@ -92,7 +41,7 @@
           </el-card>
           <el-card
             class="stats-card stats-card--action admin-stagger"
-            shadow="hover"
+            shadow="never"
             :style="{ '--ui-stagger-index': 6 }"
             :class="{ 'stats-card--zero': !overviewStats.pendingShipment }"
             role="button"
@@ -118,7 +67,7 @@
           </el-card>
           <el-card
             class="stats-card stats-card--action admin-stagger"
-            shadow="hover"
+            shadow="never"
             :style="{ '--ui-stagger-index': 7 }"
             :class="{ 'stats-card--zero': !overviewStats.pendingPayment }"
             role="button"
@@ -144,7 +93,7 @@
           </el-card>
           <el-card
             class="stats-card stats-card--action admin-stagger"
-            shadow="hover"
+            shadow="never"
             :style="{ '--ui-stagger-index': 8 }"
             :class="{ 'stats-card--zero': !overviewStats.lowStock }"
             role="button"
@@ -170,7 +119,7 @@
           </el-card>
           <el-card
             class="stats-card stats-card--action admin-stagger"
-            shadow="hover"
+            shadow="never"
             :style="{ '--ui-stagger-index': 9 }"
             :class="{ 'stats-card--zero': !overviewStats.outOfStock }"
             role="button"
@@ -196,7 +145,7 @@
           </el-card>
           <el-card
             class="stats-card stats-card--action admin-stagger"
-            shadow="hover"
+            shadow="never"
             :style="{ '--ui-stagger-index': 10 }"
             :class="{ 'stats-card--zero': !overviewStats.stagnantProducts }"
             role="button"
@@ -227,9 +176,9 @@
       <div class="section-heading">
         <h2 class="section-title">{{ t('dashboard.allTime') }}</h2>
       </div>
-      <el-row :gutter="20">
+      <el-row :gutter="16">
         <el-col :xs="12" :sm="12" :md="6" :lg="6">
-          <el-card class="stats-card admin-stagger" shadow="hover" :style="{ '--ui-stagger-index': 0 }">
+          <el-card class="stats-card admin-stagger" shadow="never" :style="{ '--ui-stagger-index': 0 }">
             <div class="stats-content">
               <div class="stats-value">
                 <CountUp :value="overviewStats.totalOrders || 0" />
@@ -242,7 +191,7 @@
           </el-card>
         </el-col>
         <el-col :xs="12" :sm="12" :md="6" :lg="6">
-          <el-card class="stats-card admin-stagger" shadow="hover" :style="{ '--ui-stagger-index': 1 }">
+          <el-card class="stats-card admin-stagger" shadow="never" :style="{ '--ui-stagger-index': 1 }">
             <div class="stats-content">
               <div
                 class="stats-value stats-value--amount"
@@ -256,7 +205,7 @@
           </el-card>
         </el-col>
         <el-col :xs="12" :sm="12" :md="6" :lg="6">
-          <el-card class="stats-card admin-stagger" shadow="hover" :style="{ '--ui-stagger-index': 2 }">
+          <el-card class="stats-card admin-stagger" shadow="never" :style="{ '--ui-stagger-index': 2 }">
             <div class="stats-content">
               <div class="stats-value">
                 <CountUp :value="overviewStats.totalUsers || 0" />
@@ -269,7 +218,7 @@
           </el-card>
         </el-col>
         <el-col :xs="12" :sm="12" :md="6" :lg="6">
-          <el-card class="stats-card admin-stagger" shadow="hover" :style="{ '--ui-stagger-index': 3 }">
+          <el-card class="stats-card admin-stagger" shadow="never" :style="{ '--ui-stagger-index': 3 }">
             <div class="stats-content">
               <div class="stats-value">
                 <CountUp :value="overviewStats.activeUsers || 0" />
@@ -286,10 +235,10 @@
 
     <!-- 趋势图表 -->
     <div class="charts-section">
-      <el-row :gutter="20">
+      <el-row :gutter="16">
         <!-- 七天订单趋势 -->
-        <el-col :span="12">
-          <el-card class="chart-card" shadow="hover">
+        <el-col :xs="24" :sm="24" :md="12">
+          <el-card class="chart-card" shadow="never">
             <template #header>
               <div class="chart-header">
                 <h3>{{ t('dashboard.orderTrend') }}</h3>
@@ -309,8 +258,8 @@
         </el-col>
 
         <!-- 七天注册用户趋势 -->
-        <el-col :span="12">
-          <el-card class="chart-card" shadow="hover">
+        <el-col :xs="24" :sm="24" :md="12">
+          <el-card class="chart-card" shadow="never">
             <template #header>
               <div class="chart-header">
                 <h3>{{ t('dashboard.userTrend') }}</h3>
@@ -330,6 +279,43 @@
         </el-col>
       </el-row>
     </div>
+
+    <!--
+      生产巡检状态（第 72 轮 / R178 紧凑下移）。
+      备份、恢复演练、5xx、崩溃重启与弱口令结果全部保留，但不抢占经营数据首屏。
+    -->
+    <section class="health-section">
+      <el-card class="health-card" shadow="never" :class="{ 'is-ok': healthCheck.available && healthCheck.ok }">
+        <div class="health-head">
+          <span class="health-title">
+            <AppIcon name="warning" />
+            {{ t('dashboard.productionHealth') }}
+          </span>
+          <span v-if="healthCheck.available" class="health-status" :class="healthCheck.ok ? 'ok' : 'bad'">
+            {{ healthCheck.ok ? t('dashboard.healthAllOk') : t('dashboard.healthHasIssue', { count: healthCheck.failedCount }) }}
+          </span>
+          <span v-else class="health-status unknown">{{ t('dashboard.healthNotRun') }}</span>
+        </div>
+        <p v-if="!healthCheck.available" class="health-reason">{{ healthCheck.reason }}</p>
+        <ul v-else class="health-list">
+          <li v-for="c in healthCheck.checks" :key="c.name" :class="c.ok ? 'ok' : 'bad'">
+            <span class="health-dot" aria-hidden="true">{{ c.ok ? '●' : '▲' }}</span>
+            <span class="health-name">{{ c.name }}</span>
+            <span class="health-reason">{{ c.reason }}</span>
+          </li>
+        </ul>
+        <p v-if="healthCheck.checkedAt" class="health-time">
+          {{ t('dashboard.healthCheckedAt', { time: healthCheck.checkedAt }) }}
+        </p>
+        <!-- 文件存在不等于巡检仍在运行；服务端与本地过期判定取或。 -->
+        <p v-if="healthCheck.stale" class="health-stale" role="alert">
+          {{ t('dashboard.healthStale') }}
+          <span v-if="healthCheck.ageHours != null" class="health-stale-age">
+            {{ t('dashboard.healthStaleAge', { hours: healthCheck.ageHours }) }}
+          </span>
+        </p>
+      </el-card>
+    </section>
   </div>
 </template>
 
@@ -646,6 +632,22 @@ onMounted(() => {
   padding: 0;
 }
 
+/* R178：KPI、图表与巡检共用同一套轻量卡片语言。 */
+.stats-card,
+.chart-card,
+.health-card {
+  border: 1px solid var(--admin-card-border, #e2e8f0);
+  border-radius: var(--admin-card-radius, 12px);
+  background: #fff;
+  box-shadow: var(--admin-card-shadow, 0 2px 8px rgba(15, 23, 42, 0.045));
+}
+
+.stats-card:hover,
+.chart-card:hover {
+  border-color: #d7e0ea;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
 .stats-section {
   margin-bottom: 20px;
 }
@@ -655,14 +657,8 @@ onMounted(() => {
   margin-bottom: 20px;
 }
 
-.health-card {
-  border-left: 4px solid #f56c6c;
-  background: #fef0f0;
-}
-
-.health-card.is-ok {
-  border-left-color: #67c23a;
-  background: #f0f9eb;
+.health-card :deep(.el-card__body) {
+  padding: 16px 20px;
 }
 
 .health-head {
@@ -687,24 +683,27 @@ onMounted(() => {
   padding: 2px 8px;
   border-radius: 10px;
 }
-.health-status.ok { background: #67c23a; color: #fff; }
-.health-status.bad { background: #f56c6c; color: #fff; }
-.health-status.unknown { background: #909399; color: #fff; }
+.health-status.ok { background: #f0fdf4; color: #15803d; }
+.health-status.bad { background: #fef2f2; color: #b91c1c; }
+.health-status.unknown { background: #f1f5f9; color: #475569; }
 
 .health-list {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 24px;
 }
 
 .health-list li {
   display: grid;
-  grid-template-columns: 16px minmax(96px, auto) 1fr;
+  grid-template-columns: 14px minmax(88px, auto) minmax(0, 1fr);
   align-items: baseline;
-  gap: 8px;
-  font-size: 13px;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
   color: #606266;
 }
 
@@ -712,7 +711,12 @@ onMounted(() => {
 .health-list li.bad .health-dot { color: #f56c6c; }
 .health-list li.bad .health-name { color: #f56c6c; font-weight: 600; }
 
-.health-reason { margin: 6px 0 0; font-size: 13px; color: #909399; }
+.health-reason { margin: 8px 0 0; font-size: 13px; color: #909399; }
+.health-list .health-reason {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .health-time { margin: 8px 0 0; font-size: 12px; color: #a8abb2; }
 .health-stale {
   margin: 8px 0 0;
@@ -737,20 +741,8 @@ onMounted(() => {
  */
 .todo-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(164px, 1fr));
   gap: 16px;
-}
-
-@media (max-width: 1440px) {
-  .todo-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 900px) {
-  .todo-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .section-heading {
@@ -811,9 +803,10 @@ onMounted(() => {
   opacity: 0.35;
 }
 
-/* 金额位数多，字号小一点免得溢出 */
+/* 金额位数多，收紧一档保证五列布局下也完整可读。 */
 .stats-value--amount {
-  font-size: 22px;
+  font-size: 20px;
+  letter-spacing: -0.02em;
 }
 
 /* 极简高级风：stagger 入场（克制感） */
@@ -828,22 +821,19 @@ onMounted(() => {
 
 .stats-card {
   position: relative;
-  cursor: pointer;
+  cursor: default;
   transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
     box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
   /* 用 min-height 而不是固定 height —— 待办卡多一行"去处理"提示，别把内容挤出去 */
-  min-height: 120px;
+  min-height: 112px;
 }
-.stats-card:hover {
-  transform: translateY(-2px);
-}
-
 .stats-card:hover {
   transform: translateY(-2px);
 }
 
 .stats-card :deep(.el-card__body) {
-  padding: 20px;
+  padding: 18px;
   display: flex;
   align-items: center;
 }
@@ -860,10 +850,10 @@ onMounted(() => {
   color: #303133;
   line-height: 1;
   margin-bottom: 8px;
-  /* 金额位数多时不要把卡片撑出横向滚动条 */
-  white-space: nowrap;
+  /* 窄屏允许必要时换行，但不能把金额悄悄截成 ฿400… */
+  white-space: normal;
+  overflow-wrap: anywhere;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .stats-label {
@@ -872,7 +862,15 @@ onMounted(() => {
 }
 
 .stats-icon {
-  opacity: 0.8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin-left: 12px;
+  border-radius: 12px;
+  background: #f8fafc;
 }
 
 /* 图表区域 */
@@ -881,7 +879,11 @@ onMounted(() => {
 }
 
 .chart-card {
-  height: 400px;
+  height: 360px;
+}
+
+.chart-card :deep(.el-card__header) {
+  padding: 16px 20px;
 }
 
 .chart-card :deep(.el-card__body) {
@@ -941,9 +943,32 @@ onMounted(() => {
   .stats-value {
     font-size: 24px;
   }
-  
+
+  .stats-value--amount {
+    font-size: clamp(18px, 5.2vw, 24px);
+    line-height: 1.15;
+  }
+
+  .stats-card :deep(.el-card__body) {
+    padding: 14px;
+  }
+
+  .stats-icon {
+    width: 36px;
+    height: 36px;
+    margin-left: 8px;
+  }
+
   .chart-card {
     height: 300px;
+  }
+
+  .health-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .health-card :deep(.el-card__body) {
+    padding: 16px;
   }
 }
 </style>

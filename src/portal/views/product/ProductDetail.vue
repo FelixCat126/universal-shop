@@ -1,7 +1,7 @@
 <template>
-  <div class="min-h-screen bg-gray-50">
+  <div class="product-detail-page min-h-screen bg-slate-50">
     <!-- 二级页 slim 页头：全局 sticky 顶栏已含购物车入口，此处仅保留返回与标题 -->
-    <div class="border-b border-gray-200 bg-gray-50">
+    <div class="border-b border-slate-200/80 bg-white/90">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex items-center h-11">
           <button
@@ -28,15 +28,15 @@
       :initial="reducedMotion ? undefined : { opacity: 0, y: 12 }"
       :enter="reducedMotion ? undefined : { opacity: 1, y: 0, transition: softSpring }"
       data-testid="product-detail-content"
-      class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-28 lg:pb-8"
+      class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 pb-40 lg:pb-8"
     >
-      <div class="lg:grid lg:grid-cols-2 lg:gap-x-8 lg:items-start">
+      <div class="product-detail-grid lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start">
         <!-- 产品图片区域 -->
-        <div class="flex flex-col-reverse">
+        <div class="flex flex-col-reverse min-w-0">
           <!-- 主图片（原生按钮支持键盘；点击进 modal + fade-in；hover 弹簧缩放） -->
           <button
             type="button"
-            class="block aspect-square w-full min-h-[44px] cursor-zoom-in appearance-none border-0 bg-transparent p-0"
+            class="product-image-card block aspect-square w-full min-h-[44px] cursor-zoom-in appearance-none overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-[0_8px_30px_rgba(15,23,42,0.05)] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
             :aria-label="t('product.imagePreview')"
             v-motion
             :hovered="{ scale: 1.02, transition: subtleSpring }"
@@ -58,28 +58,28 @@
         </div>
 
         <!-- 产品信息区域 -->
-        <div class="mt-10 px-4 sm:px-0 sm:mt-16 lg:mt-0">
+        <div class="product-info-card mt-5 min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.05)] sm:p-7 lg:mt-0">
           <!-- 产品名称 -->
-          <h1 class="text-xl sm:text-3xl font-bold tracking-tight text-gray-900">
+          <h1 class="text-2xl font-bold leading-tight tracking-tight text-slate-950 sm:text-3xl">
             {{ getCurrentLanguageValue(product, 'name') }}
           </h1>
 
           <!-- 价格 -->
-          <div class="mt-3">
+          <div class="product-price-panel mt-5 rounded-xl border border-slate-200/80 bg-slate-50 p-4">
             <h2 class="sr-only">{{ t('product.productPrice') }}</h2>
               <div class="flex flex-col gap-2">
-              <div class="flex items-center space-x-3">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <!-- 有折扣时显示折扣价 -->
-                <div v-if="product.discount && product.discount > 0" class="flex items-center space-x-3">
-                  <p class="text-2xl sm:text-3xl font-bold text-red-600">{{ portalCurrency.formatThb(getDiscountPrice(product)) }}</p>
-                  <p class="text-xl text-gray-400 line-through">{{ portalCurrency.formatThb(product.price) }}</p>
-                  <span class="px-2 py-1 text-sm bg-red-100 text-red-600 rounded-md font-medium">
+                <div v-if="product.discount && product.discount > 0" class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <p class="text-3xl font-bold tracking-tight text-red-600 tabular-nums sm:text-4xl">{{ portalCurrency.formatThb(getDiscountPrice(product)) }}</p>
+                  <p class="text-base text-slate-500 line-through tabular-nums">{{ portalCurrency.formatThb(product.price) }}</p>
+                  <span class="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-200">
                     {{ product.discount }}%
                   </span>
                 </div>
                 <!-- 无折扣时显示正常价格 -->
                 <div v-else>
-                  <p class="text-2xl sm:text-3xl font-bold text-blue-600">{{ portalCurrency.formatThb(product.price) }}</p>
+                  <p class="text-3xl font-bold tracking-tight text-blue-700 tabular-nums sm:text-4xl">{{ portalCurrency.formatThb(product.price) }}</p>
                 </div>
               </div>
               <p v-if="product.points > 0" class="text-sm text-amber-800">
@@ -96,7 +96,9 @@
                 :class="getStockStatusClass(product.stock)"
                 class="px-2 py-1 text-xs font-medium rounded-full tabular-nums"
               >
-                {{ t('product.stockCount', { count: product.stock }) }}
+                {{ product.stock >= 1 && product.stock <= 10
+                  ? t('product.stockRemaining', { stock: product.stock })
+                  : t('product.stockCount', { count: product.stock }) }}
               </span>
             </div>
           </div>
@@ -114,7 +116,7 @@
             空描述仍然**整段不渲染**（生产上 18 个商品有 17 个没描述，
             渲染一个空标题像是页面坏了）。
           -->
-          <div v-if="hasDescription" class="mt-6">
+          <div v-if="hasDescription" class="mt-6 border-t border-slate-100 pt-5">
             <h3 class="text-sm font-medium text-gray-900">{{ t('product.productDescription') }}</h3>
             <div
               ref="descBox"
@@ -132,7 +134,7 @@
             <button
               v-if="descCollapsible"
               type="button"
-              class="mt-2 text-sm text-blue-600 min-h-[40px] inline-flex items-center font-medium hover:underline"
+              class="mt-2 inline-flex min-h-[44px] items-center text-sm font-medium text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
               @click="descExpanded = !descExpanded"
             >
               {{ descExpanded ? t('product.descriptionCollapse') : t('product.descriptionExpand') }}
@@ -140,24 +142,27 @@
           </div>
 
           <!-- 数量选择器和操作按钮 -->
-          <div v-if="product.stock > 0" class="mt-10">
+          <div v-if="product.stock > 0" class="mt-7 border-t border-slate-100 pt-6">
             <!-- 数量选择 -->
-            <div class="flex items-center mb-6">
-              <label class="text-sm font-medium text-gray-900 mr-4">{{ t('product.quantityLabel') }}:</label>
-              <div class="flex items-center border border-gray-300 rounded-md">
+            <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <label class="text-sm font-semibold text-slate-800">{{ t('product.quantityLabel') }}</label>
+              <div class="product-quantity-stepper flex items-center overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
                 <button
                   @click="decreaseQuantity"
                   :aria-label="t('product.decreaseQty')"
                   :disabled="quantity <= 1"
-                  class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  type="button"
+                  class="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <MinusIcon class="h-4 w-4" />
                 </button>
-                <span class="w-16 text-center border-x border-gray-300 py-2">{{ quantity }}</span>
+                <span class="w-12 border-x border-slate-300 py-2 text-center text-sm font-semibold tabular-nums text-slate-900" aria-live="polite">{{ quantity }}</span>
                 <button
+                  :aria-label="t('product.quantityLabel') + ' +'"
                   @click="increaseQuantity"
                   :disabled="quantity >= product.stock"
-                  class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  type="button"
+                  class="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <PlusIcon class="h-4 w-4" />
                 </button>
@@ -176,23 +181,25 @@
               等于"不读告知就不许买"，这对一个只是"告知我们用了本地存储"
               的横幅来说太过了。页内按钮留着，客户往下滑也能买。
             -->
-            <div class="flex space-x-4">
+            <div class="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
               <button
+                type="button"
                 @click="handleAddToCart"
                 :disabled="addingToCart"
                 data-testid="product-add-to-cart"
-                class="ui-btn-ripple flex-1 bg-blue-600 border border-transparent rounded-md py-3 px-8 flex items-center justify-center text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                class="product-secondary-action ui-btn-ripple flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-blue-600 bg-white px-4 py-3 text-base font-semibold text-blue-700 shadow-sm transition-colors hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <ShoppingCartIcon v-if="!addingToCart" class="h-5 w-5 mr-2" />
-                <div v-else class="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                <div v-else class="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600 mr-2"></div>
                 {{ addingToCart ? t('product.addingToCart') : t('product.addToCart') }}
               </button>
 
               <button
+                type="button"
                 @click="handleBuyNow"
                 :disabled="buyingNow"
                 data-testid="product-buy-now"
-                class="ui-btn-ripple flex-1 bg-orange-600 border border-transparent rounded-md py-3 px-8 flex items-center justify-center text-base font-medium text-white hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                class="product-primary-action ui-btn-ripple flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-blue-600 bg-blue-600 px-4 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:border-blue-700 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <div v-if="buyingNow" class="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
                 {{ buyingNow ? t('product.processing') : t('product.buyNow') }}
@@ -333,35 +340,37 @@
     -->
     <div
       v-if="product && product.stock > 0 && !cookieBannerVisible"
-      class="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-gray-200 bg-white/95 backdrop-blur px-4 pt-2 shadow-[0_-2px_8px_rgba(0,0,0,0.06)]"
-      :style="{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }"
+      class="product-sticky-purchase fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pt-3 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden"
+      :style="{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' }"
     >
-      <div class="flex items-center gap-3">
-        <div class="shrink-0 leading-tight">
-          <p class="text-[11px] text-gray-500">{{ t('product.productPrice') }}</p>
-          <p class="text-sm font-bold text-blue-600">
+      <div class="mx-auto grid max-w-lg grid-cols-2 gap-2.5">
+        <div class="col-span-2 flex items-baseline justify-between gap-3 leading-tight">
+          <p class="text-xs font-medium text-slate-500">{{ t('product.productPrice') }}</p>
+          <p class="min-w-0 truncate text-lg font-bold text-blue-700 tabular-nums">
             {{ portalCurrency.formatThb(getDiscountPrice(product)) }}
-            <span v-if="quantity > 1" class="text-gray-500">×{{ quantity }}</span>
+            <span v-if="quantity > 1" class="text-sm font-medium text-slate-500">×{{ quantity }}</span>
           </p>
         </div>
         <button
+          type="button"
           @click="handleAddToCart"
           :disabled="addingToCart"
           data-testid="product-add-to-cart-bar"
-          class="ui-btn-ripple flex-1 min-h-[44px] bg-blue-600 border border-transparent rounded-md px-3 flex items-center justify-center text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          class="product-secondary-action ui-btn-ripple flex min-h-[44px] min-w-0 items-center justify-center rounded-xl border border-blue-600 bg-white px-2 text-sm font-semibold text-blue-700 transition-colors hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <ShoppingCartIcon v-if="!addingToCart" class="h-4 w-4 mr-1.5" />
-          <div v-else class="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white mr-1.5"></div>
-          {{ addingToCart ? t('product.addingToCart') : t('product.addToCart') }}
+          <ShoppingCartIcon v-if="!addingToCart" class="mr-1.5 h-4 w-4 shrink-0" />
+          <div v-else class="mr-1.5 h-3.5 w-3.5 animate-spin rounded-full border-b-2 border-blue-600"></div>
+          <span class="truncate">{{ addingToCart ? t('product.addingToCart') : t('product.addToCart') }}</span>
         </button>
         <button
+          type="button"
           @click="handleBuyNow"
           :disabled="buyingNow"
           data-testid="product-buy-now-bar"
-          class="ui-btn-ripple flex-1 min-h-[44px] bg-orange-600 border border-transparent rounded-md px-3 flex items-center justify-center text-sm font-medium text-white hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          class="product-primary-action ui-btn-ripple flex min-h-[44px] min-w-0 items-center justify-center rounded-xl border border-blue-600 bg-blue-600 px-2 text-sm font-semibold text-white shadow-sm transition-colors hover:border-blue-700 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <div v-if="buyingNow" class="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white mr-1.5"></div>
-          {{ buyingNow ? t('product.processing') : t('product.buyNow') }}
+          <div v-if="buyingNow" class="mr-1.5 h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-b-2 border-white"></div>
+          <span class="truncate">{{ buyingNow ? t('product.processing') : t('product.buyNow') }}</span>
         </button>
       </div>
     </div>

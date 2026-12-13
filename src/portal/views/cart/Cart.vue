@@ -1,7 +1,7 @@
 <template>
-  <div class="min-h-screen bg-gray-50">
+  <div class="cart-page min-h-screen bg-slate-50">
     <!-- 二级页 slim 页头：全局 sticky 顶栏之上不再重复导航，仅保留返回/标题/清空 -->
-    <div class="border-b border-gray-200 bg-gray-50">
+    <div class="border-b border-slate-200/80 bg-white/90">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex items-center justify-between h-11">
           <button
@@ -18,7 +18,7 @@
           <button
             v-if="!cartStore.isEmpty"
             @click="showClearModal = true"
-            class="text-sm text-red-600 hover:text-red-700"
+            class="inline-flex min-h-[44px] items-center rounded-lg px-2 text-sm font-medium text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
           >
             {{ t('cart.clear') }}
           </button>
@@ -70,8 +70,8 @@
       </div>
 
       <!-- 空购物车状态 -->
-      <div v-if="cartStore.isEmpty" class="ui-slide-up text-center py-8 sm:py-12">
-        <div class="mx-auto h-24 w-24 text-gray-400 mb-4">
+      <div v-if="cartStore.isEmpty" class="cart-empty-card ui-slide-up rounded-2xl border border-slate-200 bg-white px-5 py-12 text-center shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:py-16">
+        <div class="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-2xl bg-blue-50 text-blue-500">
           <ShoppingCartIcon class="h-full w-full" />
         </div>
         <h3 class="text-lg font-medium text-gray-900 mb-2">
@@ -82,7 +82,7 @@
         </p>
         <router-link
           :to="{ name: 'Home' }"
-          class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 transition-colors ui-hover-lift"
+          class="ui-hover-lift inline-flex min-h-[44px] items-center rounded-xl border border-blue-600 bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
         >
           {{ t('cart.continue') }}
         </router-link>
@@ -97,7 +97,7 @@
               <div
                 v-for="item in cartStore.items"
                 :key="item.id"
-                class="bg-white rounded-lg shadow-sm p-4 sm:p-6 border border-gray-200"
+                class="cart-item-card rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_4px_20px_rgba(15,23,42,0.035)] transition-shadow hover:shadow-[0_10px_28px_rgba(15,23,42,0.07)] sm:p-5"
               >
                 <!-- 失效商品/套餐：已被删除，展示占位并禁选，仅允许移除 -->
                 <div v-if="isItemUnavailable(item)" class="flex items-center justify-between gap-4">
@@ -118,17 +118,18 @@
                     </div>
                   </div>
                   <button
+                    type="button"
                     @click="removeItem(item)"
                     :aria-label="t('cart.remove')"
                     :disabled="updating.has(item.id)"
-                    class="flex-shrink-0 w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-red-600 hover:text-red-700 text-sm disabled:opacity-50"
+                    class="cart-remove-button flex h-11 min-h-[44px] w-11 min-w-[44px] flex-shrink-0 items-center justify-center rounded-lg text-sm text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-40"
                   >
                     <TrashIcon class="h-4 w-4" />
                   </button>
                 </div>
                 <!-- 组合套餐行：图/名/套餐标/组件摘要/数量步进/小计 -->
                 <template v-else-if="item.bundle">
-                <div class="flex items-start gap-3 sm:items-center sm:space-x-4">
+                <div class="cart-item-grid grid grid-cols-[4rem_minmax(0,1fr)_2.75rem] items-start gap-3 sm:grid-cols-[5rem_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4">
                   <!-- 套餐图片 -->
                   <div class="flex-shrink-0">
                     <img
@@ -151,7 +152,7 @@
                     <p class="text-xs sm:text-sm text-gray-500 mt-1 line-clamp-2">
                       {{ bundleItemsSummary(item.bundle) }}
                     </p>
-                    <div class="flex items-center mt-2">
+                    <div class="cart-stock-line mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span class="text-base sm:text-lg font-bold text-blue-600">
                         {{ portalCurrency.formatThb(item.price) }}
                       </span>
@@ -169,14 +170,15 @@
                     </div>
 
                     <!-- 移动端：数量控制和小计 -->
-                    <div class="flex items-center justify-between mt-3 sm:hidden">
-                      <div class="flex items-center space-x-2">
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-3 sm:hidden">
+                      <div class="cart-quantity-group flex items-center gap-1.5">
                         <span class="text-sm text-gray-600">{{ t('product.quantity') }}:</span>
                         <button
-                          @click="decreaseQuantity(item)"
+                          type="button"
+                        @click="decreaseQuantity(item)"
                           :aria-label="t('cart.decreaseQty')"
                           :disabled="item.quantity <= 1 || updating.has(item.id)"
-                          class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center border border-gray-300 rounded-md text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                          class="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <MinusIcon class="h-4 w-4" />
                         </button>
@@ -186,9 +188,11 @@
                         </span>
 
                         <button
-                          @click="increaseQuantity(item)"
+                          type="button"
+                        :aria-label="t('product.quantity') + ' +'"
+                        @click="increaseQuantity(item)"
                           :disabled="(bundleStock(item) != null && item.quantity >= bundleStock(item)) || updating.has(item.id)"
-                          class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center border border-gray-300 rounded-md text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                          class="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <PlusIcon class="h-4 w-4" />
                         </button>
@@ -204,12 +208,13 @@
                   </div>
 
                   <!-- 桌面端：数量操作 -->
-                  <div class="hidden sm:flex items-center space-x-2">
+                  <div class="cart-quantity-group hidden items-center gap-1.5 sm:flex">
                     <button
-                      @click="decreaseQuantity(item)"
+                      type="button"
+                        @click="decreaseQuantity(item)"
                       :aria-label="t('cart.decreaseQty')"
                       :disabled="item.quantity <= 1 || updating.has(item.id)"
-                      class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center border border-gray-300 rounded-md text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <MinusIcon class="h-4 w-4" />
                     </button>
@@ -219,9 +224,11 @@
                     </span>
 
                     <button
-                      @click="increaseQuantity(item)"
+                      type="button"
+                        :aria-label="t('product.quantity') + ' +'"
+                        @click="increaseQuantity(item)"
                       :disabled="(bundleStock(item) != null && item.quantity >= bundleStock(item)) || updating.has(item.id)"
-                      class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center border border-gray-300 rounded-md text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <PlusIcon class="h-4 w-4" />
                     </button>
@@ -233,10 +240,11 @@
                       {{ portalCurrency.formatThb(item.price * item.quantity) }}
                     </span>
                     <button
-                      @click="removeItem(item)"
+                      type="button"
+                    @click="removeItem(item)"
                       :aria-label="t('cart.remove')"
                       :disabled="updating.has(item.id)"
-                      class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-red-600 hover:text-red-700 text-sm disabled:opacity-50"
+                      class="cart-remove-button flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg text-sm text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-40"
                     >
                       <TrashIcon class="h-4 w-4" />
                     </button>
@@ -245,10 +253,11 @@
                   <!-- 移动端：删除按钮 -->
                   <div class="flex-shrink-0 sm:hidden">
                     <button
-                      @click="removeItem(item)"
+                      type="button"
+                    @click="removeItem(item)"
                       :aria-label="t('cart.remove')"
                       :disabled="updating.has(item.id)"
-                      class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-red-600 hover:text-red-700 disabled:opacity-50"
+                      class="cart-remove-button flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-40"
                     >
                       <TrashIcon class="h-5 w-5" />
                     </button>
@@ -269,7 +278,7 @@
                 </template>
                 <template v-else>
                 <!-- 桌面端布局 -->
-                <div class="hidden sm:flex sm:items-center sm:space-x-4">
+                <div class="cart-item-grid hidden sm:grid sm:grid-cols-[5rem_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4">
                   <!-- 商品图片 -->
                   <div class="flex-shrink-0">
                     <img
@@ -287,9 +296,9 @@
                     <p class="text-sm text-gray-500 mt-1 line-clamp-2">
                       {{ item.product.description }}
                     </p>
-                    <div class="flex items-center mt-2">
+                    <div class="cart-stock-line mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                       <!-- 有折扣时显示折扣价格 -->
-                      <div v-if="item.product.discount && item.product.discount > 0" class="flex items-center space-x-2">
+                      <div v-if="item.product.discount && item.product.discount > 0" class="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span class="text-lg font-bold text-red-600">{{ portalCurrency.formatThb(item.price) }}</span>
                         <span class="text-sm text-gray-400 line-through">{{ portalCurrency.formatThb(item.product.price) }}</span>
                         <span class="px-1 py-0.5 text-xs bg-red-100 text-red-600 rounded">{{ item.product.discount }}%</span>
@@ -306,18 +315,21 @@
                             ? 'text-green-600'
                             : 'text-orange-600'"
                       >
-                        {{ t('product.stockCount', { count: item.product.stock }) }}
+                        {{ item.product.stock >= 1 && item.product.stock <= 10
+                          ? t('product.stockRemaining', { stock: item.product.stock })
+                          : t('product.stockCount', { count: item.product.stock }) }}
                       </span>
                     </div>
                   </div>
 
                   <!-- 数量操作 -->
-                  <div class="flex items-center space-x-2">
+                  <div class="cart-quantity-group flex items-center gap-1.5">
                     <button
-                      @click="decreaseQuantity(item)"
+                      type="button"
+                        @click="decreaseQuantity(item)"
                       :aria-label="t('cart.decreaseQty')"
                       :disabled="item.quantity <= 1 || updating.has(item.id)"
-                      class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center border border-gray-300 rounded-md text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <MinusIcon class="h-4 w-4" />
                     </button>
@@ -327,9 +339,11 @@
                     </span>
                     
                     <button
-                      @click="increaseQuantity(item)"
+                      type="button"
+                        :aria-label="t('product.quantity') + ' +'"
+                        @click="increaseQuantity(item)"
                       :disabled="item.quantity >= item.product.stock || updating.has(item.id)"
-                      class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center border border-gray-300 rounded-md text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <PlusIcon class="h-4 w-4" />
                     </button>
@@ -341,10 +355,11 @@
                       {{ portalCurrency.formatThb(item.price * item.quantity) }}
                     </span>
                     <button
-                      @click="removeItem(item)"
+                      type="button"
+                    @click="removeItem(item)"
                       :aria-label="t('cart.remove')"
                       :disabled="updating.has(item.id)"
-                      class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-red-600 hover:text-red-700 text-sm disabled:opacity-50"
+                      class="cart-remove-button flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg text-sm text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-40"
                     >
                       <TrashIcon class="h-4 w-4" />
                     </button>
@@ -354,7 +369,7 @@
                 <!-- 移动端布局 -->
                 <div class="sm:hidden">
                   <!-- 商品基本信息 -->
-                  <div class="flex space-x-3">
+                  <div class="cart-item-grid grid grid-cols-[4rem_minmax(0,1fr)_2.75rem] gap-3">
                     <!-- 商品图片 -->
                     <div class="flex-shrink-0">
                       <img
@@ -369,9 +384,9 @@
                       <h3 class="text-base font-medium text-gray-900 line-clamp-2">
                         {{ item.product.name }}
                       </h3>
-                      <div class="flex items-center mt-1">
+                      <div class="cart-stock-line mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
                         <!-- 有折扣时显示折扣价格 -->
-                        <div v-if="item.product.discount && item.product.discount > 0" class="flex items-center space-x-1">
+                        <div v-if="item.product.discount && item.product.discount > 0" class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                           <span class="text-base font-bold text-red-600">{{ portalCurrency.formatThb(item.price) }}</span>
                           <span class="text-xs text-gray-400 line-through">{{ portalCurrency.formatThb(item.product.price) }}</span>
                           <span class="px-1 py-0.5 text-xs bg-red-100 text-red-600 rounded">{{ item.product.discount }}%</span>
@@ -388,7 +403,9 @@
                               ? 'text-green-600'
                               : 'text-orange-600'"
                         >
-                          {{ t('product.stockCount', { count: item.product.stock }) }}
+                          {{ item.product.stock >= 1 && item.product.stock <= 10
+                          ? t('product.stockRemaining', { stock: item.product.stock })
+                          : t('product.stockCount', { count: item.product.stock }) }}
                         </span>
                       </div>
                     </div>
@@ -396,10 +413,11 @@
                     <!-- 删除按钮 -->
                     <div class="flex-shrink-0">
                       <button
-                        @click="removeItem(item)"
+                        type="button"
+                    @click="removeItem(item)"
                         :aria-label="t('cart.remove')"
                         :disabled="updating.has(item.id)"
-                        class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-red-600 hover:text-red-700 disabled:opacity-50"
+                        class="cart-remove-button flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-40"
                       >
                         <TrashIcon class="h-5 w-5" />
                       </button>
@@ -407,15 +425,16 @@
                   </div>
 
                   <!-- 数量控制和小计 -->
-                  <div class="flex items-center justify-between mt-4">
+                  <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                     <!-- 数量操作 -->
-                    <div class="flex items-center space-x-2">
+                    <div class="cart-quantity-group flex items-center gap-1.5">
                       <span class="text-sm text-gray-600">{{ t('product.quantity') }}:</span>
                       <button
+                        type="button"
                         @click="decreaseQuantity(item)"
                         :aria-label="t('cart.decreaseQty')"
                         :disabled="item.quantity <= 1 || updating.has(item.id)"
-                        class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center border border-gray-300 rounded-md text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                        class="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <MinusIcon class="h-4 w-4" />
                       </button>
@@ -425,9 +444,11 @@
                       </span>
                       
                       <button
+                        type="button"
+                        :aria-label="t('product.quantity') + ' +'"
                         @click="increaseQuantity(item)"
                         :disabled="item.quantity >= item.product.stock || updating.has(item.id)"
-                        class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center border border-gray-300 rounded-md text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                        class="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <PlusIcon class="h-4 w-4" />
                       </button>
@@ -461,8 +482,8 @@
         </div>
 
         <!-- 订单摘要区域 -->
-        <div class="mt-8 lg:mt-0 rounded-lg bg-white shadow-sm border border-gray-200 px-4 py-6 sm:p-6 lg:col-span-5 lg:p-8">
-          <h2 class="text-lg font-medium text-gray-900">{{ t('order.summary') }}</h2>
+        <div class="cart-summary-card mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.05)] sm:p-6 lg:sticky lg:top-20 lg:col-span-5 lg:mt-0">
+          <h2 class="text-xl font-semibold tracking-tight text-slate-950">{{ t('order.summary') }}</h2>
 
           <div class="mt-6 space-y-4">
             <!-- 商品明细 -->
@@ -481,9 +502,9 @@
               <dd class="text-sm font-medium text-gray-900">{{ t('common.free') }}</dd>
             </div>
 
-            <div class="border-t border-gray-200 pt-4 flex items-center justify-between">
-              <dt class="text-lg font-medium text-gray-900">{{ t('cart.total') }}</dt>
-              <dd class="text-lg font-bold text-blue-600">{{ portalCurrency.formatThb(cartStore.totalAmount) }}</dd>
+            <div class="mt-2 flex items-start justify-between gap-3 rounded-xl bg-blue-50/70 px-4 py-4">
+              <dt class="shrink-0 text-base font-semibold text-slate-900">{{ t('cart.total') }}</dt>
+              <dd class="min-w-0 text-right text-xl font-bold tracking-tight text-blue-700 tabular-nums [overflow-wrap:anywhere] sm:text-2xl">{{ portalCurrency.formatThb(cartStore.totalAmount) }}</dd>
             </div>
           </div>
 
@@ -492,17 +513,17 @@
             <button
               @click="goToCheckout"
               :disabled="cartStore.isEmpty || hasStockIssues || hasUnavailableItems || stockCheckError"
-              class="w-full bg-blue-600 border border-transparent rounded-md shadow-sm py-3 px-4 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="min-h-[48px] w-full rounded-xl border border-blue-600 bg-blue-600 px-4 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {{ hasUnavailableItems ? t('cart.productUnavailable') : hasStockIssues ? t('cart.stockIssue') : stockCheckError ? t('cart.stockCheckFailed') : t('cart.checkout') }}
             </button>
           </div>
 
           <!-- 继续购物 -->
-          <div class="mt-6 text-center">
+          <div class="mt-4 text-center">
             <router-link
               :to="{ name: 'Home' }"
-              class="text-sm font-medium text-blue-600 hover:text-blue-500"
+              class="inline-flex min-h-[44px] items-center justify-center rounded-lg px-3 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {{ t('cart.continue') }}
               <span aria-hidden="true"> &rarr;</span>
@@ -925,5 +946,29 @@ onMounted(async () => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.cart-item-grid > *,
+.cart-item-card {
+  min-width: 0;
+}
+
+.cart-stock-line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cart-quantity-group {
+  flex-shrink: 0;
+}
+
+.cart-quantity-group > span[aria-hidden='true'] {
+  min-width: 2rem;
+}
+
+@media (max-width: 639px) {
+  .cart-summary-card {
+    position: static;
+  }
 }
 </style>

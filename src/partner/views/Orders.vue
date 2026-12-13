@@ -1,12 +1,13 @@
 <template>
   <div class="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
-    <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h1 class="text-lg sm:text-xl font-semibold text-gray-900">{{ t('orders.title') }}</h1>
+    <header class="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary-600">{{ t('nav.brand') }}</p>
+        <h1 class="mt-1 text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">{{ t('orders.title') }}</h1>
       </div>
       <button
         type="button"
-        class="touch-manipulation min-h-[44px] px-4 rounded-lg border border-gray-200 bg-white text-sm font-medium hover:bg-gray-50"
+        class="min-h-[44px] rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 shadow-sm touch-manipulation hover:bg-gray-50 disabled:opacity-50"
         :disabled="loading || loadingMore"
         @click="refreshSameRange"
       >
@@ -15,33 +16,33 @@
     </header>
 
     <!-- 下单日期筛选 -->
-    <section class="mb-4 rounded-xl border border-gray-100 bg-white p-3 sm:p-4 shadow-soft">
-      <p class="text-xs font-medium text-gray-600 mb-2">{{ t('orders.dateRangeLabel') }}</p>
+    <section class="partner-card mb-5 rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-soft sm:p-4">
+      <p class="mb-3 text-xs font-semibold text-gray-700">{{ t('orders.dateRangeLabel') }}</p>
       <div
-        class="flex flex-nowrap items-end gap-2 min-w-0 overflow-x-auto pb-0.5 [-webkit-overflow-scrolling:touch]"
+        class="grid min-w-0 grid-cols-2 items-end gap-x-3 gap-y-3 sm:flex sm:flex-nowrap sm:gap-2 sm:overflow-x-auto sm:pb-0.5 sm:[-webkit-overflow-scrolling:touch]"
       >
-        <div class="min-w-0 flex-[1_1_0%]">
-          <label class="block text-[11px] text-gray-500 mb-1 truncate">{{ t('orders.dateFrom') }}</label>
+        <div class="min-w-0 sm:flex-[1_1_0%]">
+          <label class="mb-1.5 block truncate text-xs font-medium text-gray-500">{{ t('orders.dateFrom') }}</label>
           <input
             v-model="filterFrom"
             type="date"
-            class="w-full max-w-full min-w-0 rounded-lg border border-gray-200 min-h-[44px] px-2 sm:px-3 text-base touch-manipulation box-border"
+            class="box-border min-h-[44px] w-full min-w-0 max-w-full rounded-xl border border-gray-200 bg-white px-2.5 text-base shadow-sm touch-manipulation focus:border-primary-500 focus:ring-primary-500 sm:px-3"
           />
         </div>
-        <div class="min-w-0 flex-[1_1_0%]">
-          <label class="block text-[11px] text-gray-500 mb-1 truncate">{{ t('orders.dateTo') }}</label>
+        <div class="min-w-0 sm:flex-[1_1_0%]">
+          <label class="mb-1.5 block truncate text-xs font-medium text-gray-500">{{ t('orders.dateTo') }}</label>
           <input
             v-model="filterTo"
             type="date"
-            class="w-full max-w-full min-w-0 rounded-lg border border-gray-200 min-h-[44px] px-2 sm:px-3 text-base touch-manipulation box-border"
+            class="box-border min-h-[44px] w-full min-w-0 max-w-full rounded-xl border border-gray-200 bg-white px-2.5 text-base shadow-sm touch-manipulation focus:border-primary-500 focus:ring-primary-500 sm:px-3"
           />
         </div>
-        <div class="min-w-0 flex-[1_1_0%]">
-          <label class="block text-[11px] text-gray-500 mb-1 truncate">{{ t('orders.statusLabel') }}</label>
+        <div class="col-span-2 min-w-0 sm:col-span-1 sm:flex-[1_1_0%]">
+          <label class="mb-1.5 block truncate text-xs font-medium text-gray-500">{{ t('orders.statusLabel') }}</label>
           <select
             v-model="filterStatus"
             :aria-label="t('orders.statusLabel')"
-            class="w-full max-w-full min-w-0 rounded-lg border border-gray-200 min-h-[44px] px-2 sm:px-3 text-base touch-manipulation box-border bg-white"
+            class="box-border min-h-[44px] w-full min-w-0 max-w-full rounded-xl border border-gray-200 bg-white px-2.5 text-base shadow-sm touch-manipulation focus:border-primary-500 focus:ring-primary-500 sm:px-3"
           >
             <option value="">{{ t('orders.statusAll') }}</option>
             <option
@@ -51,14 +52,25 @@
             >{{ t(`orders.status.${st}`) }}</option>
           </select>
         </div>
-        <button
-          type="button"
-          class="shrink-0 touch-manipulation min-h-[44px] px-3 sm:px-4 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 disabled:opacity-50 whitespace-nowrap"
-          :disabled="loading || loadingMore"
-          @click="applyFilters"
-        >
-          {{ t('orders.applyFilter') }}
-        </button>
+        <div class="col-span-2 grid min-w-0 grid-cols-2 gap-2 sm:col-span-1 sm:flex sm:shrink-0">
+          <button
+            type="button"
+            class="min-h-[44px] w-full min-w-0 shrink-0 whitespace-nowrap rounded-xl bg-primary-600 px-3 text-sm font-semibold text-white shadow-sm touch-manipulation hover:bg-primary-700 disabled:opacity-50 sm:w-auto sm:px-4"
+            :disabled="loading || loadingMore"
+            @click="applyFilters"
+          >
+            {{ t('orders.applyFilter') }}
+          </button>
+          <button
+            type="button"
+            data-testid="partner-orders-reset"
+            class="min-h-[44px] w-full min-w-0 shrink-0 whitespace-nowrap rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-700 shadow-sm touch-manipulation hover:bg-gray-50 focus-visible:outline-primary-500 disabled:opacity-50 sm:w-auto sm:px-4"
+            :disabled="loading || loadingMore"
+            @click="resetFilters"
+          >
+            {{ t('orders.reset') }}
+          </button>
+        </div>
       </div>
     </section>
 
@@ -81,85 +93,101 @@
       <li
         v-for="order in rows"
         :key="order.id"
-        class="rounded-xl bg-white border border-gray-100 shadow-soft overflow-hidden"
+        class="partner-card partner-order-card overflow-hidden rounded-xl border border-gray-200/80 bg-white shadow-soft"
       >
         <details class="group">
           <summary
-            class="list-none cursor-pointer touch-manipulation p-4 flex items-center gap-3 [&::-webkit-details-marker]:hidden"
+            class="cursor-pointer list-none touch-manipulation p-4 transition-colors hover:bg-gray-50/60 focus-visible:outline-primary-500 sm:p-5 [&::-webkit-details-marker]:hidden"
           >
-            <div class="flex-1 min-w-0 space-y-2">
-              <p class="font-mono text-[13px] sm:text-sm text-gray-900 break-all">{{ order.order_no }}</p>
-              <p class="text-xs text-gray-600 whitespace-pre-wrap">
-                <span class="font-medium text-gray-500">{{ t('orders.placedAt') }}：</span>{{ formatDt(order.created_at) }}
-              </p>
-              <p v-if="order.delivery_address" class="text-xs text-gray-600 whitespace-pre-wrap">
-                <span class="font-medium text-gray-500">{{ t('orders.delivery') }}：</span>{{ order.delivery_address }}
-              </p>
-              <!--
-                备注（第 46 轮）：合作方下单时写的备注，**两端都看不见**
-                （管理端没有这列、这边也没显示）→ 备注等于没写。
-              -->
-              <p v-if="order.notes" class="text-xs text-gray-600 whitespace-pre-wrap">
-                <span class="font-medium text-gray-500">{{ t('orders.notes') }}：</span>{{ order.notes }}
-              </p>
-            </div>
-            <div class="text-right shrink-0 max-w-[40%]">
-              <p class="text-base font-semibold text-primary-700 tabular-nums">฿{{ money(order.total_amount_thb) }}</p>
+            <div class="flex min-w-0 items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">{{ t('orders.orderNumber') }}</p>
+                <p class="mt-1 break-all font-mono text-sm font-semibold leading-relaxed text-gray-900 sm:text-[15px]">{{ order.order_no }}</p>
+              </div>
               <span
-                class="mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium"
+                class="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold leading-5 ring-1 ring-inset ring-black/5"
                 :class="statusClass(order.status)"
               >
                 {{ statusLabel(order.status) }}
               </span>
-              <button
-                v-if="order.status === 'pending_payment'"
-                type="button"
-                class="mt-2 touch-manipulation block w-full rounded-lg bg-green-600 px-3 py-2 text-xs font-semibold text-white hover:bg-green-700"
-                @click.prevent.stop="openPayForOrder(order)"
-              >
-                {{ t('orders.goPay') }}
-              </button>
-              <!-- 再来一单：合作方是定期补货，上次订的货往往还是那些 -->
-              <button
-                type="button"
-                :disabled="reorderingId === order.id"
-                class="mt-2 touch-manipulation block w-full rounded-lg border border-primary-600 px-3 py-2 min-h-[44px] text-xs font-semibold text-primary-700 hover:bg-primary-50 disabled:opacity-50"
-                @click.prevent.stop="reorder(order)"
-              >
-                {{ reorderingId === order.id ? t('orders.reordering') : t('orders.reorder') }}
-              </button>
             </div>
-            <ChevronDownIcon class="w-5 h-5 text-gray-400 shrink-0 transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
+
+            <div class="mt-4 flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-medium text-gray-400">{{ t('orders.placedAt') }}</p>
+                <p class="mt-1 text-sm leading-relaxed text-gray-600 [overflow-wrap:anywhere]">{{ formatDt(order.created_at) }}</p>
+              </div>
+              <p class="max-w-full text-right text-xl font-bold tracking-tight text-primary-700 tabular-nums sm:text-2xl [overflow-wrap:anywhere]">฿{{ money(order.total_amount_thb) }}</p>
+            </div>
+
+            <div class="mt-4 flex flex-col gap-2 border-t border-gray-100 pt-3 sm:flex-row sm:items-center">
+              <div class="flex min-w-0 flex-1 flex-wrap gap-2">
+                <button
+                  v-if="order.status === 'pending_payment'"
+                  type="button"
+                  class="min-h-[44px] min-w-0 flex-1 rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold leading-snug text-white shadow-sm touch-manipulation hover:bg-primary-700 sm:flex-none"
+                  @click.prevent.stop="openPayForOrder(order)"
+                >
+                  {{ t('orders.goPay') }}
+                </button>
+                <!-- 再来一单：合作方是定期补货，上次订的货往往还是那些 -->
+                <button
+                  type="button"
+                  :disabled="reorderingId === order.id"
+                  class="min-h-[44px] min-w-0 flex-1 rounded-xl border border-primary-200 bg-white px-4 py-2 text-sm font-semibold leading-snug text-primary-700 touch-manipulation hover:bg-primary-50 disabled:opacity-50 sm:flex-none"
+                  @click.prevent.stop="reorder(order)"
+                >
+                  {{ reorderingId === order.id ? t('orders.reordering') : t('orders.reorder') }}
+                </button>
+              </div>
+              <span class="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-primary-200 bg-white px-4 py-2 text-sm font-semibold text-primary-700 sm:ml-auto sm:w-auto">
+                <span class="group-open:hidden">{{ t('orders.viewDetails') }}</span>
+                <span class="hidden group-open:inline">{{ t('orders.hideDetails') }}</span>
+                <ChevronDownIcon class="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
+              </span>
+            </div>
           </summary>
-          <div class="px-4 pb-4 border-t border-gray-50 bg-gray-50/70">
-            <ul class="divide-y divide-gray-100 rounded-lg mt-3 bg-white ring-1 ring-gray-100">
-              <li v-for="it in order.items || []" :key="it.id" class="p-3 sm:p-4 flex gap-3 text-sm">
-                <div class="shrink-0 w-14 h-14 rounded-lg bg-gray-100 overflow-hidden ring-1 ring-gray-100">
+          <div class="border-t border-gray-100 bg-gray-50/70 px-3 py-4 sm:px-4">
+            <div v-if="order.delivery_address || order.notes" class="mb-3 space-y-2 rounded-xl border border-gray-100 bg-white px-3.5 py-3">
+              <!--
+                备注（第 46 轮）：合作方下单时写的备注，**两端都看不见**
+                （管理端没有这列、这边也没显示）→ 备注等于没写。
+              -->
+              <p v-if="order.delivery_address" class="whitespace-pre-wrap text-xs leading-relaxed text-gray-600 [overflow-wrap:anywhere]">
+                <span class="font-semibold text-gray-700">{{ t('orders.delivery') }}：</span>{{ order.delivery_address }}
+              </p>
+              <p v-if="order.notes" class="whitespace-pre-wrap text-xs leading-relaxed text-gray-600 [overflow-wrap:anywhere]">
+                <span class="font-semibold text-gray-700">{{ t('orders.notes') }}：</span>{{ order.notes }}
+              </p>
+            </div>
+            <ul class="divide-y divide-gray-100 overflow-hidden rounded-xl bg-white ring-1 ring-gray-200/70">
+              <li v-for="it in order.items || []" :key="it.id" class="flex gap-3 p-3 text-sm sm:p-4">
+                <div class="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-gray-100 ring-1 ring-gray-100">
                   <img
                     v-if="itemImg(it)"
                     :src="itemImg(it)"
                     :srcset="imageSrcSet(itemImg(it))"
                     alt=""
-                    class="w-full h-full object-cover"
+                    class="h-full w-full object-cover"
                     loading="lazy"
                   />
                 </div>
-                <div class="min-w-0 flex-1 flex flex-col xs:flex-row xs:justify-between gap-2">
+                <div class="flex min-w-0 flex-1 flex-col gap-2 xs:flex-row xs:justify-between">
                   <div class="min-w-0 flex-1">
-                    <p class="font-medium text-gray-900 line-clamp-2">
+                    <p class="line-clamp-2 font-medium leading-snug text-gray-900 [overflow-wrap:anywhere]">
                       {{ it.product_name_snapshot || `${t('orders.unnamedProduct')} #${it.product_id}` }}
                     </p>
-                    <p class="text-xs text-gray-500 mt-0.5">{{ t('orders.sku') }} {{ it.product_id }}</p>
+                    <p class="mt-1 text-xs text-gray-500">{{ t('orders.sku') }} {{ it.product_id }}</p>
                   </div>
-                  <div class="text-left xs:text-right shrink-0 text-gray-700">
-                    <p>
+                  <div class="shrink-0 text-left leading-relaxed text-gray-700 xs:text-right">
+                    <p class="[overflow-wrap:anywhere]">
                       × {{ it.quantity }} · ฿{{ money(it.unit_price_thb) }}{{ t('orders.unit') }}
                     </p>
-                    <p class="font-semibold text-gray-900">{{ t('orders.subtotal') }} ฿{{ money(it.line_total_thb) }}</p>
+                    <p class="font-semibold text-gray-900 [overflow-wrap:anywhere]">{{ t('orders.subtotal') }} ฿{{ money(it.line_total_thb) }}</p>
                   </div>
                 </div>
               </li>
-              <li v-if="!(order.items && order.items.length)" class="p-6 text-center text-gray-400 text-sm">
+              <li v-if="!(order.items && order.items.length)" class="p-6 text-center text-sm text-gray-400">
                 {{ t('orders.noItems') }}
               </li>
             </ul>
@@ -172,14 +200,18 @@
       v-if="rows.length && hasMore"
       ref="sentinelRef"
       data-testid="partner-order-sentinel"
-      class="flex justify-center py-4"
+      class="flex min-h-[52px] justify-center px-3 py-4"
+      aria-live="polite"
     >
-      <span v-if="loadingMore" class="text-sm text-gray-500">{{ t('orders.loadingMore') }}</span>
+      <span v-if="loadingMore" class="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-medium text-gray-500" role="status">
+        <span class="h-4 w-4 animate-spin rounded-full border-2 border-primary-200 border-t-primary-600" aria-hidden="true" />
+        {{ t('orders.loadingMore') }}
+      </span>
       <button
         v-else
         type="button"
         data-testid="partner-load-more"
-        class="min-h-[44px] px-5 rounded-lg border border-primary-200 bg-white text-primary-700 font-medium touch-manipulation"
+        class="min-h-[44px] w-full max-w-xs rounded-xl border border-primary-200 bg-white px-5 py-2.5 text-sm font-semibold text-primary-700 shadow-sm touch-manipulation hover:border-primary-300 hover:bg-primary-50"
         @click="loadNextPage"
       >
         {{ t('orders.loadMore') }}
@@ -580,6 +612,14 @@ function applyFilters () {
 }
 
 function refreshSameRange () {
+  loadFirstPage()
+}
+
+function resetFilters () {
+  const d = defaultUtcRangeStrings()
+  filterFrom.value = d.from
+  filterTo.value = d.to
+  filterStatus.value = ''
   loadFirstPage()
 }
 

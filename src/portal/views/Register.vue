@@ -1,23 +1,28 @@
 <template>
-  <div class="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-    <div class="ui-slide-up sm:mx-auto sm:w-full sm:max-w-md">
-      <h2 class="mt-6 text-center text-3xl font-extrabold text-gray-900">
+  <div class="auth-page flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+    <div class="auth-brand ui-slide-up mx-auto w-full max-w-md">
+      <div class="flex justify-center">
+        <div class="ui-scale-in flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-[0_8px_24px_rgba(37,99,235,0.2)]">
+          <UserPlusIcon class="h-7 w-7" aria-hidden="true" />
+        </div>
+      </div>
+      <h1 class="mt-5 text-center text-3xl font-bold tracking-tight text-slate-950">
         {{ t('user.createAccount') }}
-      </h2>
-      <p class="mt-2 text-center text-sm text-gray-600">
+      </h1>
+      <p class="auth-auxiliary mt-2 text-center text-sm leading-6 text-slate-600">
         {{ t('common.or') }}
-        <router-link to="/login" class="inline-block py-2 -my-2 font-medium text-blue-600 hover:text-blue-500 transition-colors">
+        <router-link to="/login" class="mx-1 inline-flex min-h-[44px] items-center rounded-lg px-1 font-semibold text-blue-700 transition-colors hover:text-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
           {{ t('user.loginExistingAccount') }}
         </router-link>
       </p>
     </div>
 
-    <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md ui-slide-up" style="--ui-delay: 80ms">
-      <div class="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
+    <div class="ui-slide-up mx-auto mt-6 w-full max-w-md" style="--ui-delay: 80ms">
+      <div class="auth-card rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-[0_12px_40px_rgba(15,23,42,0.06)] sm:px-8 sm:py-8">
         <form @submit.prevent="handleSubmit" class="space-y-6">
           <!-- 昵称 -->
           <div>
-            <label for="nickname" class="block text-sm font-medium text-gray-700">
+            <label for="nickname" class="auth-label block text-sm font-medium text-slate-700">
               {{ t('user.nickname') }} <span class="text-red-500">*</span>
             </label>
             <div class="mt-1">
@@ -27,7 +32,7 @@
                 type="text"
                 required
                 maxlength="50"
-                class="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                class="auth-input ui-input-focus block h-11 min-h-[44px] w-full appearance-none rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 placeholder-slate-400 focus:outline-none sm:text-sm"
                 :class="{ 'border-red-300': errors.nickname }"
                 :aria-invalid="!!errors.nickname"
                 :aria-describedby="errors.nickname ? 'register-nickname-error' : undefined"
@@ -39,7 +44,7 @@
 
           <!-- 国家和手机号 -->
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">
+            <label class="auth-label mb-1.5 block text-sm font-medium text-slate-700">
               {{ t('user.phone') }} <span class="text-red-500">*</span>
             </label>
             <div class="flex flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-3">
@@ -58,7 +63,7 @@
                   type="tel"
                   required
                   :maxlength="currentCountry?.phoneLengthMax || 11"
-                  class="block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  class="auth-input ui-input-focus block h-11 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-base leading-5 text-slate-900 placeholder-slate-400 focus:outline-none sm:text-sm"
                   :class="{ 'border-red-300': errors.phone }"
                   :aria-invalid="!!errors.phone"
                   :aria-describedby="errors.phone ? 'register-phone-error' : undefined"
@@ -67,14 +72,14 @@
                 <p v-if="errors.phone" id="register-phone-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.phone }}</p>
               </div>
             </div>
-            <p v-if="currentCountry" class="mt-1 text-xs text-gray-500">
+            <p v-if="currentCountry" class="auth-hint mt-1.5 text-xs leading-relaxed text-slate-500">
               {{ t('user.phoneRequirement', { country: currentCountry.name, length: currentCountry.phoneLengthText }) }}
             </p>
           </div>
 
           <!-- 邮箱 -->
           <div>
-            <label for="email" class="block text-sm font-medium text-gray-700">
+            <label for="email" class="auth-label block text-sm font-medium text-slate-700">
               {{ t('user.email') }}（{{ t('common.optional') }}）
             </label>
             <div class="mt-1">
@@ -82,7 +87,7 @@
                 id="email"
                 v-model="form.email"
                 type="email"
-                class="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                class="auth-input ui-input-focus block h-11 min-h-[44px] w-full appearance-none rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 placeholder-slate-400 focus:outline-none sm:text-sm"
                 :class="{ 'border-red-300': errors.email }"
                 :aria-invalid="!!errors.email"
                 :aria-describedby="errors.email ? 'register-email-error' : undefined"
@@ -94,50 +99,76 @@
 
           <!-- 密码 -->
           <div>
-            <label for="password" class="block text-sm font-medium text-gray-700">
+            <label for="password" class="auth-label block text-sm font-medium text-slate-700">
               {{ t('user.password') }} <span class="text-red-500">*</span>
             </label>
-            <p class="mt-1 text-xs text-gray-500 leading-snug">{{ t('validation.passwordPolicyHint') }}</p>
+            <p class="auth-hint mt-1.5 text-xs leading-relaxed text-slate-500">{{ t('validation.passwordPolicyHint') }}</p>
             <div class="mt-1">
-              <input
-                id="password"
-                v-model="form.password"
-                type="password"
-                required
-                class="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                :class="{ 'border-red-300': errors.password }"
-                :aria-invalid="!!errors.password"
-                :aria-describedby="errors.password ? 'register-password-error' : undefined"
-                :placeholder="t('user.passwordPlaceholder')"
-              >
+              <div class="relative">
+                <input
+                  id="password"
+                  v-model="form.password"
+                  :type="showPassword ? 'text' : 'password'"
+                  required
+                  autocomplete="new-password"
+                  class="auth-input ui-input-focus block h-11 min-h-[44px] w-full appearance-none rounded-lg border border-slate-300 px-3 py-2 pr-12 text-base text-slate-900 placeholder-slate-400 focus:outline-none sm:text-sm"
+                  :class="{ 'border-red-300': errors.password }"
+                  :aria-invalid="!!errors.password"
+                  :aria-describedby="errors.password ? 'register-password-error' : undefined"
+                  :placeholder="t('user.passwordPlaceholder')"
+                >
+                <button
+                  type="button"
+                  aria-controls="password"
+                  class="absolute inset-y-0 right-0 flex min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-r-lg text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                  :aria-label="showPassword ? t('user.hidePassword') : t('user.showPassword')"
+                  @click="showPassword = !showPassword"
+                >
+                  <EyeIcon v-if="!showPassword" class="h-5 w-5 text-current" aria-hidden="true" />
+                  <EyeSlashIcon v-else class="h-5 w-5 text-current" aria-hidden="true" />
+                </button>
+              </div>
               <p v-if="errors.password" id="register-password-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.password }}</p>
             </div>
           </div>
 
           <!-- 确认密码 -->
           <div>
-            <label for="confirmPassword" class="block text-sm font-medium text-gray-700">
+            <label for="confirmPassword" class="auth-label block text-sm font-medium text-slate-700">
               {{ t('user.confirmPassword') }} <span class="text-red-500">*</span>
             </label>
             <div class="mt-1">
-              <input
-                id="confirmPassword"
-                v-model="form.confirmPassword"
-                type="password"
-                required
-                class="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                :class="{ 'border-red-300': errors.confirmPassword }"
-                :aria-invalid="!!errors.confirmPassword"
-                :aria-describedby="errors.confirmPassword ? 'register-confirm-error' : undefined"
-                :placeholder="t('user.confirmPasswordPlaceholder')"
-              >
+              <div class="relative">
+                <input
+                  id="confirmPassword"
+                  v-model="form.confirmPassword"
+                  :type="showConfirmPassword ? 'text' : 'password'"
+                  required
+                  autocomplete="new-password"
+                  class="auth-input ui-input-focus block h-11 min-h-[44px] w-full appearance-none rounded-lg border border-slate-300 px-3 py-2 pr-12 text-base text-slate-900 placeholder-slate-400 focus:outline-none sm:text-sm"
+                  :class="{ 'border-red-300': errors.confirmPassword }"
+                  :aria-invalid="!!errors.confirmPassword"
+                  :aria-describedby="errors.confirmPassword ? 'register-confirm-error' : undefined"
+                  :placeholder="t('user.confirmPasswordPlaceholder')"
+                >
+                <button
+                  type="button"
+                  aria-controls="confirmPassword"
+                  class="absolute inset-y-0 right-0 flex min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-r-lg text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                  :aria-label="showConfirmPassword ? t('user.hidePassword') : t('user.showPassword')"
+                  @click="showConfirmPassword = !showConfirmPassword"
+                >
+                  <EyeIcon v-if="!showConfirmPassword" class="h-5 w-5 text-current" aria-hidden="true" />
+                  <EyeSlashIcon v-else class="h-5 w-5 text-current" aria-hidden="true" />
+                </button>
+              </div>
               <p v-if="errors.confirmPassword" id="register-confirm-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.confirmPassword }}</p>
             </div>
           </div>
 
           <!-- 推荐码 -->
           <div>
-            <label for="referralCode" class="block text-sm font-medium text-gray-700">
+            <label for="referralCode" class="auth-label block text-sm font-medium text-slate-700">
               {{ t('referral.code') }}
             </label>
             <div class="mt-1">
@@ -145,10 +176,10 @@
                 id="referralCode"
                 v-model="form.referralCode"
                 type="text"
-                class="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                class="auth-input ui-input-focus block h-11 min-h-[44px] w-full appearance-none rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 placeholder-slate-400 focus:outline-none sm:text-sm"
                 :placeholder="t('referral.placeholder')"
               >
-              <p class="mt-1 text-xs text-gray-500">{{ t('referral.hint') }}</p>
+              <p class="auth-hint mt-1.5 text-xs leading-relaxed text-slate-500">{{ t('referral.hint') }}</p>
             </div>
           </div>
 
@@ -162,7 +193,7 @@
             这不是形式主义：泰国的含尼古丁产品销售有 20 岁年龄限制，
             而本项目的主力品类正是这类商品。
           -->
-          <div class="space-y-2">
+          <div class="auth-consent space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
             <!--
               第 74 轮：44px 热区**只包住勾选框本身**，文字/链接移出 label。
               原来整块内容包在 <label> 里 → 点任何文字都会切换勾选，
@@ -195,9 +226,9 @@
               </label>
               <span class="min-w-0">
                 {{ t('consent.termsLabel') }}
-                <router-link to="/terms" class="inline-flex items-center min-h-[32px] text-blue-600 underline hover:text-blue-700">{{ t('consent.termsLink') }}</router-link> ·
-                <router-link to="/returns" class="inline-flex items-center min-h-[32px] text-blue-600 underline hover:text-blue-700">{{ t('consent.returnsLink') }}</router-link> ·
-                <router-link to="/privacy" class="inline-flex items-center min-h-[32px] text-blue-600 underline hover:text-blue-700">{{ t('consent.privacyLink') }}</router-link>
+                <router-link to="/terms" class="inline-flex min-h-[44px] items-center rounded px-0.5 text-blue-700 underline underline-offset-2 hover:text-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">{{ t('consent.termsLink') }}</router-link> ·
+                <router-link to="/returns" class="inline-flex min-h-[44px] items-center rounded px-0.5 text-blue-700 underline underline-offset-2 hover:text-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">{{ t('consent.returnsLink') }}</router-link> ·
+                <router-link to="/privacy" class="inline-flex min-h-[44px] items-center rounded px-0.5 text-blue-700 underline underline-offset-2 hover:text-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">{{ t('consent.privacyLink') }}</router-link>
                 <span class="block mt-0.5 text-xs text-gray-500">{{ t('consent.identityNotice') }}</span>
               </span>
             </div>
@@ -209,7 +240,7 @@
             <button
               type="submit"
               :disabled="isSubmitting"
-              class="ui-btn-ripple group relative w-full flex justify-center py-2 px-4 min-h-[44px] border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              class="auth-primary-button ui-btn-ripple group relative flex min-h-[48px] w-full items-center justify-center rounded-xl border border-blue-600 bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ArrowPathIcon v-if="isSubmitting" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" aria-hidden="true" />
               {{ isSubmitting ? t('common.loading') : t('user.createAccount') }}
@@ -223,7 +254,7 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue'
-import { ArrowPathIcon } from '@heroicons/vue/24/outline'
+import { ArrowPathIcon, EyeIcon, EyeSlashIcon, UserPlusIcon } from '@heroicons/vue/24/outline'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { userAPI } from '../api/users.js'
@@ -259,6 +290,8 @@ const errors = ref({})
 
 // 状态
 const isSubmitting = ref(false)
+const showPassword = ref(false)
+const showConfirmPassword = ref(false)
 
 // 计算属性：当前选中的国家信息
 const currentCountry = computed(() => {
@@ -404,5 +437,16 @@ const handleSubmit = async () => {
 </script>
 
 <style scoped>
-/* 基础样式 */
+.auth-input {
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.auth-input:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgb(59 130 246 / 0.14);
+}
+
+.auth-consent {
+  overflow-wrap: anywhere;
+}
 </style>

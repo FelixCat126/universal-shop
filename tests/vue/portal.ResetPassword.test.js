@@ -43,7 +43,9 @@ const i18n = createI18n({
         passwordPolicyHint: '至少 8 位，含字母与数字',
         saveNewPassword: '保存新密码',
         backToLogin: '返回登录',
-        resetPasswordFailed: '重置密码失败，请稍后再试'
+        resetPasswordFailed: '重置密码失败，请稍后再试',
+        showPassword: '显示密码',
+        hidePassword: '隐藏密码'
       },
       common: { loading: '加载中...', submitting: '提交中...' },
       validation: { passwordPolicyHint: '至少 8 位，含字母与数字', confirmPasswordRequired: '请确认密码' }
@@ -109,4 +111,34 @@ describe('VC.views.ResetPassword', () => {
     await flushPromises();
     expect(push).toHaveBeenCalledWith('/portal/login?reset=1');
   });
+
+  it('R201 两个新密码框保留 autocomplete，并有独立 44px 动态 label 显隐按钮', async () => {
+    api.get.mockResolvedValue({ data: { success: true, data: { valid: true } } })
+    const w = mountRP()
+    await flushPromises()
+    const password = w.get('#new-password')
+    const confirm = w.get('#confirm-password')
+    const passwordToggle = w.get('button[aria-controls="new-password"]')
+    const confirmToggle = w.get('button[aria-controls="confirm-password"]')
+
+    expect(password.attributes('autocomplete')).toBe('new-password')
+    expect(confirm.attributes('autocomplete')).toBe('new-password')
+    expect(password.attributes('type')).toBe('password')
+    expect(confirm.attributes('type')).toBe('password')
+    for (const toggle of [passwordToggle, confirmToggle]) {
+      expect(toggle.attributes('type')).toBe('button')
+      expect(toggle.attributes('aria-label')).toBe('显示密码')
+      expect(toggle.classes()).toEqual(expect.arrayContaining(['min-h-[44px]', 'w-11', 'min-w-[44px]']))
+    }
+
+    await passwordToggle.trigger('click')
+    expect(password.attributes('type')).toBe('text')
+    expect(passwordToggle.attributes('aria-label')).toBe('隐藏密码')
+    expect(confirm.attributes('type')).toBe('password')
+
+    await confirmToggle.trigger('click')
+    expect(confirm.attributes('type')).toBe('text')
+    expect(confirmToggle.attributes('aria-label')).toBe('隐藏密码')
+    w.unmount()
+  })
 });

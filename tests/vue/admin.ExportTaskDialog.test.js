@@ -22,7 +22,15 @@ const i18n = createI18n({
       exportTasks: {
         submit: 'Create export',
         colStatus: 'Status',
-        colKeyword: 'Keyword'
+        colKeyword: 'Keyword',
+        noFilters: 'No filters'
+      },
+      orders: {
+        statusOptions: {
+          paid: 'Paid',
+          shipping: 'In Transit',
+          shipped: 'Shipped'
+        }
       }
     }
   }
@@ -51,11 +59,27 @@ const stubs = {
     props: ['title'],
     template: '<div>{{ title }}</div>'
   },
-  'el-table': { template: '<div><slot /></div>' },
-  'el-table-column': true,
+  'el-table': {
+    props: { data: { default: () => [] } },
+    provide () {
+      return { testTableRows: () => this.data || [] }
+    },
+    template: '<div><slot /></div>'
+  },
+  'el-table-column': {
+    inheritAttrs: false,
+    inject: { testTableRows: { default: () => () => [] } },
+    template: '<div v-for="(row, index) in testTableRows()" :key="index"><slot :row="row" /></div>'
+  },
   'el-tag': true,
   'el-text': true,
   AppIcon: true
+}
+
+const mountGlobal = {
+  plugins: [i18n],
+  stubs,
+  directives: { loading: () => {} }
 }
 
 describe('R140 ExportTaskDialog 参数隔离', () => {
@@ -79,12 +103,12 @@ describe('R140 ExportTaskDialog 参数隔离', () => {
         defaultType: 'orders',
         params: { status: 'shipped', keyword: 'old-order' }
       },
-      global: { plugins: [i18n], stubs }
+      global: mountGlobal
     })
 
     const filterHint = wrapper.find('[data-testid="export-current-filters"]')
     expect(filterHint.exists()).toBe(true)
-    expect(filterHint.text()).toContain('Status=shipped')
+    expect(filterHint.text()).toContain('Status=Shipped')
     expect(filterHint.text()).toContain('Keyword=old-order')
 
     await wrapper.get('button').trigger('click')
@@ -102,5 +126,61 @@ describe('R140 ExportTaskDialog 参数隔离', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(createExportJob).toHaveBeenNthCalledWith(2, 'products', { format: 'xlsx' })
+  })
+})
+
+describe('R205 ExportTaskDialog 当前提示与历史摘要共用格式化', () => {
+  let wrapper
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    createExportJob.mockResolvedValue({ data: { data: { job: { id: 1 }, reused: false } } })
+    listExportJobs.mockResolvedValue({ data: { data: { jobs: [] } } })
+  })
+
+  afterEach(() => {
+    wrapper?.unmount()
+    wrapper = null
+  })
+
+  it('format 不是筛选：只有格式时当前提示隐藏，历史仍显示无筛选', async () => {
+    listExportJobs.mockResolvedValue({
+      data: { data: { jobs: [{ id: 1, params: { format: 'xlsx' } }] } }
+    })
+    wrapper = mount(ExportTaskDialog, {
+      props: { modelValue: true, defaultType: 'orders', params: { format: 'csv' } },
+      global: mountGlobal
+    })
+
+    expect(wrapper.find('[data-testid="export-current-filters"]').exists()).toBe(false)
+    await wrapper.findAll('button')[1].trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('No filters')
+    expect(wrapper.find('.export-task-filters').exists()).toBe(false)
+  })
+
+  it.each([
+    { status: 'paid, future_status', expected: 'Status=Paid, future_status' },
+    { status: ['paid', 'future_status'], expected: 'Status=Paid, future_status' }
+  ])('当前与历史一致本地化 $status，未知状态保留原码且排除 format', async ({ status, expected }) => {
+    listExportJobs.mockResolvedValue({
+      data: { data: { jobs: [{ id: 1, params: { status, format: 'xlsx' } }] } }
+    })
+    wrapper = mount(ExportTaskDialog, {
+      props: { modelValue: true, defaultType: 'orders', params: { status, format: 'csv' } },
+      global: mountGlobal
+    })
+
+    const current = wrapper.get('[data-testid="export-current-filters"]').text()
+    expect(current).toBe(expected)
+    expect(current).not.toContain('format')
+    expect(current).not.toContain('csv')
+
+    await wrapper.findAll('button')[1].trigger('click')
+    await flushPromises()
+    const historical = wrapper.get('.export-task-filters').text()
+    expect(historical).toBe(current)
+    expect(historical).not.toContain('format')
+    expect(historical).not.toContain('xlsx')
   })
 })

@@ -448,12 +448,19 @@ const getRoleText = (role) => {
 }
 
 .main-content {
-  background-color: #f0f2f5;
+  background-color: var(--admin-page-bg, #f5f7fa);
   padding: 20px;
   flex: 1;
   min-width: 0;
   overflow: auto;
   position: relative;
   z-index: 0;
+}
+
+/* R179/R182：小屏把空间留给筛选控件、表格与弹窗，而不是页面留白。 */
+@media (max-width: 767px) {
+  .main-content {
+    padding: 12px;
+  }
 }
 </style>

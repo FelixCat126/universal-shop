@@ -1,30 +1,29 @@
 <template>
-  <div class="min-h-screen bg-gray-50">
+  <div class="storefront-home min-h-screen bg-[#f6f8fb] text-slate-900">
     <!-- 主内容区域 -->
     <main
-      class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"
+      class="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10"
     >
       <!-- 页面标题 -->
-      <div v-if="!homeBanner" class="mb-8">
-        <h2 class="text-2xl font-bold text-gray-900 mb-2">
+      <div v-if="!homeBanner" class="mb-6 sm:mb-8">
+        <h1 class="mb-2 text-2xl font-bold tracking-[-0.025em] text-slate-950 sm:text-3xl">
           {{ t('product.productList') }}
-        </h2>
-        <p class="text-gray-600">
+        </h1>
+        <p class="max-w-2xl text-sm leading-6 text-slate-500 sm:text-base">
           {{ t('product.listSubtitle') }}
         </p>
       </div>
 
       <!-- 首页长图（滚动视差：banner 比内容滚动慢 30%） -->
-      <div v-if="homeBanner" class="mb-6">
+      <div v-if="homeBanner" class="mb-6 sm:mb-8">
         <div
           v-motion-parallax="{ from: 0, to: 1, translateY: [0, 30] }"
-          class="w-full max-w-4xl mx-auto overflow-hidden rounded-lg"
+          class="mx-auto w-full max-w-5xl overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm"
         >
           <img
             :src="getImageUrl(homeBanner)"
             :alt="t('common.homeBannerAlt')"
-            class="w-full h-auto rounded-lg shadow-sm object-cover"
-            style="max-height: 300px;"
+            class="h-auto max-h-[300px] w-full object-cover"
             @error="handleBannerError"
           >
         </div>
@@ -59,19 +58,19 @@
               scale: 1,
               transition: { ...appleSpring, delay: Math.min(idx * 50, 500) }
             }"
-            :hovered="{ scale: 1.04, transition: subtleSpring }"
+            :hovered="{ scale: 1.02, transition: subtleSpring }"
             :tap="{ scale: 0.97, transition: bouncySpring }"
-            class="bg-white rounded-xl shadow-sm hover:shadow-lg flex flex-col h-full min-h-0 transition-shadow duration-300"
+            class="group flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.035)] transition-[border-color,box-shadow] duration-300 hover:border-blue-200 hover:shadow-[0_12px_30px_rgba(15,23,42,0.09)] sm:rounded-2xl"
           >
-            <div class="aspect-square w-full bg-gray-200 rounded-t-xl overflow-hidden relative shrink-0">
-              <span class="absolute left-2 top-2 z-10 px-2 py-0.5 text-xs font-medium bg-purple-600 text-white rounded">
+            <div class="relative mx-2 mt-2 aspect-square shrink-0 overflow-hidden rounded-xl bg-slate-50 sm:mx-3 sm:mt-3">
+              <span class="absolute left-3 top-3 z-10 rounded-full bg-violet-600 px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
                 {{ t('bundle.badge') }}
               </span>
               <ImageFade
                 :src="bundle.image || defaultImage"
                 :srcset="imageSrcSet(bundle.image)"
                 :alt="getCurrentLanguageValue(bundle, 'name')"
-                custom-class="w-full h-full object-contain"
+                custom-class="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
                 sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
                 loading="lazy"
                 @error="handleImageError"
@@ -79,8 +78,8 @@
               />
             </div>
 
-            <div class="p-4 flex flex-col flex-1 min-h-0">
-              <h3 class="text-lg font-semibold text-gray-900 mb-1 line-clamp-2">
+            <div class="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
+              <h3 class="mb-1 line-clamp-2 break-words text-base font-semibold leading-6 text-slate-900 [overflow-wrap:anywhere] sm:text-lg">
                 {{ getCurrentLanguageValue(bundle, 'name') }}
               </h3>
 
@@ -89,7 +88,7 @@
                 {{ bundleItemsSummary(bundle) }}
               </p>
 
-              <div class="mt-auto pt-2 border-t border-gray-100">
+              <div class="mt-auto border-t border-slate-100 pt-3">
                 <div class="mb-3 space-y-1">
                   <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <span class="text-xl font-bold text-blue-600">
@@ -131,10 +130,12 @@
                   .stop 只管"别冒泡"，**阻止默认跳转必须自己 .prevent**。
                 -->
                 <button
+                  type="button"
                   @click.stop.prevent="addBundle(bundle)"
                   :disabled="!(Number(bundle.available_stock) > 0)"
-                  class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:py-2"
                 >
+                  <ShoppingCartIcon class="h-4 w-4" aria-hidden="true" />
                   {{ t('product.addToCart') }}
                 </button>
               </div>
@@ -143,85 +144,95 @@
         </div>
       </section>
 
-      <!-- 搜索栏：移动端全宽，桌面加宽与容器更协调 -->
-      <div class="mb-6">
-        <div class="relative w-full sm:max-w-xl">
-          <input
-            v-model="searchQuery"
-            type="text"
-            :placeholder="t('product.searchPlaceholder')"
-            :aria-label="t('product.searchPlaceholder')"
-            class="w-full min-w-0 pl-10 pr-10 py-2 min-h-[44px] border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm sm:text-base"
-            @keydown.enter.prevent="searchNow"
-            @keydown.esc.prevent="clearSearch"
-          >
-          <MagnifyingGlassIcon class="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400 shrink-0 pointer-events-none" aria-hidden="true" />
-          <!-- 搜索中：输入框内的转圈（比"结果突然变了"友好得多） -->
-          <span
-            v-if="searching"
-            class="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 rounded-full border-2 border-gray-300 border-t-blue-500 animate-spin"
-            role="status"
-            :aria-label="t('product.searching')"
-          />
-          <!-- 清除：Esc 或点 × -->
-          <button
-            v-else-if="searchQuery"
-            type="button"
-            class="absolute right-2.5 top-1/2 transform -translate-y-1/2 h-6 w-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 flex items-center justify-center"
-            :aria-label="t('product.clearSearch')"
-            @click="clearSearch"
-          >
-            <XMarkIcon class="h-4 w-4" aria-hidden="true" />
-          </button>
+      <!-- 搜索与排序共用一张工具卡；请求、防抖与 URL 同步逻辑保持不变 -->
+      <section
+        data-testid="catalog-toolbar"
+        class="mb-5 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.035)] sm:mb-6 sm:p-4"
+      >
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div class="relative min-w-0 flex-1">
+            <label for="product-search" class="sr-only">{{ t('product.searchPlaceholder') }}</label>
+            <input
+              id="product-search"
+              v-model="searchQuery"
+              type="text"
+              :placeholder="t('product.searchPlaceholder')"
+              :aria-label="t('product.searchPlaceholder')"
+              class="h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 pl-11 pr-12 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10 sm:text-base"
+              @keydown.enter.prevent="searchNow"
+              @keydown.esc.prevent="clearSearch"
+            >
+            <MagnifyingGlassIcon class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 shrink-0 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <!-- 搜索中：输入框内的转圈（比"结果突然变了"友好得多） -->
+            <span
+              v-if="searching"
+              class="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin rounded-full border-2 border-slate-300 border-t-blue-600"
+              role="status"
+              :aria-label="t('product.searching')"
+            />
+            <!-- 清除：Esc 或点 × -->
+            <button
+              v-else-if="searchQuery"
+              type="button"
+              class="absolute right-1.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              :aria-label="t('product.clearSearch')"
+              @click="clearSearch"
+            >
+              <XMarkIcon class="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div class="relative w-full sm:w-56 sm:shrink-0">
+            <label for="product-sort" class="sr-only">{{ t('product.sortBy') }}</label>
+            <ArrowsUpDownIcon class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <select
+              id="product-sort"
+              v-model="sortOrder"
+              :aria-label="t('product.sortBy')"
+              class="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 pl-11 pr-10 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
+              @change="changeSort"
+            >
+              <option value="newest">{{ t('product.sortNewest') }}</option>
+              <option value="price_asc">{{ t('product.sortPriceAsc') }}</option>
+              <option value="price_desc">{{ t('product.sortPriceDesc') }}</option>
+            </select>
+            <ChevronDownIcon class="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          </div>
         </div>
-        <div v-if="searchHistory.length > 0 && !searchQuery" class="mt-2 flex flex-wrap items-center gap-1.5">
+
+        <div v-if="searchHistory.length > 0 && !searchQuery" class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
           <button
             v-for="kw in searchHistory"
             :key="kw"
             type="button"
-            class="inline-flex items-center gap-1 rounded-full bg-gray-100 hover:bg-gray-200 px-2.5 py-1 text-xs text-gray-600 transition-colors"
+            class="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
             @click="applySearchHistory(kw)"
           >
-            <MagnifyingGlassIcon class="h-3 w-3 text-gray-400" aria-hidden="true" />
+            <MagnifyingGlassIcon class="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             <span>{{ kw }}</span>
           </button>
         </div>
-        <div class="mt-3 flex items-center gap-2">
-          <label for="product-sort" class="shrink-0 text-sm text-gray-600">
-            {{ t('product.sortBy') }}
-          </label>
-          <select
-            id="product-sort"
-            v-model="sortOrder"
-            :aria-label="t('product.sortBy')"
-            class="min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
-            @change="changeSort"
-          >
-            <option value="newest">{{ t('product.sortNewest') }}</option>
-            <option value="price_asc">{{ t('product.sortPriceAsc') }}</option>
-            <option value="price_desc">{{ t('product.sortPriceDesc') }}</option>
-          </select>
-        </div>
-      </div>
 
-      <!-- 搜索结果数：搜的时候告诉用户"命中多少"，避免"结果没变"被误读成没搜到 -->
-      <p
-        v-if="searchQuery && !searching"
-        class="mb-4 text-sm text-gray-500"
-        role="status"
-        aria-live="polite"
-      >
-        {{ t('product.searchResultCount', { count: searchTotal }) }}
-      </p>
+        <!-- 搜索结果数：搜的时候告诉用户"命中多少"，避免"结果没变"被误读成没搜到 -->
+        <p
+          v-if="searchQuery && !searching"
+          class="mt-3 border-t border-slate-100 pt-3 text-xs font-medium text-slate-500 sm:text-sm"
+          role="status"
+          aria-live="polite"
+        >
+          {{ t('product.searchResultCount', { count: searchTotal }) }}
+        </p>
+      </section>
 
-      <!-- 分类 Tab：横向滑动仅滚动本区域；下移出视口时粘在视窗顶部 -->
+      <!-- 分类 Tab：粘在玻璃头部下方，横滑只作用于本区域 -->
       <div
         v-if="categories.length"
-        class="sticky top-0 z-30 -mx-4 mb-5 px-4 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-gray-50/95 backdrop-blur-md border-b border-gray-200/90 shadow-[0_1px_0_rgba(0,0,0,0.04)]"
+        data-testid="category-tabs"
+        class="sticky top-16 z-30 -mx-4 mb-5 border-b border-slate-200/60 bg-[#f6f8fb]/95 px-4 py-3 backdrop-blur-xl sm:top-20 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
       >
         <div
           ref="categoryTabScroller"
-          class="flex gap-2 overflow-x-auto overflow-y-hidden pb-1 -mx-1 px-1 touch-pan-x [scrollbar-width:thin] category-tab-scroll"
+          class="category-tab-scroll -m-1 flex touch-pan-x gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain p-1 [scrollbar-width:thin]"
           :class="{ 'cat-fade-right': categoryTabFadeRight, 'cat-fade-left': categoryTabFadeLeft }"
           @scroll.passive="updateCategoryTabFade"
         >
@@ -229,25 +240,14 @@
             v-for="c in categoryTabs"
             :key="c.id == null ? '__all__' : c.id"
             type="button"
-            class="shrink-0 px-3 py-2.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors whitespace-nowrap min-h-[40px] sm:min-h-0"
+            class="min-h-[40px] shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition-all sm:min-h-0 sm:px-5 sm:py-2.5 sm:text-sm"
             :class="selectedCategoryId === c.id
-              ? 'bg-blue-600 text-white border-blue-600 shadow'
-              : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+              ? 'border-blue-600 bg-blue-600 text-white shadow-[0_4px_12px_rgba(37,99,235,0.2)]'
+              : 'border-slate-200 bg-white text-slate-600 shadow-sm hover:border-blue-200 hover:text-blue-700'"
+            :aria-pressed="selectedCategoryId === c.id"
             @click="selectCategory(c.id)"
           >
             {{ c.name }}
-          </button>
-        </div>
-        <div v-if="searchHistory.length > 0 && !searchQuery" class="mt-2 flex flex-wrap items-center gap-1.5">
-          <button
-            v-for="kw in searchHistory"
-            :key="kw"
-            type="button"
-            class="inline-flex items-center gap-1 rounded-full bg-gray-100 hover:bg-gray-200 px-2.5 py-1 text-xs text-gray-600 transition-colors"
-            @click="applySearchHistory(kw)"
-          >
-            <MagnifyingGlassIcon class="h-3 w-3 text-gray-400" aria-hidden="true" />
-            <span>{{ kw }}</span>
           </button>
         </div>
       </div>
@@ -261,7 +261,10 @@
       <!-- 首次加载：骨架屏替代 spinner -->
       <div
         v-if="isLoading && !products.length"
-        class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 items-stretch"
+        data-testid="products-loading"
+        class="grid grid-cols-2 items-stretch gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4"
+        role="status"
+        :aria-label="t('common.loading')"
       >
         <SkeletonCard v-for="i in 8" :key="`sk-${i}`" />
       </div>
@@ -269,7 +272,7 @@
       <!-- 产品网格（卡片等高，按钮贴底；spring 弹簧入场仅第一页前 8 张，其余 CSS 简单 fade-in） -->
       <div
         v-else-if="products.length > 0"
-        class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 items-stretch"
+        class="grid grid-cols-2 items-stretch gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4"
       >
         <!--
           商品卡用真 <a href> 而不是 <div @click>（第 54 轮）。
@@ -284,6 +287,7 @@
           v-for="(product, idx) in products"
           :key="product.id"
           :href="`/portal/products/${product.id}`"
+          data-testid="product-card"
           @click.prevent="goToProductDetail(product.id)"
           v-motion
           :initial="shouldAnimateCard(idx) ? { opacity: 0, y: 20, scale: 0.96 } : undefined"
@@ -293,14 +297,14 @@
             scale: 1,
             transition: { ...appleSpring, delay: Math.min(idx * 50, 400) }
           } : undefined"
-          :hovered="isDesktop ? { scale: 1.04, transition: subtleSpring } : undefined"
+          :hovered="isDesktop ? { scale: 1.02, transition: subtleSpring } : undefined"
           :tap="{ scale: 0.97, transition: bouncySpring }"
           :class="[
-            'bg-white rounded-xl shadow-sm hover:shadow-lg cursor-pointer flex flex-col h-full min-h-0 transition-shadow duration-300',
+            'product-card group flex h-full min-h-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.035)] transition-[border-color,box-shadow] duration-300 hover:border-blue-200 hover:shadow-[0_12px_30px_rgba(15,23,42,0.09)] sm:rounded-2xl',
             shouldAnimateCard(idx) ? '' : 'css-card-fade-in'
           ]"
         >
-          <div class="aspect-square w-full bg-gray-200 rounded-t-xl overflow-hidden relative shrink-0">
+          <div class="relative mx-2 mt-2 aspect-square shrink-0 overflow-hidden rounded-xl bg-slate-50 sm:mx-3 sm:mt-3">
             <div
               v-if="product.points > 0"
               class="pointer-events-none absolute right-0 top-0 z-10 h-16 w-16 select-none overflow-visible"
@@ -325,7 +329,7 @@
               :src="product.image_url || defaultImage"
               :srcset="imageSrcSet(product.image_url)"
               :alt="getCurrentLanguageValue(product, 'name')"
-              custom-class="w-full h-full object-contain"
+              custom-class="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
               :loading="cardLoading(idx).loading"
               :fetchpriority="cardLoading(idx).fetchpriority"
@@ -334,14 +338,14 @@
             />
           </div>
           
-          <div class="p-4 flex flex-col flex-1 min-h-0">
+          <div class="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
             <!--
               标题/描述不再预留固定高度：预留会在"标题只有一行"时留下空洞
               （短标题的卡片下方出现一整块空白）。
               卡片等高由 grid 的 items-stretch + 价格区的 mt-auto 保证，
               底部按钮仍然对齐，不需要靠占位撑。
             -->
-            <h3 class="text-base sm:text-lg font-semibold text-gray-900 mb-2 line-clamp-2">
+            <h3 class="mb-2 line-clamp-2 break-words text-sm font-semibold leading-5 tracking-[-0.01em] text-slate-900 [overflow-wrap:anywhere] sm:text-lg sm:leading-6">
               {{ getCurrentLanguageValue(product, 'name') }}
             </h3>
 
@@ -358,21 +362,21 @@
               将来上新系列、需要把「口气数」做成卡片上的结构化角标时，
               应该加一个独立字段，而不是复用自由文本的 description。
             -->
-            <div class="mt-auto pt-2 border-t border-gray-100">
-              <div class="mb-4 space-y-2">
+            <div class="mt-auto border-t border-slate-100 pt-3">
+              <div class="mb-3 space-y-2.5">
                 <!-- 主价居左；有积分则所需积分居右（同一行） -->
                 <div class="flex justify-between items-baseline gap-x-3 gap-y-1">
                   <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
                     <template v-if="product.discount && product.discount > 0">
-                      <span class="text-xl font-bold text-red-600">
+                      <span class="text-lg font-bold tracking-[-0.025em] text-rose-600 xs:text-xl sm:text-2xl">
                         {{ portalCurrency.formatThb(getDiscountPrice(product)) }}
                       </span>
-                      <span class="text-sm text-gray-400 line-through">
+                      <span class="text-xs font-medium text-slate-400 line-through sm:text-sm">
                         {{ portalCurrency.formatThb(product.price) }}
                       </span>
                     </template>
                     <template v-else>
-                      <span class="text-xl font-bold text-blue-600">
+                      <span class="text-lg font-bold tracking-[-0.025em] text-slate-950 xs:text-xl sm:text-2xl">
                         {{ portalCurrency.formatThb(product.price) }}
                       </span>
                     </template>
@@ -389,14 +393,16 @@
                 <div class="flex justify-between items-start gap-3 text-xs">
                   <div class="min-w-0 shrink text-left">
                     <span
-                      class="tabular-nums"
+                      class="inline-flex items-center rounded-full px-2 py-1 text-[11px] font-medium tabular-nums"
                       :class="product.stock > 10
-                        ? 'text-green-600'
+                        ? 'bg-emerald-50 text-emerald-700'
                         : product.stock > 0
-                          ? 'text-yellow-600'
-                          : 'text-red-600'"
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-rose-50 text-rose-600'"
                     >
-                      {{ t('product.stockCount', { count: product.stock }) }}
+                      {{ product.stock >= 1 && product.stock <= 10
+                        ? t('product.stockRemaining', { stock: product.stock })
+                        : t('product.stockCount', { count: product.stock }) }}
                     </span>
                   </div>
                 </div>
@@ -409,23 +415,27 @@
                 （本该 44px）—— 卡片底部白白多出 38px。
                 纵向堆叠后每个按钮有整行宽度，文字单行放得下。
               -->
-              <div class="flex flex-col gap-2 sm:flex-row sm:space-x-2">
+              <div class="flex flex-col gap-2 sm:flex-row">
                 <button
+                  type="button"
+                  data-testid="product-add-to-cart"
                   @click.stop.prevent="addToCart(product)"
                   :disabled="product.stock === 0 || isAdding(product.id)"
-                  class="w-full sm:flex-1 px-3 py-2.5 sm:py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  class="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50 xs:text-sm sm:min-h-0 sm:flex-1 sm:px-3 sm:py-2"
                 >
                   <span
                     v-if="isAdding(product.id)"
-                    class="h-3.5 w-3.5 rounded-full border-2 border-gray-400 border-t-transparent animate-spin"
+                    class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-400 border-t-transparent"
                     aria-hidden="true"
                   />
                   {{ isAdding(product.id) ? t('product.adding') : t('product.addToCart') }}
                 </button>
                 <button
+                  type="button"
+                  data-testid="product-buy-now"
                   @click.stop.prevent="buyNow(product)"
                   :disabled="product.stock === 0"
-                  class="w-full sm:flex-1 px-3 py-2.5 sm:py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed min-h-[44px] sm:min-h-0 inline-flex items-center justify-center whitespace-nowrap"
+                  class="inline-flex min-h-[44px] w-full items-center justify-center whitespace-nowrap rounded-lg bg-blue-600 px-2.5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 xs:text-sm sm:min-h-0 sm:flex-1 sm:px-3 sm:py-2"
                 >
                   {{ t('product.buyNow') }}
                 </button>
@@ -435,61 +445,70 @@
         </a>
       </div>
       
-      <!-- 空状态：区分"搜不到"与"没有商品"，并给出下一步动作 -->
-      <div v-else class="text-center py-12">
-        <ShoppingBagIcon class="mx-auto h-24 w-24 text-gray-300 mb-4" aria-hidden="true" />
-        <!--
-          加载失败（第 48 轮）：与"没有商品"分开 ——
-          说清楚是加载失败，并给一个"重试"的动作，别让用户反复刷新。
-        -->
+      <!-- 空状态：图标、说明和出口明确区分错误、搜索无结果与真实空列表 -->
+      <div
+        v-else
+        data-testid="products-state"
+        :data-state="loadError ? 'error' : searchQuery ? 'search-empty' : 'empty'"
+        :role="loadError ? 'alert' : 'status'"
+        class="rounded-2xl border border-slate-200/80 bg-white px-6 py-14 text-center shadow-[0_2px_10px_rgba(15,23,42,0.035)] sm:py-16"
+      >
+        <div
+          class="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl"
+          :class="loadError ? 'bg-rose-50 text-rose-500' : 'bg-blue-50 text-blue-600'"
+        >
+          <ExclamationTriangleIcon v-if="loadError" class="h-8 w-8" aria-hidden="true" />
+          <MagnifyingGlassIcon v-else-if="searchQuery" class="h-8 w-8" aria-hidden="true" />
+          <ShoppingBagIcon v-else class="h-8 w-8" aria-hidden="true" />
+        </div>
+        <!-- 加载失败：与"没有商品"分开，并给出重试动作 -->
         <template v-if="loadError">
-          <h3 class="text-lg font-medium text-gray-900 mb-2">
+          <h3 class="mb-2 text-lg font-semibold text-slate-900">
             {{ t('common.loadFailed') }}
           </h3>
-          <p class="text-gray-500 mb-5">{{ loadError }}</p>
+          <p class="mx-auto mb-6 max-w-md break-words text-sm leading-6 text-slate-500">{{ loadError }}</p>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
             @click="loadProducts({ append: false })"
           >
+            <ArrowPathIcon class="h-4 w-4" aria-hidden="true" />
             {{ t('common.retry') }}
           </button>
         </template>
         <template v-else-if="searchQuery">
-          <h3 class="text-lg font-medium text-gray-900 mb-2">
+          <h3 class="mb-2 break-words text-lg font-semibold text-slate-900">
             {{ t('product.noSearchResult', { keyword: searchQuery }) }}
           </h3>
-          <p class="text-gray-500 mb-5">
+          <p class="mx-auto mb-6 max-w-md text-sm leading-6 text-slate-500">
             {{ t('product.noSearchResultHint') }}
           </p>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
             @click="clearSearch"
           >
+            <XMarkIcon class="h-4 w-4" aria-hidden="true" />
             {{ t('product.clearSearch') }}
           </button>
         </template>
         <template v-else>
-          <h3 class="text-lg font-medium text-gray-900 mb-2">
+          <h3 class="mb-2 text-lg font-semibold text-slate-900">
             {{ t('product.noProducts') }}
           </h3>
-          <p class="text-gray-500" :class="{ 'mb-5': selectedCategoryId != null }">
+          <p class="mx-auto max-w-md text-sm leading-6 text-slate-500" :class="{ 'mb-6': selectedCategoryId != null }">
             {{ t('cart.emptyDesc') }}
           </p>
-          <!--
-            第 99 轮：选中了分类却是空的 → **必须给出口**。
-            以前这里只有一句话，顾客没有任何下一步动作（死路）。
-            没选分类（整个店都没货）时不显示 —— 点了也没地方去。
-          -->
+          <!-- 分类为空时提供回全店的明确出口；保留原有 testid 与选择逻辑 -->
           <button
             v-if="selectedCategoryId != null"
             type="button"
             data-testid="empty-show-all"
-            class="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
             @click="selectCategory(null)"
           >
             {{ t('nav.allProducts') }}
+            <ArrowRightIcon class="h-4 w-4" aria-hidden="true" />
           </button>
         </template>
       </div>
@@ -548,7 +567,17 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { MagnifyingGlassIcon, XMarkIcon, ShoppingBagIcon } from '@heroicons/vue/24/outline'
+import {
+  ArrowPathIcon,
+  ArrowRightIcon,
+  ArrowsUpDownIcon,
+  ChevronDownIcon,
+  ExclamationTriangleIcon,
+  MagnifyingGlassIcon,
+  ShoppingBagIcon,
+  ShoppingCartIcon,
+  XMarkIcon
+} from '@heroicons/vue/24/outline'
 import { inRestoreWindow } from '../../shared/scrollMemory.js'
 import { formatAmount } from '../../shared/money.js'
 /**
@@ -1411,6 +1440,10 @@ onUnmounted(() => {
 }
 
 /* 分类 Tab 横滑边界渐隐（按滚动位置动态挂载，提示还有内容可滑） */
+.category-tab-scroll {
+  scroll-padding-inline: 0.25rem;
+}
+
 .category-tab-scroll.cat-fade-right {
   -webkit-mask-image: linear-gradient(to right, black calc(100% - 2.5rem), transparent);
   mask-image: linear-gradient(to right, black calc(100% - 2.5rem), transparent);

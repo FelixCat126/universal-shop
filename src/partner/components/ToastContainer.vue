@@ -1,7 +1,12 @@
 <template>
   <Teleport to="body">
     <div
-      class="fixed top-3 left-3 right-3 sm:top-4 sm:left-auto sm:right-4 sm:max-w-md z-[9999] pointer-events-none space-y-2"
+      class="pointer-events-none fixed left-0 right-0 top-0 z-[9999] space-y-2 sm:left-auto sm:right-0 sm:w-full sm:max-w-md"
+      :style="{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))',
+        paddingRight: 'max(0.75rem, env(safe-area-inset-right, 0px))',
+        paddingLeft: 'max(0.75rem, env(safe-area-inset-left, 0px))'
+      }"
     >
       <TransitionGroup name="toast" tag="div">
         <ToastItem

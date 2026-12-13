@@ -2298,4 +2298,18 @@ export default {
   color: #909399;
   line-height: 1.45;
 }
+
+/* 手机端表单单列：el-col 的半宽布局会把价格/库存输入挤出可点击区域。 */
+@media (max-width: 768px) {
+  .product-dialog .form-row > .el-col {
+    width: 100% !important;
+    max-width: none !important;
+    flex: none !important;
+  }
+  .product-dialog .el-radio-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+}
 </style>

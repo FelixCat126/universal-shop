@@ -1,7 +1,7 @@
 <template>
-  <div class="min-h-screen bg-gray-50">
+  <div ref="checkoutPageRef" class="checkout-page min-h-screen overflow-x-clip bg-slate-50">
     <!-- 二级页 slim 页头：仅保留返回与标题，导航由全局 sticky 顶栏承担 -->
-    <div class="border-b border-gray-200 bg-gray-50">
+    <div class="border-b border-slate-200/80 bg-white/90">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex items-center h-11">
           <button
@@ -29,13 +29,13 @@
     </div>
 
     <!-- 订单确认内容 -->
-    <div v-else class="ui-slide-up max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
-      <div class="lg:grid lg:grid-cols-12 lg:gap-x-12">
+    <div v-else class="checkout-content ui-slide-up mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
+      <div class="checkout-grid min-w-0 gap-5 lg:grid lg:grid-cols-12 lg:gap-6">
         <!-- 主要内容区域 -->
-        <div class="lg:col-span-8">
+        <div class="min-w-0 space-y-5 lg:col-span-8">
           <!-- 订单商品列表 -->
-          <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6 mb-6">
-            <h2 class="text-lg font-semibold mb-4 flex items-center">
+          <div class="checkout-card rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_6px_24px_rgba(15,23,42,0.04)] sm:p-6">
+            <h2 class="checkout-section-title mb-5 flex items-center border-b border-slate-100 pb-4 text-lg font-semibold tracking-tight text-slate-950">
               <ShoppingBagIcon class="h-5 w-5 mr-2 text-blue-600" />
               {{ t('order.items') }} ({{ availableItemCount }} {{ t('common.unit') }})
             </h2>
@@ -43,7 +43,7 @@
             <!-- 失效商品提示：原来被静默过滤，用户不知道哪几件没下单 -->
             <div
               v-if="unavailableItems.length"
-              class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+              class="checkout-alert mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
               role="status"
             >
               <p class="font-medium mb-1">
@@ -59,7 +59,7 @@
             <!-- 库存不足提示：下单前就说清楚，别等后端 400 -->
             <div
               v-if="stockIssues.length"
-              class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+              class="checkout-alert mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
               role="alert"
             >
               <p class="font-medium mb-1">
@@ -76,7 +76,7 @@
               <div
                 v-for="item in availableCartItems"
                 :key="item.id"
-                class="flex items-center space-x-4 p-3 bg-gray-50 rounded-lg"
+                class="checkout-item-summary grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/80 p-3 sm:grid-cols-[5rem_minmax(0,1fr)_auto] sm:gap-4"
               >
                 <!-- 商品/套餐图片 -->
                 <div class="flex-shrink-0">
@@ -90,8 +90,8 @@
 
                 <!-- 商品/套餐信息 -->
                 <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2">
-                    <h3 class="text-sm sm:text-base font-medium text-gray-900 line-clamp-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="min-w-0 text-sm font-medium leading-snug text-slate-900 line-clamp-2 sm:text-base">
                       {{ itemName(item) }}
                     </h3>
                     <span
@@ -111,8 +111,8 @@
                 </div>
 
                 <!-- 小计 -->
-                <div class="text-right">
-                  <span class="text-sm sm:text-base font-bold text-gray-900">
+                <div class="col-start-2 text-left sm:col-start-auto sm:text-right">
+                  <span class="text-sm font-bold text-slate-900 tabular-nums sm:text-base">
                     {{ portalCurrency.formatThb(item.price * item.quantity) }}
                   </span>
                 </div>
@@ -121,8 +121,8 @@
           </div>
 
           <!-- 收货信息 -->
-          <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6 mb-6">
-            <h2 class="text-lg font-semibold mb-4 flex items-center">
+          <div class="checkout-card rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_6px_24px_rgba(15,23,42,0.04)] sm:p-6">
+            <h2 class="checkout-section-title mb-5 flex items-center border-b border-slate-100 pb-4 text-lg font-semibold tracking-tight text-slate-950">
               <MapPinIcon class="h-5 w-5 mr-2 text-blue-600" />
               {{ t('order.shippingInfo') }}
             </h2>
@@ -149,11 +149,18 @@
                 </label>
                 <button
                   @click="goToAddAddress"
-                  class="text-sm text-blue-600 hover:text-blue-800"
+                  class="inline-flex min-h-[44px] items-center rounded-lg px-2 text-sm font-medium text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   + {{ t('address.addNew') }}
                 </button>
               </div>
+              <p
+                v-if="selectedAddress?.is_default"
+                class="mb-3 text-xs leading-5 text-slate-500"
+                data-testid="checkout-default-address-hint"
+              >
+                {{ t('order.defaultAddressSelectedHint') }}
+              </p>
 
               <!-- 加载地址中 -->
               <div v-if="loadingAddresses" class="text-center py-4">
@@ -162,23 +169,28 @@
               </div>
 
               <!-- 地址列表 -->
-              <div v-else-if="addresses.length > 0" class="space-y-3">
+              <div v-else-if="addresses.length > 0" class="space-y-3" role="radiogroup" :aria-label="t('order.selectAddress')">
                 <div
                   v-for="address in addresses"
                   :key="address.id"
+                  :id="`checkout-address-${address.id}`"
                   @click="selectAddress(address)"
-                  class="border rounded-lg p-3 cursor-pointer transition-colors"
+                  role="radio"
+                  :aria-checked="selectedAddress?.id === address.id"
+                  :tabindex="addressTabIndex(address)"
+                  @keydown="onAddressKeydown($event, address)"
+                  class="checkout-address-card min-h-[44px] w-full cursor-pointer rounded-xl border p-4 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                   :class="{
                     'border-blue-500 bg-blue-50': selectedAddress?.id === address.id,
                     'border-gray-200 hover:border-gray-300': selectedAddress?.id !== address.id
                   }"
                 >
                   <div class="flex items-start justify-between">
-                    <div class="flex-1">
-                      <div class="flex items-center mb-1">
+                    <div class="min-w-0 flex-1">
+                      <div class="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span class="font-medium text-gray-900">{{ address.contact_name }}</span>
-                        <span class="ml-2 text-sm text-gray-600">{{ address.contact_country_code }}{{ address.contact_phone }}</span>
-                        <span v-if="address.is_default" class="ml-2 px-2 py-1 text-xs bg-green-100 text-green-800 rounded">{{ t('address.default') }}</span>
+                        <span class="break-all text-sm text-slate-600">{{ address.contact_country_code }}{{ address.contact_phone }}</span>
+                        <span v-if="address.is_default" class="rounded-full bg-green-50 px-2 py-1 text-xs text-green-800 ring-1 ring-inset ring-green-200">{{ t('address.default') }}</span>
                       </div>
                       <p class="text-sm text-gray-700">
                         {{ formatAddress(address) }}
@@ -220,13 +232,15 @@
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-4 sm:items-start">
                 <!-- 联系人 -->
                 <div>
-                  <label class="block text-sm font-medium text-gray-700 mb-1">
+                  <label for="checkout-contact-name" class="checkout-field-label mb-1.5 block text-sm font-medium text-slate-700">
                     {{ t('order.contactName') || '联系人' }} <span class="text-red-500">*</span>
                   </label>
                   <input
+                    id="checkout-contact-name"
                     v-model="orderForm.contact_name"
                     type="text"
-                    class="block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    autocomplete="shipping name"
+                    class="checkout-input block h-11 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-base leading-5 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                     :class="{ 'border-red-500': errors.contact_name }"
                     :aria-invalid="!!errors.contact_name"
                     :aria-describedby="errors.contact_name ? 'checkout-name-error' : undefined"
@@ -239,7 +253,7 @@
 
                 <!-- 联系电话 -->
                 <div>
-                  <label class="block text-sm font-medium text-gray-700 mb-1">
+                  <label for="checkout-contact-phone" class="checkout-field-label mb-1.5 block text-sm font-medium text-slate-700">
                     {{ t('order.contactPhone') || '联系电话' }} <span class="text-red-500">*</span>
                   </label>
                   <div class="flex flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-3">
@@ -252,9 +266,11 @@
                     </div>
                     <div class="min-w-0 flex-1 flex flex-col justify-start">
                       <input
+                        id="checkout-contact-phone"
                         v-model="orderForm.contact_phone"
                         type="tel"
-                        class="block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        autocomplete="shipping tel-national"
+                        class="checkout-input block h-11 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-base leading-5 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                         :class="{ 'border-red-500': errors.contact_phone }"
                         :aria-invalid="!!errors.contact_phone"
                         :aria-describedby="errors.contact_phone ? 'checkout-phone-error' : undefined"
@@ -270,7 +286,7 @@
 
               <!-- 地址信息 - 泰国三级联动地址选择器 -->
               <div class="mb-4">
-                <label class="block text-sm font-medium text-gray-700 mb-3">
+                <label class="checkout-field-label mb-2 block text-sm font-medium text-slate-700">
                   {{ t('order.addressRegion') || '省市区选择' }} <span class="text-red-500">*</span>
                 </label>
                 <ThailandAddressSelector 
@@ -285,13 +301,15 @@
 
               <!-- 详细地址 -->
               <div class="mb-4">
-                <label class="block text-sm font-medium text-gray-700 mb-1">
+                <label for="checkout-detail-address" class="checkout-field-label mb-1.5 block text-sm font-medium text-slate-700">
                   {{ t('order.detailAddress') || '详细地址' }} <span class="text-red-500">*</span>
                 </label>
                 <textarea
+                  id="checkout-detail-address"
                   v-model="orderForm.detail_address"
                   rows="3"
-                  class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  autocomplete="shipping street-address"
+                  class="checkout-input min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                   :class="{ 'border-red-500': errors.detail_address }"
                   :aria-invalid="!!errors.detail_address"
                   :aria-describedby="errors.detail_address ? 'checkout-address-error' : undefined"
@@ -304,12 +322,13 @@
 
               <!-- 地址类型 -->
               <div class="mb-4">
-                <label class="block text-sm font-medium text-gray-700 mb-1">
+                <label for="checkout-address-type" class="checkout-field-label mb-1.5 block text-sm font-medium text-slate-700">
                   {{ t('order.addressType') || '地址类型' }}
                 </label>
                 <select
+                  id="checkout-address-type"
                   v-model="orderForm.address_type"
-                  class="block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
+                  class="checkout-input block h-11 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-base leading-5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                 >
                   <option value="home">{{ t('order.addressHome') || '家庭' }}</option>
                   <!-- 第 45 轮：规范值是 office（与模型注释/管理端一致）；company 为历史别名 -->
@@ -320,13 +339,14 @@
 
               <!-- 推荐码（可选） -->
               <div class="mb-4">
-                <label class="block text-sm font-medium text-gray-700 mb-1">
+                <label for="checkout-referral-code" class="checkout-field-label mb-1.5 block text-sm font-medium text-slate-700">
                   {{ t('referral.code') || '推荐码' }} <span class="text-gray-400 text-xs">({{ t('common.optional') || '可选' }})</span>
                 </label>
                 <input
+                  id="checkout-referral-code"
                   v-model="orderForm.referral_code"
                   type="text"
-                  class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  class="checkout-input min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                   :placeholder="t('referral.placeholder')"
                 />
                 <p class="text-gray-500 text-xs mt-1">
@@ -337,7 +357,7 @@
 
             <!-- 支付方式 -->
             <div class="mt-6 pt-4 border-t">
-              <label class="block text-sm font-medium text-gray-700 mb-3">
+              <label class="checkout-field-label mb-2 block text-sm font-medium text-slate-700">
                 {{ t('order.paymentMethod') }} <span class="text-red-500">*</span>
               </label>
             <div class="space-y-3">
@@ -429,13 +449,14 @@
 
             <!-- 订单备注 -->
             <div class="mt-4">
-              <label class="block text-sm font-medium text-gray-700 mb-1">
+              <label for="checkout-order-notes" class="checkout-field-label mb-1.5 block text-sm font-medium text-slate-700">
                 {{ t('order.notes') }}
               </label>
               <textarea
+                id="checkout-order-notes"
                 v-model="orderForm.notes"
                 rows="2"
-                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                class="checkout-input min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                 :placeholder="t('order.notesPlaceholder')"
               ></textarea>
             </div>
@@ -443,9 +464,9 @@
         </div>
 
         <!-- 订单摘要区域 -->
-        <div class="lg:col-span-4">
-          <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6 sticky top-4">
-            <h3 class="text-lg font-semibold mb-4">{{ t('order.summary') }}</h3>
+        <div class="mt-5 min-w-0 lg:col-span-4 lg:mt-0">
+          <div class="checkout-summary-card rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.05)] sm:p-6 lg:sticky lg:top-20">
+            <h3 class="mb-5 border-b border-slate-100 pb-4 text-xl font-semibold tracking-tight text-slate-950">{{ t('order.summary') }}</h3>
 
             <!-- 优惠券选择（积分换购与券互斥；仅登录用户可见） -->
             <div v-if="showCouponSelector" class="mb-4">
@@ -567,20 +588,20 @@
                 </div>
               </template>
 
-              <div class="border-t pt-3">
+              <div class="checkout-total mt-2 rounded-xl bg-blue-50/70 px-4 py-4 ring-1 ring-inset ring-blue-100">
                 <!-- 积分支付：金额与标题同一行，说明单独一行，避免窄侧栏把「订单总计」等拆字 -->
                 <template v-if="orderForm.payment_method === 'points' && cartSupportsPointsPayment">
-                  <div class="flex flex-nowrap justify-between gap-3 items-baseline">
-                    <span class="text-lg font-semibold text-gray-900 shrink-0 whitespace-nowrap">{{ t('order.total') }}</span>
-                    <span class="text-xl font-bold text-amber-900 whitespace-nowrap tabular-nums shrink-0">{{ portalCurrency.formatThb('0.00') }}</span>
+                  <div class="flex flex-wrap justify-between gap-3 items-baseline">
+                    <span class="text-lg font-semibold text-gray-900 shrink-0">{{ t('order.total') }}</span>
+                    <span class="min-w-0 text-right text-xl font-bold text-amber-900 tabular-nums [overflow-wrap:anywhere]">{{ portalCurrency.formatThb('0.00') }}</span>
                   </div>
                   <p class="text-xs text-gray-600 mt-1.5 text-right leading-relaxed">
                     {{ t('payment.pointsPaySummary', { need: orderPointsNeeded }) }}
                   </p>
                 </template>
-                <div v-else class="flex flex-nowrap justify-between gap-3 items-center">
-                  <span class="text-lg font-semibold text-gray-900 shrink-0 whitespace-nowrap">{{ t('order.total') }}</span>
-                  <span class="text-xl font-bold text-blue-600 whitespace-nowrap tabular-nums shrink-0">{{ portalCurrency.formatThb(summaryPayable) }}</span>
+                <div v-else class="flex flex-wrap justify-between gap-3 items-center">
+                  <span class="text-lg font-semibold text-gray-900 shrink-0">{{ t('order.total') }}</span>
+                  <span class="min-w-0 text-right text-xl font-bold text-blue-600 tabular-nums [overflow-wrap:anywhere]">{{ portalCurrency.formatThb(summaryPayable) }}</span>
                 </div>
                 <!-- 报价失败：上面的金额只是本地估算，必须说清楚 -->
                 <p v-if="quoteFailed" class="mt-2 text-xs text-red-600 text-right leading-relaxed">
@@ -638,9 +659,10 @@
             <!-- 提交按钮 -->
             <div class="mt-6 space-y-3">
               <button
+                type="button"
                 @click="handleSubmitOrder"
                 :disabled="submitting || cartStore.isEmpty || (userStore.isLoggedIn && !selectedAddress)"
-                class="w-full bg-blue-600 text-white py-3 px-4 rounded-md font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                class="min-h-[48px] w-full rounded-xl border border-blue-600 bg-blue-600 px-4 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span v-if="submitting">{{ t('common.submitting') }}</span>
                 <span v-else>{{ t('order.submit') }}</span>
@@ -648,7 +670,7 @@
               
               <router-link
                 to="/cart"
-                class="w-full block text-center py-3 px-4 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                class="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
               >
                 {{ t('cart.backToCart') }}
               </router-link>
@@ -830,6 +852,7 @@ const portalCurrency = usePortalCurrencyStore()
 
 const pointsBalance = ref(0)
 const pointsBalanceReady = ref(false)
+const checkoutPageRef = ref(null)
 const loading = ref(true)
 const submitting = ref(false)
 const loadingAddresses = ref(false)
@@ -1018,6 +1041,38 @@ const errors = reactive({
   district: '',
   detail_address: ''
 })
+
+const CHECKOUT_ERROR_FIELD_ORDER = [
+  'contact_name',
+  'contact_phone',
+  'province',
+  'city',
+  'district',
+  'detail_address'
+]
+const CHECKOUT_ERROR_INPUT_IDS = {
+  contact_name: 'checkout-contact-name',
+  contact_phone: 'checkout-contact-phone',
+  detail_address: 'checkout-detail-address'
+}
+const CHECKOUT_REGION_SELECT_INDEX = { province: 0, city: 1, district: 2 }
+
+/** 本地与服务端字段错误共用：等红框和 aria 渲染后，聚焦填写顺序中的首个错误。 */
+const focusFirstCheckoutError = async () => {
+  await nextTick()
+  const firstField = CHECKOUT_ERROR_FIELD_ORDER.find(field => errors[field])
+  const page = checkoutPageRef.value
+  if (!firstField || !page) return
+
+  let target
+  if (Object.prototype.hasOwnProperty.call(CHECKOUT_REGION_SELECT_INDEX, firstField)) {
+    const selects = page.querySelectorAll('.thailand-address-selector select')
+    target = selects[CHECKOUT_REGION_SELECT_INDEX[firstField]]
+  } else {
+    target = page.querySelector(`#${CHECKOUT_ERROR_INPUT_IDS[firstField]}`)
+  }
+  target?.focus()
+}
 
 /**
  * 把服务端的**字段级**校验错误映射到本地表单字段（第 48 轮）。
@@ -1391,6 +1446,37 @@ const selectAddress = (address) => {
   orderForm.delivery_address = `${address.province} ${address.city} ${address.district} ${address.detail_address} ${address.postal_code || ''}`.trim()
 }
 
+// ARIA radio group：选中项 tabindex=0，其它项=-1，方向键按 roving tabindex 移动。
+const addressTabIndex = (address) => {
+  const activeId = selectedAddress.value?.id ?? addresses.value[0]?.id
+  return address.id === activeId ? 0 : -1
+}
+
+const onAddressKeydown = async (event, address) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    selectAddress(address)
+    return
+  }
+  const navigationKeys = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End']
+  if (!navigationKeys.includes(event.key)) return
+  event.preventDefault()
+  const currentIndex = addresses.value.findIndex(item => item.id === address.id)
+  if (currentIndex < 0) return
+  let nextIndex = currentIndex
+  if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = addresses.value.length - 1
+  else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+    nextIndex = Math.min(addresses.value.length - 1, currentIndex + 1)
+  } else {
+    nextIndex = Math.max(0, currentIndex - 1)
+  }
+  const next = addresses.value[nextIndex]
+  selectAddress(next)
+  await nextTick()
+  document.getElementById(`checkout-address-${next.id}`)?.focus()
+}
+
 // 去添加地址
 /**
  * 去个人中心新增地址。
@@ -1486,6 +1572,7 @@ const handleSubmitOrder = async () => {
   // 验证表单（仅对游客进行表单验证）
   if (!userStore.isLoggedIn && !validateForm()) {
     showMessage(t('order.pleaseCompleteShippingInfo'), 'error')
+    await focusFirstCheckoutError()
     return
   }
 
@@ -1788,6 +1875,7 @@ const submitOrder = async () => {
        */
       if (applyServerFieldErrors(response.data?.details)) {
         showMessage(t('order.fixHighlightedFields'), 'error')
+        await focusFirstCheckoutError()
       } else {
         showMessage(response.data.message || t('order.submitFailed'), 'error')
       }
@@ -1801,6 +1889,11 @@ const submitOrder = async () => {
      */
     if (isPhoneRegisteredError(error.response?.data)) {
       showPhoneRegisteredHint()
+      return
+    }
+    if (applyServerFieldErrors(error.response?.data?.details)) {
+      showMessage(t('order.fixHighlightedFields'), 'error')
+      await focusFirstCheckoutError()
       return
     }
     const serverMessage = error.response?.data?.message
@@ -1928,5 +2021,32 @@ onUnmounted(() => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.checkout-grid,
+.checkout-card,
+.checkout-summary-card,
+.checkout-item-summary > * {
+  min-width: 0;
+}
+
+.checkout-input {
+  max-width: 100%;
+}
+
+.checkout-address-card p,
+.checkout-item-summary,
+.checkout-alert {
+  overflow-wrap: anywhere;
+}
+
+.checkout-address-card[aria-checked='true'] {
+  box-shadow: 0 0 0 1px rgb(59 130 246 / 0.12);
+}
+
+@media (max-width: 639px) {
+  .checkout-content {
+    width: 100%;
+  }
 }
 </style>

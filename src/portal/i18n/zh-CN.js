@@ -366,6 +366,7 @@ export default {
     shippingAddress: '收货地址',
     remark: '备注',
     selectAddress: '选择收货地址',
+    defaultAddressSelectedHint: '已选择默认地址，可切换',
     paymentMethod: '支付方式',
     shipping: '运费',
     shippingFee: '运费',

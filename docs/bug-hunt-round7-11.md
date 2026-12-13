@@ -10160,3 +10160,88 @@ PF-6 最终补强后合作方 6 场景 × 2 project 再次 12/12 通过。
   正名大小写变体搜索均命中
 - 生产运行时复扫：门户公开 9 页 + 登录用户 2 页 + 管理端 15 页，
   **26/26 无 JS 错误、无失败请求**；使用 5 分钟短期令牌，不创建业务数据
+
+### 84.44 界面美化与窄屏可用性批次（第 168~189 轮）
+
+本批按真实桌面/移动截图逐项落地，不以换色代替美化；保留业务逻辑、testid、
+路由与支付链路。
+
+| 轮 | 展示优化 | 验证 |
+|---|---|---|
+| 168 | 品牌头部：sticky 轻玻璃、ShoppingBag 标识、登录注册/购物车层级 | StorefrontHeader + 390px截图 |
+| 169 | 搜索与排序整合为响应式工具卡，统一图标、输入与下拉 | Home 请求不变 + 截图 |
+| 170 | 商品卡圆角细边轻阴影、图片/价格/库存层级、主次按钮与长标题约束 | Home + 390px截图 |
+| 171 | 分类胶囊 active、横滑与 sticky 背景、aria-pressed | Home + 分类用例 |
+| 172 | 骨架对齐新卡，错误/搜索空态/真空态不同图标与出口 | Skeleton 组件 |
+| 173 | 详情图片/信息卡片、价格层级、主蓝购买按钮与移动底栏 | ProductDetail 键盘与截图 |
+| 174 | 购物车商品行 grid，库存不再竖排，数量/合计/删除层级 | Cart 组件与截图 |
+| 175 | 结算区块/提示/表单/合计统一，390px 防溢出 | Checkout 组件与截图 |
+| 176 | 登录注册品牌卡、focus、主次按钮与验证码布局 | Auth 聚焦测试 |
+| 177 | Profile 分段 tab、通知 read/unread、空态与语义化时间 | Notifications 组件 |
+| 178 | 管理端 KPI/营收/趋势先于系统巡检，巡检完整保留 | adminVisualRefresh |
+| 179 | 筛选区共享 grid、label 与按钮位置、移动单列 | adminVisualRefresh |
+| 180 | 表格字号/行高/stripe/hover/状态tag/操作列与容器阴影 | adminVisualRefresh |
+| 181 | 七个列表分页器统一层级、禁用态、焦点与移动热区 | adminVisualRefresh + totalPages不变 |
+| 182 | 弹窗圆角阴影、header/footer/表单/危险按钮、小屏滚动 | adminVisualRefresh |
+| 183 | 合作方授信与商品卡：绿色品牌、金额不挤压、账期整行 | partnerResponsivePolish |
+| 184 | 订货清单数量/移除/合计/提交与 sticky 间距 | partnerResponsivePolish |
+| 185 | 订单卡单号/金额/状态/时间/操作与加载更多层级 | partnerResponsivePolish |
+| 186 | 默认地址标识、地址文本、编辑/删除弹窗与失败提示 | partnerResponsivePolish |
+| 187 | 合作方导航断点、44px、safe-area、焦点与长文本 | 390px零溢出 |
+| 188 | 管理端 KPI 窄屏改两列，图标回归文档流，金额流式字号不截断 | 320/360/390px截图 |
+| 189 | 订单详情描述单列、长单号折行、时间线横滑、底部操作白底全宽 | 320/390px截图 |
+
+最终实测修复了手机上的真实异常：KPI 逐字竖排、金额被截成 `฿400…`、
+订单详情 label 竖排/长单号截断/底部操作遮挡。没有将这些误判为“纯视觉问题”。
+
+### 84.45 自动化测试体系补强（第 190 轮）
+
+- 新增 `tests/e2e/admin-mobile-layout.spec.js`，不是静态 class 断言，而是真实
+  Chromium 布局计算与交互：320/360/390px 的 KPI 两列、数字完整、图标不压字、
+  长单号完整、描述 label 不竖排、时间线横滑、保存按钮可达、Esc 关闭、核心页面零溢出
+- 新增 `npm run test:mobile`：管理端 + 门户 + 合作方窄屏统一回归；
+  新增 `npm run test:full`：三套 Vitest → 三端构建 → 完整 Playwright 一键执行
+- README 同步测试入口；失败沿用 Playwright 的截图、视频与 trace 证据链
+
+### 84.46 大金额与键盘可达性（第 191 轮）
+
+- 购物车/结算总计支持换行与 `min-w-0`，大金额不再被 flex 挤出或被 overflow-x-clip 隐藏
+- 地址 radio group 实现 roving tabindex + ArrowUp/Down/Left/Right/Home/End，
+  选中与焦点同步；保留 Enter/Space 选择
+- 合作方订单卡焦点轮廓改为内嵌 offset=-3px，避免被 overflow-hidden 裁掉
+- 新增 `portal-mobile-amount-a11y.spec.js`：大金额、方向键、焦点环三组真实浏览器用例，
+  纳入 `test:mobile` 与完整 E2E
+
+### 84.47 使用者便捷细节二十轮（第 192~211 轮）
+
+| 轮 | 优化 | 验证 |
+|---|---|---|
+| 192 | 搜索清除按钮与历史 chips 44px | portal.Home |
+| 193 | 图片几何与购买定位回归修复，详情容器作用域明确 | PM-1~4 + guest/checkout |
+| 194 | 商品卡按钮恢复单行，不被新增 SVG 拆成多段 | ML-3 |
+| 195 | 1~10 件显示“仅剩 N 件”，其余保持库存数 | portal.StockTextR195 |
+| 196 | 游客联系人/电话/详细地址 autocomplete | CheckoutR196R198 |
+| 197 | 本地与服务端字段错误统一按顺序聚焦 | CheckoutR196R198 |
+| 198 | 仅默认地址显示“已选择默认地址，可切换” | CheckoutR196R198 + 三语 |
+| 199 | 全部已读常显，零未读 disabled 且不空发请求 | portal.Notifications |
+| 200 | 注册密码 new-password + 独立 44px 显隐按钮 | portal.Register |
+| 201 | 重置密码补独立显隐按钮与动态可访问标签 | portal.ResetPassword |
+| 202 | 待发货/待支付快捷筛选 + 保留当前页刷新 | admin.OrdersR202R204 |
+| 203 | 默认/紧凑表格密度持久化，非法值回退默认 | admin.OrdersR202R204 |
+| 204 | 批量选择手动/成功统一清空，物流文本不串批 | admin.OrdersR202R204 |
+| 205 | 当前/历史导出摘要共用本地化 formatter，排除 format | admin.ExportTaskDialog |
+| 206 | 移动弹窗 footer 热区 36→44px | adminVisualRefresh |
+| 207 | 合作方 MOQ −/+ 步进按钮与上下限 | partner.R207R211 |
+| 208 | Max 填入不超过库存的最大合法 MOQ 数量 | partner.R207R211 |
+| 209 | 选中默认地址显示短提示，非默认不误导 | partner.R207R211 + 三语 |
+| 210 | 合作方订单 Reset 恢复默认日期与全部状态 | partner.R207R211 |
+| 211 | 新增控件统一 44px、focus-visible 与移动防溢出 | partnerResponsivePolish |
+
+**自动化补强**：新增管理端移动 E2E 与大金额/键盘用例后，完整移动套件 **38/38**；
+三端构建与 `test:full`/`test:mobile` 已统一。
+
+**MOQ 二次边界复核**：Max 会扣除清单已有数量并禁用无余量项；−/+ 在手工非步长值上
+先归一，已对齐值才走整步。相关 7 项组件测试通过，避免便捷按钮生成必失败订单。
+
+**商品创建弹窗专项**：移动端半宽 el-col 重置为全宽单列，状态 radio 可换行，
+价格/库存输入不再被挤出可点击区域；LS-1/2/3 与 AJ-2 全流程复测通过。

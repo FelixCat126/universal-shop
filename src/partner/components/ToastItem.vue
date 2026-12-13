@@ -1,8 +1,11 @@
 <template>
   <div
     data-testid="toast"
+    :role="toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'"
+    :aria-live="toast.type === 'error' || toast.type === 'warning' ? 'assertive' : 'polite'"
+    aria-atomic="true"
     :class="[
-      'w-full sm:min-w-[20rem] max-w-md p-3 sm:p-4 rounded-lg shadow-strong border-l-4 backdrop-blur-sm',
+      'partner-toast w-full sm:min-w-[20rem] max-w-md p-3 sm:p-4 rounded-xl border border-l-4 bg-white shadow-strong backdrop-blur-sm',
       'transform transition-all duration-300 ease-in-out',
       toastClasses,
       { 'opacity-0 scale-95': !toast.visible }
@@ -13,12 +16,12 @@
         <component :is="iconComponent" :class="['w-5 h-5', iconClasses]" />
       </div>
       <div class="flex-1 min-w-0">
-        <p :class="['text-sm font-medium', textClasses]">{{ toast.message }}</p>
+        <p :class="['text-sm font-medium leading-relaxed [overflow-wrap:anywhere]', textClasses]">{{ toast.message }}</p>
         <!-- 可选操作按钮：例：加入清单后直接「去提交订单」，少点两次 -->
         <button
           v-if="toast.action && toast.action.label"
           type="button"
-          class="mt-1.5 inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-white/90 text-primary-800 hover:bg-white shadow-sm touch-manipulation"
+          class="mt-2 inline-flex min-h-[44px] touch-manipulation items-center rounded-lg border border-primary-100 bg-primary-50 px-3 py-2 text-sm font-semibold text-primary-800 shadow-sm hover:bg-primary-100"
           @click="onAction"
         >
           {{ toast.action.label }}
@@ -26,12 +29,12 @@
       </div>
       <button
         type="button"
-        class="shrink-0 p-1 rounded-full touch-manipulation"
+        class="-my-2 -mr-2 flex min-h-[44px] min-w-[44px] shrink-0 touch-manipulation items-center justify-center rounded-full"
         :class="closeButtonClasses"
         @click="$emit('close', toast.id)"
         :aria-label="$t('common.close')"
       >
-        <XMarkIcon class="w-4 h-4" />
+        <XMarkIcon class="h-5 w-5" aria-hidden="true" />
       </button>
     </div>
     <div v-if="toast.duration > 0" class="mt-2 h-1 bg-black/10 rounded-full overflow-hidden">
@@ -78,10 +81,10 @@ const iconComponent = computed(() => {
 
 const toastClasses = computed(() => {
   const c = {
-    success: 'bg-green-50 border-green-400',
-    error: 'bg-red-50 border-red-400',
-    warning: 'bg-yellow-50 border-yellow-400',
-    info: 'bg-blue-50 border-blue-400'
+    success: 'border-green-200 border-l-green-500',
+    error: 'border-red-200 border-l-red-500',
+    warning: 'border-amber-200 border-l-amber-500',
+    info: 'border-blue-200 border-l-blue-500'
   }
   return c[props.toast.type] || c.info
 })

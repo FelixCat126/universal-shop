@@ -30,6 +30,8 @@
     "test:all": "npm run test:integration && npm run test:api && npm run test:vue",
     "test:regression": "npm run test:integration && npm run test:api && npm run test:vue",
     "test:e2e": "playwright test",
+    "test:full": "npm run test:regression && npm run build:all && npm run test:e2e",
+    "test:mobile": "playwright test tests/e2e/admin-mobile-layout.spec.js tests/e2e/portal-mobile-layout.spec.js tests/e2e/partner-mobile-layout.spec.js tests/e2e/portal-mobile-amount-a11y.spec.js",
     "test:coverage": "vitest run --config vitest.coverage.config.js --coverage",
     "test:watch": "vitest --watch",
     "test:ui": "vitest --ui",

@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-[100dvh] flex flex-col bg-[#f1f5f4] text-gray-900">
+  <div class="partner-app-shell flex min-h-[100dvh] min-w-0 flex-col bg-[#f1f5f4] text-gray-900">
     <!-- 致命错误兜底：组件抛错时别白屏 -->
     <div
       v-if="fatalError"
@@ -23,19 +23,23 @@
     <header
       v-if="showNav"
       class="sticky top-0 z-30 border-b border-primary-900/40 bg-primary-900/95 backdrop-blur-md supports-[backdrop-filter]:bg-primary-900/85"
-      :style="{ paddingTop: 'max(0px, env(safe-area-inset-top))' }"
+      :style="{
+        paddingTop: 'max(0px, env(safe-area-inset-top, 0px))',
+        paddingRight: 'env(safe-area-inset-right, 0px)',
+        paddingLeft: 'env(safe-area-inset-left, 0px)'
+      }"
     >
       <!-- 移动端展开的菜单背后点击关闭 -->
       <div
         v-if="navMenuOpen"
-        class="fixed inset-0 z-[20] bg-black/25 sm:hidden"
+        class="fixed inset-0 z-[20] bg-black/25 lg:hidden"
         aria-hidden="true"
         @click="closeNavMenu"
       />
       <div class="relative z-[21] max-w-6xl mx-auto px-3 sm:px-4 bg-primary-900/95 backdrop-blur-md supports-[backdrop-filter]:bg-primary-900/85">
         <div class="flex items-center gap-2 min-h-[3.25rem] sm:min-h-14 flex-nowrap">
           <!-- 品牌区：与登录页同一个标识（白底墨绿图形），两处保持一致 -->
-          <div class="flex items-center gap-2 flex-1 min-w-0 py-1">
+          <div class="flex min-w-0 flex-1 items-center gap-2 py-1 lg:flex-none">
             <PartnerLogo
               box-class="h-8 w-8 rounded-lg bg-white text-primary-700"
               icon-class="h-5 w-5"
@@ -48,7 +52,7 @@
             <select
               v-model="localeModel"
               data-testid="partner-language-select"
-              class="text-xs border-gray-200 rounded-lg px-2 py-1.5 sm:px-2.5 sm:py-1.5 bg-white max-w-[6.75rem] sm:max-w-[8.25rem] min-w-[5.75rem] sm:min-w-[6.75rem] touch-manipulation min-h-[44px] sm:min-h-0"
+              class="min-h-[44px] w-24 min-w-0 max-w-[7rem] touch-manipulation rounded-xl border-gray-200 bg-white px-2.5 py-1.5 text-xs shadow-sm min-[360px]:w-[6.5rem] sm:w-[7.5rem] sm:max-w-[8.25rem]"
               @change="onLocaleChange($event.target.value)"
             >
               <option value="zh-CN">{{ t('locale.zh') }}</option>
@@ -56,32 +60,32 @@
               <option value="th-TH">{{ t('locale.th') }}</option>
             </select>
           </div>
-          <!-- sm+ ：横向菜单 -->
-          <nav class="hidden sm:flex items-center shrink-0 gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar" :aria-label="t('nav.primaryAria')">
+          <!-- lg+ ：横向菜单；窄屏使用合集按钮，避免多语言导航互相挤压 -->
+          <nav class="no-scrollbar hidden min-w-0 flex-1 items-center justify-end gap-1 overflow-x-auto lg:flex" :aria-label="t('nav.primaryAria')">
             <router-link
               to="/shop"
-              class="px-2.5 sm:px-3 py-2 rounded-lg text-sm font-medium transition-colors touch-manipulation min-h-[44px] inline-flex items-center text-primary-100 hover:bg-white/15 hover:text-white"
+              class="inline-flex min-h-[44px] shrink-0 touch-manipulation items-center whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-primary-100 transition-colors hover:bg-white/15 hover:text-white sm:px-3"
               active-class="!bg-primary-100 !text-primary-700 hover:!bg-primary-100"
             >
               {{ t('nav.shop') }}
             </router-link>
             <router-link
               to="/orders"
-              class="px-2.5 sm:px-3 py-2 rounded-lg text-sm font-medium transition-colors touch-manipulation min-h-[44px] inline-flex items-center text-primary-100 hover:bg-white/15 hover:text-white"
+              class="inline-flex min-h-[44px] shrink-0 touch-manipulation items-center whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-primary-100 transition-colors hover:bg-white/15 hover:text-white sm:px-3"
               active-class="!bg-primary-100 !text-primary-700 hover:!bg-primary-100"
             >
               {{ t('nav.orders') }}
             </router-link>
             <router-link
               to="/addresses"
-              class="px-2.5 sm:px-3 py-2 rounded-lg text-sm font-medium transition-colors touch-manipulation min-h-[44px] inline-flex items-center text-primary-100 hover:bg-white/15 hover:text-white"
+              class="inline-flex min-h-[44px] shrink-0 touch-manipulation items-center whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-primary-100 transition-colors hover:bg-white/15 hover:text-white sm:px-3"
               active-class="!bg-primary-100 !text-primary-700 hover:!bg-primary-100"
             >
               {{ t('nav.addresses') }}
             </router-link>
             <router-link
               to="/password"
-              class="px-2.5 sm:px-3 py-2 rounded-lg text-sm font-medium transition-colors touch-manipulation min-h-[44px] inline-flex items-center text-primary-100 hover:bg-white/15 hover:text-white"
+              class="inline-flex min-h-[44px] shrink-0 touch-manipulation items-center whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-primary-100 transition-colors hover:bg-white/15 hover:text-white sm:px-3"
               active-class="!bg-primary-100 !text-primary-700 hover:!bg-primary-100"
             >
               {{ t('nav.password') }}
@@ -89,7 +93,7 @@
           </nav>
           <button
             type="button"
-            class="hidden sm:inline-flex touch-manipulation min-h-[44px] px-2 sm:px-3 text-sm font-medium text-primary-100 hover:text-white rounded-lg hover:bg-white/15 whitespace-nowrap shrink-0 items-center"
+            class="hidden min-h-[44px] shrink-0 touch-manipulation items-center whitespace-nowrap rounded-lg px-3 text-sm font-medium text-primary-100 hover:bg-white/15 hover:text-white lg:inline-flex"
             @click="logout"
           >
             {{ t('nav.logout') }}
@@ -97,7 +101,7 @@
           <!-- 移动端：菜单合集按钮 -->
           <button
             type="button"
-            class="sm:hidden touch-manipulation min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-white/30 bg-white/10 text-white shrink-0"
+            class="inline-flex min-h-[44px] min-w-[44px] shrink-0 touch-manipulation items-center justify-center rounded-xl border border-white/30 bg-white/10 text-white lg:hidden"
             :aria-expanded="navMenuOpen"
             :aria-label="navMenuOpen ? t('nav.menuCloseAria') : t('nav.menuAria')"
             @click="toggleNavMenu"
@@ -109,11 +113,11 @@
         <!-- 移动端：纵向展开的导航 -->
         <div
           v-show="navMenuOpen"
-          class="sm:hidden border-t border-gray-100 py-2 space-y-0.5"
+          class="my-2 space-y-1 rounded-xl border border-white/10 bg-white p-2 shadow-strong lg:hidden"
         >
           <router-link
             to="/shop"
-            class="flex w-full items-center rounded-lg px-3 py-3 text-base font-medium text-gray-800 hover:bg-gray-50 touch-manipulation"
+            class="flex min-h-[44px] w-full touch-manipulation items-center rounded-lg px-3 py-3 text-base font-medium text-gray-800 [overflow-wrap:anywhere] hover:bg-gray-50"
             active-class="!bg-primary-50 !text-primary-800 font-semibold"
             @click="closeNavMenu"
           >
@@ -121,7 +125,7 @@
           </router-link>
           <router-link
             to="/orders"
-            class="flex w-full items-center rounded-lg px-3 py-3 text-base font-medium text-gray-800 hover:bg-gray-50 touch-manipulation"
+            class="flex min-h-[44px] w-full touch-manipulation items-center rounded-lg px-3 py-3 text-base font-medium text-gray-800 [overflow-wrap:anywhere] hover:bg-gray-50"
             active-class="!bg-primary-50 !text-primary-800 font-semibold"
             @click="closeNavMenu"
           >
@@ -129,7 +133,7 @@
           </router-link>
           <router-link
             to="/addresses"
-            class="flex w-full items-center rounded-lg px-3 py-3 text-base font-medium text-gray-800 hover:bg-gray-50 touch-manipulation"
+            class="flex min-h-[44px] w-full touch-manipulation items-center rounded-lg px-3 py-3 text-base font-medium text-gray-800 [overflow-wrap:anywhere] hover:bg-gray-50"
             active-class="!bg-primary-50 !text-primary-800 font-semibold"
             @click="closeNavMenu"
           >
@@ -137,7 +141,7 @@
           </router-link>
           <router-link
             to="/password"
-            class="flex w-full items-center rounded-lg px-3 py-3 text-base font-medium text-gray-800 hover:bg-gray-50 touch-manipulation"
+            class="flex min-h-[44px] w-full touch-manipulation items-center rounded-lg px-3 py-3 text-base font-medium text-gray-800 [overflow-wrap:anywhere] hover:bg-gray-50"
             active-class="!bg-primary-50 !text-primary-800 font-semibold"
             @click="closeNavMenu"
           >
@@ -146,7 +150,7 @@
           <div class="my-2 border-t border-gray-100" />
           <button
             type="button"
-            class="flex w-full items-center rounded-lg px-3 py-3 text-base font-medium text-red-700 hover:bg-red-50 touch-manipulation text-left"
+            class="flex min-h-[44px] w-full touch-manipulation items-center rounded-lg px-3 py-3 text-left text-base font-medium text-red-700 [overflow-wrap:anywhere] hover:bg-red-50"
             @click="onMobileLogout"
           >
             {{ t('nav.logout') }}
@@ -156,7 +160,7 @@
           v-if="showNav && welcomeDisplayName"
           class="-mx-3 sm:-mx-4 px-3 sm:px-4 pt-1 pb-2 border-t border-primary-700/30 bg-[#e6efed]"
         >
-          <p class="text-sm text-gray-600 truncate">
+          <p class="text-sm leading-snug text-gray-600 [overflow-wrap:anywhere]">
             {{ t('nav.welcome', { name: welcomeDisplayName }) }}
           </p>
         </div>
@@ -167,7 +171,13 @@
       切页时是"啪"一下换掉，比带动画的更像刷新。
       现在与另外两端同一套做法：重叠在场 + 只做 opacity → 无空白帧、无位移。
     -->
-    <main class="flex-1 w-full pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <main
+      class="w-full min-w-0 flex-1 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      :style="{
+        paddingRight: 'env(safe-area-inset-right, 0px)',
+        paddingLeft: 'env(safe-area-inset-left, 0px)'
+      }"
+    >
       <div class="route-stage">
         <router-view v-slot="{ Component, route }">
           <Transition name="page-fade">

@@ -62,11 +62,11 @@
                   autocomplete="current-password"
                   required
                   :placeholder="t('login.placeholderPwd')"
-                  class="block w-full rounded-xl border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 text-base py-3 pr-11 pl-3.5 placeholder:text-gray-400"
+                  class="block min-h-[44px] w-full rounded-xl border-gray-300 py-3 pl-3.5 pr-12 text-base shadow-sm placeholder:text-gray-400 focus:border-primary-500 focus:ring-primary-500"
                 />
                 <button
                   type="button"
-                  class="absolute inset-y-0 right-2 flex items-center p-2 touch-manipulation text-gray-400 hover:text-gray-600 rounded-lg"
+                  class="absolute inset-y-0 right-0 flex min-h-[44px] min-w-[44px] touch-manipulation items-center justify-center rounded-lg p-2 text-gray-400 hover:text-gray-600"
                   :aria-label="t('login.hintPwd')"
                   @click="showPassword = !showPassword"
                 >

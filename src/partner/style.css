@@ -138,3 +138,86 @@ input[type='checkbox']:focus:not(:focus-visible) {
   outline: none !important;
   box-shadow: none !important;
 }
+
+/* ===== R183–187：合作方白卡、可访问焦点与移动端收尾 =====
+ * 只处理展示层：业务组件仍保留原有 testid、事件与 API。
+ * 未分层规则用于补 Tailwind 工具类没有覆盖到的跨页面约束。
+ */
+#app,
+.partner-app-shell,
+.page-shell,
+.partner-product-card,
+.partner-order-card,
+.partner-address-card {
+  min-width: 0;
+}
+
+.partner-card {
+  border-radius: 14px;
+}
+
+.partner-dialog {
+  /* Teleport 到 body 的弹窗也沿用白卡边界，避免遮住聚焦轮廓。 */
+  outline-offset: -3px;
+}
+
+.partner-alert,
+.partner-toast {
+  overflow-wrap: anywhere;
+}
+
+.partner-product-card,
+.partner-order-card,
+.partner-address-card {
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.partner-product-card:hover,
+.partner-order-card:hover,
+.partner-address-card:hover {
+  border-color: rgb(153 246 228 / 0.75);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+/* 键盘焦点不能只靠浅色 hover；鼠标点击仍由 :focus-visible 自动区分。 */
+:where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 3px solid #14b8a6;
+  outline-offset: 2px;
+}
+
+/* 订单卡 overflow-hidden 会裁掉外绘 outline，焦点环改为卡片内可见。 */
+.partner-order-card summary:focus-visible {
+  outline-offset: -3px;
+  border-radius: 0.75rem;
+}
+
+@media (max-width: 1023px) {
+  /* 合作方样式仅由本端加载；Teleported 弹窗和 Toast 同样受这条约束。 */
+  button,
+  select,
+  input:not([type='checkbox']):not([type='radio']),
+  textarea {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-fade-enter-active,
+  .page-fade-leave-active,
+  .partner-product-card,
+  .partner-order-card,
+  .partner-address-card {
+    transition-duration: 0.01ms !important;
+  }
+}

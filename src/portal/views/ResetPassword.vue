@@ -45,15 +45,27 @@
             <label for="new-password" class="block text-sm font-medium text-gray-700 mb-1">
               {{ t('user.newPassword') }} <span class="text-red-500">*</span>
             </label>
-            <input
-              id="new-password"
-              v-model="form.password"
-              type="password"
-              required
-              autocomplete="new-password"
-              class="block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-blue-500 focus:ring-blue-500"
-              :placeholder="t('user.newPasswordPlaceholder')"
-            >
+            <div class="relative">
+              <input
+                id="new-password"
+                v-model="form.password"
+                :type="showPassword ? 'text' : 'password'"
+                required
+                autocomplete="new-password"
+                class="block w-full rounded-lg border border-gray-300 px-3 py-2.5 pr-12 text-base focus:border-blue-500 focus:ring-blue-500"
+                :placeholder="t('user.newPasswordPlaceholder')"
+              >
+              <button
+                type="button"
+                aria-controls="new-password"
+                class="absolute inset-y-0 right-0 flex min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-r-lg text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                :aria-label="showPassword ? t('user.hidePassword') : t('user.showPassword')"
+                @click="showPassword = !showPassword"
+              >
+                <EyeIcon v-if="!showPassword" class="h-5 w-5 text-current" aria-hidden="true" />
+                <EyeSlashIcon v-else class="h-5 w-5 text-current" aria-hidden="true" />
+              </button>
+            </div>
             <p class="mt-1 text-xs text-gray-500">{{ t('user.passwordPolicyHint') }}</p>
           </div>
 
@@ -61,17 +73,29 @@
             <label for="confirm-password" class="block text-sm font-medium text-gray-700 mb-1">
               {{ t('user.confirmPassword') }} <span class="text-red-500">*</span>
             </label>
-            <input
-              id="confirm-password"
-              v-model="form.confirm"
-              type="password"
-              required
-              autocomplete="new-password"
-              class="block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-blue-500 focus:ring-blue-500"
-              :aria-invalid="!!errors.confirm"
-              :aria-describedby="errors.confirm ? 'reset-confirm-error' : undefined"
-              :placeholder="t('user.confirmPasswordPlaceholder')"
-            >
+            <div class="relative">
+              <input
+                id="confirm-password"
+                v-model="form.confirm"
+                :type="showConfirmPassword ? 'text' : 'password'"
+                required
+                autocomplete="new-password"
+                class="block w-full rounded-lg border border-gray-300 px-3 py-2.5 pr-12 text-base focus:border-blue-500 focus:ring-blue-500"
+                :aria-invalid="!!errors.confirm"
+                :aria-describedby="errors.confirm ? 'reset-confirm-error' : undefined"
+                :placeholder="t('user.confirmPasswordPlaceholder')"
+              >
+              <button
+                type="button"
+                aria-controls="confirm-password"
+                class="absolute inset-y-0 right-0 flex min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-r-lg text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                :aria-label="showConfirmPassword ? t('user.hidePassword') : t('user.showPassword')"
+                @click="showConfirmPassword = !showConfirmPassword"
+              >
+                <EyeIcon v-if="!showConfirmPassword" class="h-5 w-5 text-current" aria-hidden="true" />
+                <EyeSlashIcon v-else class="h-5 w-5 text-current" aria-hidden="true" />
+              </button>
+            </div>
             <p v-if="errors.confirm" id="reset-confirm-error" role="alert" class="mt-1 text-xs text-red-600">{{ errors.confirm }}</p>
           </div>
 
@@ -115,7 +139,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { KeyIcon, ExclamationCircleIcon } from '@heroicons/vue/24/outline'
+import { KeyIcon, ExclamationCircleIcon, EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
 import api from '../api/index.js'
 
 const { t } = useI18n()
@@ -127,6 +151,8 @@ const linkValid = ref(false)
 const linkMessage = ref('')
 const linkAccount = ref('')
 const submitting = ref(false)
+const showPassword = ref(false)
+const showConfirmPassword = ref(false)
 const formError = ref('')
 
 const form = reactive({ password: '', confirm: '' })

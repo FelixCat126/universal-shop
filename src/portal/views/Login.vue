@@ -1,30 +1,30 @@
 <template>
-  <div class="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+  <div class="auth-page flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
     <!-- 头部 -->
-    <div class="ui-slide-up sm:mx-auto sm:w-full sm:max-w-md">
+    <div class="auth-brand ui-slide-up mx-auto w-full max-w-md">
       <div class="flex justify-center">
-        <div class="w-16 h-16 bg-blue-600 rounded-full flex items-center justify-center ui-scale-in shadow-md">
-          <UserIcon class="w-8 h-8 text-white" />
+        <div class="ui-scale-in flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-[0_8px_24px_rgba(37,99,235,0.2)]">
+          <UserIcon class="h-7 w-7" aria-hidden="true" />
         </div>
       </div>
-      <h2 class="mt-6 text-center text-3xl font-extrabold text-gray-900">
+      <h1 class="mt-5 text-center text-3xl font-bold tracking-tight text-slate-950">
         {{ t('user.login') }}
-      </h2>
-      <p class="mt-2 text-center text-sm text-gray-600">
+      </h1>
+      <p class="auth-auxiliary mt-2 text-center text-sm leading-6 text-slate-600">
         {{ t('user.noAccount') }}
-        <router-link to="/register" class="inline-block py-2 -my-2 font-medium text-blue-600 hover:text-blue-500 transition-colors">
+        <router-link to="/register" class="mx-1 inline-flex min-h-[44px] items-center rounded-lg px-1 font-semibold text-blue-700 transition-colors hover:text-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
           {{ t('user.goToRegister') }}
         </router-link>
       </p>
     </div>
 
     <!-- 登录表单 -->
-    <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md ui-slide-up" style="--ui-delay: 80ms">
-      <div class="bg-white py-8 px-4 shadow-md sm:rounded-lg sm:px-10">
+    <div class="ui-slide-up mx-auto mt-6 w-full max-w-md" style="--ui-delay: 80ms">
+      <div class="auth-card rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-[0_12px_40px_rgba(15,23,42,0.06)] sm:px-8 sm:py-8">
         <form class="space-y-6" @submit.prevent="handleLogin">
           <!-- 手机号登录 -->
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">
+            <label for="phone" class="auth-label mb-1.5 block text-sm font-medium text-slate-700">
               {{ t('user.phone') }} <span class="text-red-500">*</span>
             </label>
             <div class="flex flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-3">
@@ -43,7 +43,7 @@
                   required
                   autocomplete="tel"
                   :maxlength="currentCountry?.phoneLengthMax || 11"
-                  class="ui-input-focus block w-full h-10 px-3 border border-gray-300 rounded-md text-sm leading-5 text-gray-900 placeholder-gray-400 focus:outline-none"
+                  class="auth-input ui-input-focus block h-11 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-base leading-5 text-slate-900 placeholder-slate-400 focus:outline-none sm:text-sm"
                   :class="{ 'border-red-500': errors.phone }"
                   :aria-invalid="!!errors.phone"
                   :aria-describedby="errors.phone ? 'login-phone-error' : undefined"
@@ -56,7 +56,7 @@
 
           <!-- 密码 -->
           <div>
-            <label for="password" class="block text-sm font-medium text-gray-700">
+            <label for="password" class="auth-label block text-sm font-medium text-slate-700">
               {{ t('user.password') }}
             </label>
             <div class="mt-1 relative">
@@ -66,7 +66,7 @@
                 :type="showPassword ? 'text' : 'password'"
                 autocomplete="current-password"
                 required
-                class="ui-input-focus appearance-none block w-full px-3 py-2 pr-10 border border-gray-300 rounded-md placeholder-gray-400 focus:outline-none sm:text-sm"
+                class="auth-input ui-input-focus block h-11 min-h-[44px] w-full appearance-none rounded-lg border border-slate-300 px-3 py-2 pr-12 text-base text-slate-900 placeholder-slate-400 focus:outline-none sm:text-sm"
                 :class="{ 'border-red-500': errors.password }"
                 :aria-invalid="!!errors.password"
                 :aria-describedby="errors.password ? 'login-password-error' : undefined"
@@ -75,23 +75,23 @@
               <button
                 type="button"
                 @click="showPassword = !showPassword"
-                class="absolute inset-y-0 right-0 pr-3 flex items-center transition-opacity hover:opacity-70"
+                class="absolute inset-y-0 right-0 flex w-11 min-w-[44px] items-center justify-center rounded-r-lg text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
                 :aria-label="showPassword ? t('user.hidePassword') : t('user.showPassword')"
               >
-                <EyeIcon v-if="!showPassword" class="h-5 w-5 text-gray-400" />
-                <EyeSlashIcon v-else class="h-5 w-5 text-gray-400" />
+                <EyeIcon v-if="!showPassword" class="h-5 w-5 text-current" />
+                <EyeSlashIcon v-else class="h-5 w-5 text-current" />
               </button>
             </div>
             <p v-if="errors.password" id="login-password-error" role="alert" class="mt-2 text-sm text-red-600">
               {{ errors.password }}
             </p>
-            <p class="mt-2 text-xs text-gray-500">
+            <p class="auth-hint mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-500">
               <LightBulbIcon class="inline-block w-4 h-4 mr-1 align-text-bottom" aria-hidden="true" />{{ t('user.initialPasswordHint') }}
             </p>
           </div>
 
           <!-- 记住登录和忘记密码 -->
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center">
               <!-- 第 74 轮：44px 热区只包住勾选框本身，文字不再切换勾选 -->
               <label class="inline-flex items-center justify-center h-11 w-11 cursor-pointer shrink-0">
@@ -120,7 +120,7 @@
               <router-link
                 to="/forgot-password"
                 data-testid="forgot-password-link"
-                class="font-medium text-blue-600 hover:text-blue-500 transition-colors inline-flex items-center min-h-[44px] sm:min-h-[32px]"
+                class="auth-secondary-link inline-flex min-h-[44px] items-center rounded-lg px-2 font-medium text-blue-700 transition-colors hover:bg-blue-50 hover:text-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 {{ smsConfigured ? t('user.forgotPassword') : t('user.forgotPasswordContact') }}
               </router-link>
@@ -128,7 +128,7 @@
           </div>
 
           <!-- 滑块验证码（登录失败过多时服务端返回 428 触发） -->
-          <div v-if="captchaVisible" class="flex justify-center">
+          <div v-if="captchaVisible" class="auth-captcha flex w-full justify-center overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-3">
             <SliderCaptcha ref="captchaRef" @verify="onCaptchaVerify" />
           </div>
 
@@ -137,7 +137,7 @@
             <button
               type="submit"
               :disabled="isLoading"
-              class="ui-btn-ripple w-full flex justify-center py-2 px-4 min-h-[44px] border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              class="auth-primary-button ui-btn-ripple flex min-h-[48px] w-full items-center justify-center rounded-xl border border-blue-600 bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <div v-if="isLoading" class="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
               {{ isLoading ? t('common.loading') : t('user.login') }}
@@ -160,14 +160,14 @@
           <div class="mt-6">
             <router-link
               to="/register"
-              class="w-full flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-sm bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+              class="auth-outline-button flex min-h-[44px] w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
             >
               <UserPlusIcon class="h-4 w-4 mr-2" />
               {{ t('user.createAccount') }}
             </router-link>
             <a
               :href="partnerHref"
-              class="mt-3 w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-slate-700 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500"
+              class="auth-tertiary-link mt-2 flex min-h-[44px] w-full items-center justify-center rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {{ t('user.partnerPortalLink') }}
             </a>
@@ -192,7 +192,9 @@
       <div 
         v-if="showMessage" 
         :class="messageClass"
-        class="fixed top-20 left-1/2 transform -translate-x-1/2 px-6 py-3 rounded-lg shadow-lg z-40"
+        class="fixed top-20 left-1/2 z-40 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl px-6 py-3 text-center shadow-lg"
+        role="status"
+        aria-live="polite"
       >
         {{ message }}
       </div>
@@ -438,6 +440,20 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.auth-input {
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.auth-input:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgb(59 130 246 / 0.14);
+}
+
+.auth-captcha {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /**
  * 复选框触控热区扩展。
  * 原生 checkbox 的 padding 不会扩大可点击区域（只会挤压视觉尺寸），

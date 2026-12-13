@@ -139,9 +139,7 @@ const KNOWN_UNCOVERED = [
   'src/portal/components/ui/Toast/ToastItem.vue',
   'src/portal/views/LegalPage.vue',
   'src/portal/views/Login.vue',
-  'src/portal/views/Register.vue',
   'src/portal/views/cart/Cart.vue',
-  'src/portal/views/cart/Checkout.vue',
   'src/portal/views/order/OrderDetail.vue',
   // ---- admin ----
   'src/admin/App.vue',
@@ -155,7 +153,6 @@ const KNOWN_UNCOVERED = [
   'src/admin/views/NotFound.vue',
   'src/admin/views/OperationLogs.vue',
   'src/admin/views/Operators.vue',
-  'src/admin/views/Orders.vue',
   'src/admin/views/Partners.vue',
   'src/admin/views/PaymentReconciliation.vue',
   'src/admin/views/Password.vue',
@@ -174,9 +171,7 @@ const KNOWN_UNCOVERED = [
   'src/partner/views/Addresses.vue',
   'src/partner/views/Login.vue',
   'src/partner/views/NotFound.vue',
-  'src/partner/views/Orders.vue',
-  'src/partner/views/Password.vue',
-  'src/partner/views/Shop.vue'
+  'src/partner/views/Password.vue'
 ]
 
 describe('coverage.componentTests', () => {

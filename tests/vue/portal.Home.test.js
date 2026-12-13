@@ -16,7 +16,9 @@ const mocks = vi.hoisted(() => ({
   getBundles: vi.fn(),
   loadPublicConfig: vi.fn(),
   prefetchRoutesWhenIdle: vi.fn(),
-  showError: vi.fn()
+  showError: vi.fn(),
+  addToCart: vi.fn(),
+  addBundleToCart: vi.fn()
 }))
 
 vi.mock('vue-router', () => ({
@@ -42,8 +44,8 @@ vi.mock('@portal/stores/portalCurrency.js', () => ({
 
 vi.mock('@portal/stores/cart.js', () => ({
   useCartStore: () => ({
-    addToCart: vi.fn(),
-    addBundleToCart: vi.fn()
+    addToCart: mocks.addToCart,
+    addBundleToCart: mocks.addBundleToCart
   })
 }))
 
@@ -104,6 +106,15 @@ function productResponse (params) {
   }
 }
 
+function emptyProductResponse () {
+  return {
+    data: {
+      success: true,
+      data: { products: [], total: 0, page: 1, pageSize: 8, totalPages: 1 }
+    }
+  }
+}
+
 function mountHome ({ name = 'Home', query = {} } = {}) {
   const prefix = name === 'Products' ? '/portal/products' : '/portal/'
   const initialSearch = new URLSearchParams(query).toString()
@@ -139,6 +150,8 @@ beforeEach(() => {
   })
   mocks.getBundles.mockResolvedValue({ data: { success: true, data: [] } })
   mocks.loadPublicConfig.mockResolvedValue({ home_banner: null })
+  mocks.addToCart.mockResolvedValue({ success: true, message: 'addSuccess' })
+  mocks.addBundleToCart.mockResolvedValue({ success: true, message: 'addSuccess' })
   window.scrollTo = vi.fn()
 })
 
@@ -240,6 +253,149 @@ describe('portal.Home route query navigation', () => {
     expect(last).toEqual(expect.objectContaining({ page: 1, sort: 'newest' }))
     expect(last.name).toBeUndefined()
     expect(last.category_id).toBeUndefined()
+    wrapper.unmount()
+  })
+})
+
+describe('portal.Home R169~R172 storefront presentation', () => {
+  it('R169/R170 工具卡与商品卡结构统一，加购和购买行为不变', async () => {
+    const wrapper = mountHome()
+    await flushPromises()
+
+    const toolbar = wrapper.get('[data-testid="catalog-toolbar"]')
+    expect(toolbar.classes()).toEqual(expect.arrayContaining(['rounded-2xl', 'border', 'bg-white']))
+    expect(toolbar.get('input#product-search').attributes('aria-label')).toBeTruthy()
+    expect(toolbar.get('select#product-sort').classes()).toContain('appearance-none')
+    expect(toolbar.findAll('svg').length).toBeGreaterThanOrEqual(2)
+
+    const card = wrapper.get('[data-testid="product-card"]')
+    expect(card.attributes('href')).toBe('/portal/products/1')
+    expect(card.classes()).toEqual(expect.arrayContaining([
+      'rounded-xl', 'sm:rounded-2xl', 'border', 'bg-white', 'overflow-hidden'
+    ]))
+    expect(card.get('h3').classes()).toEqual(expect.arrayContaining(['line-clamp-2', 'break-words']))
+    expect(card.get('[data-testid="product-add-to-cart"]').classes()).toContain('border')
+    expect(card.get('[data-testid="product-buy-now"]').classes()).toContain('bg-blue-600')
+
+    await card.get('[data-testid="product-add-to-cart"]').trigger('click')
+    await flushPromises()
+    expect(mocks.addToCart).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 1)
+    expect(mocks.push).not.toHaveBeenCalled()
+
+    await card.get('[data-testid="product-buy-now"]').trigger('click')
+    await flushPromises()
+    expect(mocks.addToCart).toHaveBeenCalledTimes(2)
+    expect(mocks.push).toHaveBeenCalledWith('/checkout')
+    expect(mocks.push).not.toHaveBeenCalledWith('/products/1')
+    wrapper.unmount()
+  })
+
+  it('R171 分类胶囊有明确 active/aria-pressed，点击仍按分类重新请求', async () => {
+    const wrapper = mountHome()
+    await flushPromises()
+
+    const tabs = wrapper.get('[data-testid="category-tabs"]')
+    expect(tabs.classes()).toEqual(expect.arrayContaining(['sticky', 'top-16', 'sm:top-20', 'backdrop-blur-xl']))
+    const buttons = tabs.findAll('button')
+    expect(buttons).toHaveLength(2)
+    expect(buttons[0].attributes('aria-pressed')).toBe('true')
+    expect(buttons[0].classes()).toContain('bg-blue-600')
+    expect(buttons[1].attributes('aria-pressed')).toBe('false')
+
+    await buttons[1].trigger('click')
+    await flushPromises()
+    expect(mocks.getProducts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, category_id: 7 }),
+      undefined
+    )
+    expect(buttons[0].attributes('aria-pressed')).toBe('false')
+    expect(buttons[1].attributes('aria-pressed')).toBe('true')
+    expect(buttons[1].classes()).toContain('bg-blue-600')
+    wrapper.unmount()
+  })
+
+  it('R172 首次加载展示与新网格一致的 8 张骨架，完成后移除', async () => {
+    let resolveProducts
+    mocks.getProducts.mockImplementation(params => new Promise(resolve => {
+      resolveProducts = () => resolve(productResponse(params))
+    }))
+    const wrapper = mountHome()
+    await wrapper.vm.$nextTick()
+
+    const loading = wrapper.get('[data-testid="products-loading"]')
+    expect(loading.attributes('role')).toBe('status')
+    expect(loading.findAll('.skeleton-card-stub')).toHaveLength(8)
+    expect(loading.classes()).toEqual(expect.arrayContaining(['grid-cols-2', 'lg:grid-cols-3', 'xl:grid-cols-4']))
+
+    resolveProducts()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="products-loading"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="product-card"]')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('R172 加载错误与真实空列表可区分，错误可重试', async () => {
+    mocks.getProducts.mockRejectedValue(new Error('offline'))
+    const wrapper = mountHome()
+    await flushPromises()
+
+    const errorState = wrapper.get('[data-testid="products-state"]')
+    expect(errorState.attributes('data-state')).toBe('error')
+    expect(errorState.attributes('role')).toBe('alert')
+    expect(errorState.find('svg').exists()).toBe(true)
+
+    mocks.getProducts.mockResolvedValue(emptyProductResponse())
+    await errorState.get('button').trigger('click')
+    await flushPromises()
+    const emptyState = wrapper.get('[data-testid="products-state"]')
+    expect(emptyState.attributes('data-state')).toBe('empty')
+    expect(emptyState.attributes('role')).toBe('status')
+    expect(emptyState.text()).toContain('product.noProducts')
+    expect(emptyState.find('[data-testid="empty-show-all"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('R172 搜索空态有清除出口，分类空态保留全部商品出口', async () => {
+    mocks.getProducts.mockImplementation(async params => (
+      params.name || params.category_id ? emptyProductResponse() : productResponse(params)
+    ))
+    const wrapper = mountHome({ query: { q: 'Missing' } })
+    await flushPromises()
+
+    const searchState = wrapper.get('[data-testid="products-state"]')
+    expect(searchState.attributes('data-state')).toBe('search-empty')
+    await searchState.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="products-state"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="product-card"]')).toHaveLength(2)
+
+    const categoryTab = wrapper.get('[data-testid="category-tabs"]').findAll('button')[1]
+    await categoryTab.trigger('click')
+    await flushPromises()
+    const categoryState = wrapper.get('[data-testid="products-state"]')
+    expect(categoryState.attributes('data-state')).toBe('empty')
+    const exit = categoryState.get('[data-testid="empty-show-all"]')
+    await exit.trigger('click')
+    await flushPromises()
+    expect(mocks.getProducts.mock.lastCall[0].category_id).toBeUndefined()
+    expect(wrapper.find('[data-testid="products-state"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('R192 清除按钮与历史 chips 均达到 44px 触控热区', async () => {
+    localStorage.setItem('universal_shop_search_history', JSON.stringify(['Berry']))
+    const wrapper = mountHome()
+    await flushPromises()
+
+    const historyChip = wrapper.get('button[class*="min-h-[44px]"]')
+    expect(historyChip.exists()).toBe(true)
+    const input = wrapper.get('input#product-search')
+    await input.setValue('Berry')
+    await new Promise(resolve => setTimeout(resolve, 450))
+    await flushPromises()
+    const clear = wrapper.get('button[aria-label="product.clearSearch"]')
+    expect(clear.classes()).toEqual(expect.arrayContaining(['h-11', 'w-11']))
+    expect(clear.attributes('aria-label')).toBe('product.clearSearch')
     wrapper.unmount()
   })
 })
