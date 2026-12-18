@@ -437,18 +437,12 @@ if (process.env.NODE_ENV !== 'test') {
          *   - 与新进程的清扫任务重叠（清扫本身靠行锁+状态复查保证幂等，
          *     但导出 worker 可能正在写一半的文件 → 文件损坏）
          *   - 部署期间做无用功
-         *
-         * 多实例部署可设置 WORKER_MODE=external，由独立 worker 进程（src/server/worker.js）统一承载定时任务。
          */
-        if (process.env.WORKER_MODE !== 'external') {
-          backgroundTimers.push(startOrderTimeoutSweeper())
-          backgroundTimers.push(startGuestAccountCleanup())
-          // 异步导出任务 worker：扫描 pending 任务并后台生成文件
-          backgroundTimers.push(startExportJobWorker())
-          backgroundTimers.push(startRetentionCleanup())
-        } else {
-          logger.info('WORKER_MODE=external：跳过 Web 进程内定时任务，由独立 worker 进程承载')
-        }
+        backgroundTimers.push(startOrderTimeoutSweeper())
+        backgroundTimers.push(startGuestAccountCleanup())
+        // 异步导出任务 worker：扫描 pending 任务并后台生成文件
+        backgroundTimers.push(startExportJobWorker())
+        backgroundTimers.push(startRetentionCleanup())
       } catch (err) {
         console.error('⚠️ 订单超时清扫器启动失败（不影响主服务）:', err.message)
       }
