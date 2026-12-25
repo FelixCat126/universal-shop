@@ -894,6 +894,73 @@ if [[ "$SETUP_OK" != "1" ]]; then
 fi
 
 # --------------------------------------------------------------------------
+# 回滚与部署失败出口（必须在第 8 节 PM2 切换之前定义，供 PM2 启动失败立即调用）
+# --------------------------------------------------------------------------
+rollback_to_previous () {
+  local reasons decision
+  reasons="$(decide_rollback_action "$ROLLBACK_ON_FAILURE" "$PREV_EXISTS" "$IRREVERSIBLE_MIGRATIONS" "$SNAPSHOT_USABLE" "$SNAPSHOT_FILE")"
+  decision="$(printf '%s\n' "$reasons" | head -n 1)"
+  printf '%s\n' "$reasons" | tail -n +2 | while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    echo "   ${line}" >&2
+  done
+  case "$decision" in
+    ROLLBACK) ;;
+    *)
+      echo "⛔ **不自动回滚**（${decision}）—— 保持现状，需要人工确认后处置" >&2
+      print_recovery_hints "$SNAPSHOT_USABLE" "$SNAPSHOT_FILE" >&2
+      return 1
+      ;;
+  esac
+  echo "↩️  自动回滚到上一个版本: ${PREV_RELEASE}" >&2
+  ln -sfn "releases/$(basename "$PREV_RELEASE")" "$CURRENT_LINK"
+  if command -v pm2 >/dev/null 2>&1; then
+    # 回滚**不能用旧 release 的 ecosystem.config.cjs**：旧配置可能有 instances:1 却没写 exec_mode，
+    # 在 PM2 下会再次落成 cluster_mode（忽略 interpreter 跑回 PM2 守护进程的 Node 18）。
+    # 裸脚本启动且不带 instances：PM2 determineExecMode 必走 fork_mode；
+    # 也不传 --fork CLI：PM2 6 已移除该选项（unknown option '--fork'）。
+    if ! (
+      cd "$PREV_RELEASE" || exit 1
+      export NODE_ENV=production
+      export DEPLOY_NODE_BIN="${DEPLOY_NODE_BIN:-/usr/local/bin/node}"
+      pm2 delete universal-shop >/dev/null 2>&1 || true
+      pm2 start src/server/index.js --name universal-shop --interpreter "${DEPLOY_NODE_BIN}"
+    ); then
+      echo "   ⚠️ PM2 回滚启动命令执行失败 —— 下面继续用健康探测判定回滚后是否真实可用" >&2
+    fi
+    pm2 save 2>/dev/null || true
+  fi
+  echo "✅ 已回滚到: ${PREV_RELEASE}" >&2
+  if [[ "$SNAPSHOT_USABLE" == "1" && -n "$SNAPSHOT_FILE" ]]; then
+    echo "ℹ️  部署前数据库快照（人工恢复结构+数据时用）：${SNAPSHOT_FILE}" >&2
+  else
+    echo "ℹ️  本次没有可用的部署前快照 —— 自动回滚只退代码，**数据库结构留在新版上**" >&2
+  fi
+  return 0
+}
+
+# 部署失败的统一出口：回滚 → 复探健康 → 用**能一眼分辨**的退出码结束
+deploy_failed () {
+  local reason="${1:-部署失败}"
+  local rc=1
+  echo "❌ ${reason} —— **部署判定为失败**" >&2
+  if rollback_to_previous; then
+    if probe_health "$ROLLBACK_HEALTH_TIMEOUT" "回滚后 "; then
+      echo "✅ **回滚成功，且回滚后服务健康** —— 当前版本：$(readlink "$CURRENT_LINK" 2>/dev/null || echo 未知)" >&2
+      rc=10
+    else
+      echo "❌ **回滚已执行，但回滚后服务仍不健康** —— 需要人工介入" >&2
+      print_recovery_hints "$SNAPSHOT_USABLE" "$SNAPSHOT_FILE" >&2
+      rc=11
+    fi
+  else
+    rc=12
+  fi
+  write_deploy_outcome "$rc" "$reason"
+  exit "$rc"
+}
+
+# --------------------------------------------------------------------------
 # 8. 切换 current + PM2 启动/重启
 # --------------------------------------------------------------------------
 # 8.1 清理"部署到别处"的重复 PM2 进程
@@ -937,7 +1004,7 @@ rm -f ecosystem.config.js
 
 # 先把 current 指到新版本，再让 PM2 用新版本的配置重启 —— 顺序反了的话，
 # PM2 还按老 cwd 跑，回滚时又要再切一次。
-ln -sfn "releases/${RELEASE_ID}" "$CURRENT_LINK"
+ln -sfn "releases/${RELEASE_ID}" "$CURRENT_LINK" || deploy_failed "current 软链切换失败"
 echo "   🔗 current → releases/${RELEASE_ID}"
 
 if command -v pm2 >/dev/null 2>&1; then
@@ -947,6 +1014,7 @@ if command -v pm2 >/dev/null 2>&1; then
       # PM2 reload 不会更新已存在进程的 script / cwd / exec_mode / interpreter。
       # 其中 exec_mode / exec_interpreter 不一致曾导致生产长期跑 Node 18（cluster 模式忽略 interpreter），
       # 必须把这四项一起比对，任何一项不一致都走 delete + start。
+      # 注意：不传 --fork CLI（PM2 6 已移除），fork 由 ecosystem.config.cjs 的 exec_mode: 'fork' 保证。
       PM2_STATE="$(pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s);const p=a.find(x=>x.name==="universal-shop");const e=(p&&p.pm2_env)||{};console.log((e.pm_exec_path||"")+"|"+(e.pm_cwd||"")+"|"+(e.exec_mode||"")+"|"+(e.exec_interpreter||""))}catch(err){console.log("|||")}})')"
       IFS='|' read -r PM2_SCRIPT_PATH PM2_CWD PM2_EXEC_MODE PM2_INTERP <<< "$PM2_STATE"
       PM2_PATH_OK=0
@@ -968,18 +1036,18 @@ if command -v pm2 >/dev/null 2>&1; then
       if [[ -z "$PM2_SCRIPT_PATH" || "$PM2_PATH_OK" != "1" || "$PM2_CWD_OK" != "1" || "$PM2_MODE_OK" != "1" || "$PM2_INTERP_OK" != "1" ]]; then
         echo "   🔁 PM2 运行参数与目标配置不一致（script=${PM2_SCRIPT_PATH} cwd=${PM2_CWD} mode=${PM2_EXEC_MODE} interp=${PM2_INTERP}，期望 mode=fork interp=${DEPLOY_NODE_BIN}）→ delete + start"
         pm2 delete universal-shop >/dev/null 2>&1 || true
-        pm2 start ecosystem.config.cjs --fork --interpreter "${DEPLOY_NODE_BIN}"
+        pm2 start ecosystem.config.cjs --interpreter "${DEPLOY_NODE_BIN}" || deploy_failed "PM2 delete+start 失败（ecosystem）"
       else
-        DEPLOY_NODE_BIN="$DEPLOY_NODE_BIN" pm2 reload ecosystem.config.cjs --update-env
+        DEPLOY_NODE_BIN="$DEPLOY_NODE_BIN" pm2 reload ecosystem.config.cjs --update-env || deploy_failed "PM2 reload 失败"
       fi
     else
       pm2 delete universal-shop >/dev/null 2>&1 || true
-      pm2 start src/server/index.js --name universal-shop --fork --interpreter "${DEPLOY_NODE_BIN}"
+      pm2 start src/server/index.js --name universal-shop --interpreter "${DEPLOY_NODE_BIN}" || deploy_failed "PM2 start 失败（裸脚本）"
     fi
   elif [[ -f ecosystem.config.cjs ]]; then
-    pm2 start ecosystem.config.cjs --fork --interpreter "${DEPLOY_NODE_BIN}"
+    pm2 start ecosystem.config.cjs --interpreter "${DEPLOY_NODE_BIN}" || deploy_failed "PM2 首次 start 失败（ecosystem）"
   else
-    pm2 start src/server/index.js --name universal-shop --fork --interpreter "${DEPLOY_NODE_BIN}"
+    pm2 start src/server/index.js --name universal-shop --interpreter "${DEPLOY_NODE_BIN}" || deploy_failed "PM2 首次 start 失败（裸脚本）"
   fi
   pm2 save 2>/dev/null || true
   # 记下"此刻的重启次数"当基线（第 71 轮）：
@@ -1043,71 +1111,14 @@ fi
 #     11 = 部署失败，已回滚但**回滚后仍不健康**（要人工介入）
 #     12 = 部署失败，**没有回滚**（无回滚目标 / 含不可逆迁移 / 显式关闭）→ 要人工介入
 #      1 = 部署失败（其它路径，如 npm ci 失败）
-rollback_to_previous () {
-  local reasons decision
-  reasons="$(decide_rollback_action "$ROLLBACK_ON_FAILURE" "$PREV_EXISTS" "$IRREVERSIBLE_MIGRATIONS" "$SNAPSHOT_USABLE" "$SNAPSHOT_FILE")"
-  decision="$(printf '%s\n' "$reasons" | head -n 1)"
-  printf '%s\n' "$reasons" | tail -n +2 | while IFS= read -r line; do
-    [[ -z "$line" ]] && continue
-    echo "   ${line}" >&2
-  done
-  case "$decision" in
-    ROLLBACK) ;;
-    *)
-      echo "⛔ **不自动回滚**（${decision}）—— 保持现状，需要人工确认后处置" >&2
-      print_recovery_hints "$SNAPSHOT_USABLE" "$SNAPSHOT_FILE" >&2
-      return 1
-      ;;
-  esac
-  echo "↩️  自动回滚到上一个版本: ${PREV_RELEASE}" >&2
-  ln -sfn "releases/$(basename "$PREV_RELEASE")" "$CURRENT_LINK"
-  if command -v pm2 >/dev/null 2>&1; then
-    (
-      cd "$PREV_RELEASE" || exit 1
-      export NODE_ENV=production
-      export DEPLOY_NODE_BIN="${DEPLOY_NODE_BIN:-/usr/local/bin/node}"
-      # 回滚也强制 --fork + Node 22 解释器（旧 release 的 ecosystem 可能是 cluster 配置），
-      # 且旧 PM2 条目不能靠 reload 更换 exec_mode/interpreter，统一 delete + start。
-      pm2 delete universal-shop >/dev/null 2>&1 || true
-      if [[ -f ecosystem.config.cjs ]]; then
-        pm2 start ecosystem.config.cjs --fork --interpreter "${DEPLOY_NODE_BIN}"
-      else
-        pm2 start src/server/index.js --name universal-shop --fork --interpreter "${DEPLOY_NODE_BIN}"
-      fi
-    ) || echo "   ⚠️ PM2 回滚重启失败，请人工执行: pm2 restart universal-shop" >&2
-    pm2 save 2>/dev/null || true
-  fi
-  echo "✅ 已回滚到: ${PREV_RELEASE}" >&2
-  # 快照路径：**人工恢复数据库**时要用（自动回滚只退代码，不退结构）
-  if [[ "$SNAPSHOT_USABLE" == "1" && -n "$SNAPSHOT_FILE" ]]; then
-    echo "ℹ️  部署前数据库快照（人工恢复结构+数据时用）：${SNAPSHOT_FILE}" >&2
-  else
-    echo "ℹ️  本次没有可用的部署前快照 —— 自动回滚只退代码，**数据库结构留在新版本上**" >&2
-  fi
-  return 0
-}
-
-# 部署失败的统一出口：回滚 → 复探健康 → 用**能一眼分辨**的退出码结束
-deploy_failed () {
-  local reason="${1:-部署失败}"
-  local rc=1
-  echo "❌ ${reason} —— **部署判定为失败**" >&2
-  if rollback_to_previous; then
-    # 回滚执行了 → **复探一次健康**（回滚目标可能启动更慢，给足窗口）
-    if probe_health "$ROLLBACK_HEALTH_TIMEOUT" "回滚后 "; then
-      echo "✅ **回滚成功，且回滚后服务健康** —— 当前版本：$(readlink "$CURRENT_LINK" 2>/dev/null || echo 未知)" >&2
-      rc=10
-    else
-      echo "❌ **回滚已执行，但回滚后服务仍不健康** —— 需要人工介入" >&2
-      print_recovery_hints "$SNAPSHOT_USABLE" "$SNAPSHOT_FILE" >&2
-      rc=11
-    fi
-  else
-    rc=12
-  fi
-  write_deploy_outcome "$rc" "$reason"
-  exit "$rc"
-}
+# 退出码：
+#   10 = 部署失败，但已自动回滚且**回滚后健康**（服务已恢复）
+#   11 = 部署失败，已回滚但**回滚后仍不健康**（要人工介入）
+#   12 = 部署失败，**没有回滚**（无回滚目标 / 含不可逆迁移 / 显式关闭）→ 要人工介入
+#    1 = 部署失败（其它路径，如 npm ci 失败）
+# 注：rollback_to_previous 与 deploy_failed 的定义已前移到第 8 节之前 ——
+# 因为 PM2 delete + start / reload 本身失败时也要调用 deploy_failed 自动回滚，
+# bash 函数必须先定义后调用。
 
 if [[ "$HEALTH_OK" != "1" ]]; then
   echo "   响应：${HEALTH_BODY:0:300}" >&2

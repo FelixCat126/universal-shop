@@ -10479,3 +10479,55 @@ trace 显示没有地址 POST，根因是 `/checkout` URL 先于地址控件渲�
      但彻底身份核验依赖短信通道，而短信通道目前未配置）。
    - **空壳游客清理的资产保护边界**：用过的券实例或剩余正积分会让账号被清理器有意跳过（保护用户资产），因此部分空壳账号会长期保留。
    - `payment_reconciliation` 仅做人工对账台账（无支付网关、无短信，业务短信关闭与 `forgot-password` 503 为既定预期），不做自动退款或自动恢复订单。
+
+### 84.52 首次部署 51c527a 实测暴露 PM2 6 参数移除与“删后未启动不回滚”缺陷（已根治）
+
+**实测经过（不粉饰）**：提交 `51c527a` 推送后执行 `npm run deploy:aliyun`（未设任何跳过开关）：
+本地严格 `test:regression`、eslint、打包、服务器端迁移 `025_payment_reconciliation_snapshot_text`、
+数据库同步与数据保护、部署前 PG 快照全部成功，`current` 切到 `releases/20261225142208-51c527a`；
+PM2 切换块也正确识别出旧实例 `mode=cluster_mode` 并执行了 `pm2 delete universal-shop` ——
+但紧接着的 `pm2 start ecosystem.config.cjs --fork --interpreter ...` 报错
+**`error: unknown option '--fork'`**：线上 PM2 版本是 **6.0.8**，PM2 6 已移除 `--fork` CLI 选项
+（`pm2 start --help` 无此选项；配置里的 `exec_mode: 'fork'` 本身完全有效）。
+
+**更严重的部署脚本缺陷（比 `--fork` 本身更值得记）**：`pm2 start` 失败后，
+`deploy-on-server.sh` 在 `set -e` 下直接以退出码 1 中止，**没有触发 `deploy_failed` 自动回滚**。
+根因有二：
+1. `rollback_to_previous`（原第 1046 行）与 `deploy_failed`（原第 1091 行）定义在脚本后段，
+   第 8 节 PM2 切换（约第 945~990 行）执行时这两个函数**尚未定义**，无法调用；
+2. 第 8 节的 `pm2 start` / `pm2 reload` 没有任何 `|| deploy_failed` 兜底，`set -e` 直接杀脚本，
+   于是 `current` 已指新版、PM2 实例已删却没拉起，回滚逻辑一次都没跑到，站点中断。
+
+**现场处置（先恢复服务再改代码）**：立即 SSH 到服务器执行
+`cd /home/app/universal-shop-v1.2.0/current && pm2 start ecosystem.config.cjs --interpreter /usr/local/bin/node`
+（不带 `--fork`，fork 由配置保证），数秒后健康恢复并 `pm2 save`。
+从 `current` 切换/`pm2 delete` 到 `/api/health` 恢复 `ready:true` 的时间戳为 `06:22:37.784Z`，
+中断窗口 **不足 30 秒**。恢复后实测线上已经是真正的 Node 22 fork 实例：
+`exec_mode=fork_mode`、`exec_interpreter=/usr/local/bin/node`、`kill_timeout=20000`、`listen_timeout=20000`、
+`/proc/<pid>/exe=/opt/node-v22.23.5/bin/node`、`/api/health` 返回 `node:"v22.23.5"`；
+`.release-info` 为 `commit=51c527a`、`dirty=false`、`tests_skipped=0`。迁移 `025` 是 `VARCHAR(500) → TEXT` 放宽，向后兼容。
+
+**根治（代码与测试）**：
+- 读 PM2 6.0.8 源码 `Common.determineExecMode` 核实：`exec_mode` 显式写了按其规范化（`fork` → `fork_mode`）；
+  **未写 `exec_mode` 但带 `instances >= 1`** 会默认 `cluster_mode`；无 `exec_mode` 且无 `instances`（裸脚本启动）才默认 `fork_mode`。
+  这带来一个关键结论：**回滚旧 release 时不能用旧 release 的 `ecosystem.config.cjs`**（旧配置带 `instances: 1` 却没 `exec_mode`，
+  回滚又会起成 cluster 跑回 Node 18）——回滚改为 `cd <旧release> && pm2 start src/server/index.js --name universal-shop --interpreter "${DEPLOY_NODE_BIN}"`。
+- 去掉前向所有 `pm2 start` 的 `--fork` CLI 参数（fork 由 `ecosystem.config.cjs` 的 `exec_mode: 'fork'` 保证）；
+  同步清理 `scripts/check-runtime-compat.mjs` 告警文案与 `deploy/RUNTIME.md` 里残留的 `--fork` 命令示例。
+- 将 `rollback_to_previous` 与 `deploy_failed` 定义**整体前移到第 8 节之前**；
+  第 8 节的 `ln -sfn`、所有 `pm2 start` 与 `pm2 reload` 全部加 `|| deploy_failed ...`，
+  失败即走 `rollback_to_previous` → 复探健康 → 以 10（回滚后健康）/11（回滚后仍不健康）/12（未回滚）退出并写 `last-deploy-outcome.json`，
+  绝不再出现“删了进程、没回滚、裸 exit 1”。
+- **测试 DG-4 / DG-8 与真实的反向验证故事**：
+  DG-4 断言函数定义行号在第 8 节之前、所有 `pm2 start/reload` 命令无 `--fork` 且带 `deploy_failed` 兜底。
+  DG-8 沙箱原样切片执行第 8 节真实代码块 + 真实 `rollback_to_previous`/`deploy_failed`，覆盖三场景：
+  A. 线上 `cluster_mode` 走 ecosystem `start` 分支失败 → 退出 10、`current` 指回 `old-sha`、回滚命令为裸脚本在旧目录执行；
+  B. 线上 `fork_mode` 走 `reload` 分支失败 → 同样退出 10 并回滚；
+  C. 前向成功正对照 → 退出 0、打印完成标记、`current` 保持指向 `new-sha`、无回滚（证明测试不是“永远回滚”的假绿）。
+  **首轮反向验证抓出测试自身 bug**：最初 DG-8 忘了给 `newRel` 放 `ecosystem.config.cjs`，前向误走裸脚本分支，
+  导致“撤 ecosystem 分支 `|| deploy_failed`”变异没让测试变红（假绿）；修正为显式给两个 release 都放 ecosystem、
+  用 `jlist` `exec_mode` 精确锁定分支、用 `realpathSync`/`pwd -P` 消除 macOS `/var`→`/private/var` 软链比对失配后，
+  重新做 **4 项撤修复**：①撤 `start` 的 `deploy_failed`、②撤 `reload` 的 `deploy_failed`、③回滚改用旧 `ecosystem.config.cjs`、
+  ④前向重新带 `--fork` —— **四项全部变红**，恢复后 sha256 校验一致、全 DG 文件 8/8 绿；
+  7 个涉及部署脚本的既有测试文件（`deployHealthWindow`/`deployRollbackPolicy`/`deploySharedLink`/`deployScriptGuard` 等）**55/55 全绿**，
+  确认函数前移与抽取方式完全兼容。

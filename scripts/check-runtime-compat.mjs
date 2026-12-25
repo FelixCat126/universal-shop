@@ -164,7 +164,7 @@ if (live.status === 'no-pm2') {
   if (live.execMode !== 'fork_mode') {
     runtimeWarnings.push(
       `线上 universal-shop 当前 exec_mode=${live.execMode || '未知'}（非 fork_mode）：cluster 模式会忽略 interpreter；` +
-      'pm2 reload 不会修改 exec_mode，必须由部署脚本 delete + start --fork --interpreter 切换（部署后会严格核对 /api/health 的 node 版本）'
+      'pm2 reload 不会修改 exec_mode，必须由部署脚本 delete + pm2 start（带 exec_mode:fork 的配置）切换（部署后会严格核对 /api/health 的 node 版本）'
     )
   }
   if (live.actualExe && actualVersion && interpVersion && actualVersion !== interpVersion) {

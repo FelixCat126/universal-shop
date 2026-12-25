@@ -38,7 +38,13 @@
   （不与 Winston 的 `combined.log`/`error.log` 抢同一个文件，也不用 `log_file`）。
 - **`pm2 reload` 改不了 `exec_mode` / `interpreter` / `script` / `cwd`**：
   `scripts/deploy-on-server.sh` 会比对这四项，任何一项与目标不符（例如旧实例是 `cluster_mode`）
-  就走 `pm2 delete universal-shop` + `pm2 start ecosystem.config.cjs --fork --interpreter "${DEPLOY_NODE_BIN}"`。
+  就走 `pm2 delete universal-shop` + `pm2 start ecosystem.config.cjs --interpreter "${DEPLOY_NODE_BIN}"`（fork 由配置里的 `exec_mode: 'fork'` 保证）。
+  若这一步 `pm2 start`/`pm2 reload` 失败，会**立即调用 `deploy_failed` 自动回滚**（回滚函数已前移到第 8 节之前定义），不会把站点留在已删未启动状态。
+- **PM2 6（线上实测 6.0.8）已移除 `--fork` 命令行选项**：传了会直接报 `error: unknown option '--fork'`。
+  前向启动靠 `ecosystem.config.cjs` 的 `exec_mode: 'fork'`；**回滚**则不用旧 release 的 `ecosystem.config.cjs`
+  （旧配置可能带 `instances: 1` 却没写 `exec_mode`，按 PM2 `determineExecMode` 源码会落回 `cluster_mode`），
+  而是 `cd <旧release> && pm2 start src/server/index.js --name universal-shop --interpreter "${DEPLOY_NODE_BIN}"`
+  （裸脚本不带 `instances`，PM2 必走 `fork_mode`）。
 - **验收运行时不能只看 `pm2 describe` 的 `exec_interpreter`**（cluster 模式下它是假象），要看三样：
   1. `pm2 jlist` 里 `exec_mode === 'fork_mode'`；
   2. `readlink -f /proc/$(pm2 pid universal-shop)/exe`（真实进程二进制，应指向 `/opt/node-v22.23.5/...`）；
@@ -51,11 +57,11 @@
 
 ```bash
 pm2 delete universal-shop
-cd <部署根>/current && pm2 start ecosystem.config.cjs --fork --interpreter /usr/bin/node
+cd <部署根>/current && pm2 start src/server/index.js --name universal-shop --interpreter /usr/local/bin/node
 pm2 save
-# 注意：sharp 0.35.x 不支持 Node 18！若 sharp 仍是 0.35.x，
-# 回滚运行时必须先切回支持 Node 18 的旧 release（sharp 0.33.x），
-# 否则 Node 18 下加载 sharp 会直接失败。正常运行时请保持 Node 22。
+# 上面保持 Node 22（裸脚本不带 instances → PM2 必为 fork_mode，且不依赖旧 ecosystem 内容）。
+# 若确实要把运行时退回 Node 18：同样把上面的解释器换成 /usr/bin/node，
+# 但**前提是 sharp 已回滚到 0.33.x**（sharp 0.35.x 在 Node 18 下加载即失败），通常不建议这么做。
 ```
 
 ## 切换前已做的验证

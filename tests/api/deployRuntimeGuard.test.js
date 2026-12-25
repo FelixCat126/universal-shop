@@ -99,7 +99,7 @@ describe('部署运行时与 PM2 模式门禁', () => {
     expect(legacy.status, '回滚旧版本未输出 node 字段时不应误杀').toBe(0)
   })
 
-  it('DG-4 deploy-on-server.sh 前向部署启用严格运行时检查，且 PM2 比对 exec_mode 与 exec_interpreter', () => {
+  it('DG-4 deploy-on-server.sh 前向部署启用严格运行时检查，且 PM2 不依赖已移除的 --fork 参数', () => {
     const src = fs.readFileSync(SCRIPT, 'utf8')
     expect(src).toContain('exec_mode')
     expect(src).toContain('exec_interpreter')
@@ -107,8 +107,136 @@ describe('部署运行时与 PM2 模式门禁', () => {
     expect(src).toContain('PM2_INTERP_OK')
     expect(src).toContain('probe_health "$HEALTH_TIMEOUT" "" "1"')
     expect(src).toContain('probe_health "$ROLLBACK_GRACE" "宽限窗口 " "1"')
-    expect(src).toContain('--fork --interpreter')
+    expect(src, 'PM2 6 已移除 --fork CLI 参数，任何 pm2 start/reload 都不能再带 --fork').not.toMatch(/pm2\s+(start|reload)\b[^\n]*--fork/)
+    // 函数必须先定义后调用（前移到第 8 节之前），且启动/重载失败都路由到 deploy_failed
+    expect(src.indexOf('deploy_failed () {')).toBeLessThan(src.indexOf('# 8. 切换 current + PM2 启动/重启'))
+    expect(src).toContain('pm2 start ecosystem.config.cjs --interpreter "${DEPLOY_NODE_BIN}" || deploy_failed')
+    expect(src).toContain('pm2 reload ecosystem.config.cjs --update-env || deploy_failed')
     execFileSync('bash', ['-n', SCRIPT])
+  })
+
+  it('DG-8 前向 PM2 start/reload 失败时自动回滚旧版本并保持 fork（含前向成功正对照）', () => {
+    const src = fs.readFileSync(SCRIPT, 'utf8')
+    const extractFn = (name) => {
+      const re = new RegExp(`${name} \\(\\) \\{[\\s\\S]*?\\n\\}`)
+      const m = src.match(re)
+      expect(m, `未找到函数 ${name}`).toBeTruthy()
+      return m[0]
+    }
+    const switchStart = src.indexOf('echo "🚀 切换 current 并 PM2 启动/重启..."')
+    const switchEnd = src.indexOf('if [[ "$IS_FIRST" == "1" ]]; then', switchStart)
+    expect(switchStart).toBeGreaterThan(0)
+    expect(switchEnd).toBeGreaterThan(switchStart)
+    const switchBlock = src.slice(switchStart, switchEnd)
+
+    const runScenario = ({ liveExecMode, failForwardCmd }) => {
+      const base = fs.mkdtempSync(path.join(TMP, 'dg8-'))
+      const prevRel = path.join(base, 'releases', 'old-sha')
+      const newRel = path.join(base, 'releases', 'new-sha')
+      for (const dir of [prevRel, newRel]) {
+        fs.mkdirSync(path.join(dir, 'src/server'), { recursive: true })
+        fs.writeFileSync(path.join(dir, 'src/server/index.js'), '// dummy entry\n')
+      }
+      // 新版本：合规 fork ecosystem；旧版本：故意放"有 instances:1 但没有 exec_mode"的旧 ecosystem 陷阱
+      fs.writeFileSync(path.join(newRel, 'ecosystem.config.cjs'),
+        `module.exports = { apps: [{ name: 'universal-shop', script: 'src/server/index.js', exec_mode: 'fork', instances: 1, interpreter: '/usr/local/bin/node' }] }\n`)
+      fs.writeFileSync(path.join(prevRel, 'ecosystem.config.cjs'),
+        `module.exports = { apps: [{ name: 'universal-shop', script: 'src/server/index.js', instances: 1, interpreter: '/usr/local/bin/node' }] }\n`)
+
+      const currentLink = path.join(base, 'current')
+      fs.symlinkSync(path.join('releases', 'old-sha'), currentLink)
+      const pm2Log = path.join(base, 'pm2.log')
+      fs.writeFileSync(pm2Log, '')
+      const newRelPhysical = fs.realpathSync(newRel)
+
+      const binDir = path.join(base, 'bin')
+      fs.mkdirSync(binDir)
+      fs.writeFileSync(path.join(binDir, 'pm2'), `#!/bin/sh
+echo "ARGS:$* CWD=$(pwd -P)" >> "${pm2Log}"
+for a in "$@"; do
+  if [ "$a" = "--fork" ]; then echo "error: unknown option '--fork'"; exit 1; fi
+done
+if [ "$1" = "describe" ]; then exit 0; fi
+if [ "$1" = "jlist" ]; then
+  echo '[{"name":"universal-shop","pm_id":1,"pm2_env":{"pm_exec_path":"${base}/current/src/server/index.js","pm_cwd":"${base}/current","exec_mode":"${liveExecMode}","exec_interpreter":"/usr/local/bin/node","restart_time":0}}]'
+  exit 0
+fi
+if [ "$1" = "${failForwardCmd}" ]; then
+  if [ "$(pwd -P)" = "${newRelPhysical}" ]; then
+    echo "Simulated PM2 ${failForwardCmd} failure on forward release" >&2
+    exit 1
+  fi
+fi
+exit 0
+`, { mode: 0o755 })
+
+      const harness = `
+set -euo pipefail
+decide_rollback_action() { printf 'ROLLBACK\\n'; }
+print_recovery_hints() { :; }
+probe_health() { return 0; }
+write_deploy_outcome() { echo "OUTCOME:$1" >> "${pm2Log}"; }
+write_pm2_restart_baseline() { :; }
+export NODE_ENV=production
+DEPLOY_PATH='${base}'
+RELEASE_DIR='${newRel}'
+RELEASE_ID='new-sha'
+PREV_RELEASE='${prevRel}'
+CURRENT_LINK='${currentLink}'
+IS_FIRST=0
+ROLLBACK_ON_FAILURE=1
+PREV_EXISTS=1
+IRREVERSIBLE_MIGRATIONS=''
+SNAPSHOT_USABLE=0
+SNAPSHOT_FILE=''
+ROLLBACK_HEALTH_TIMEOUT=5
+export DEPLOY_NODE_BIN=/usr/local/bin/node
+${extractFn('rollback_to_previous')}
+${extractFn('deploy_failed')}
+(${switchBlock})
+echo "UNEXPECTED_BLOCK_COMPLETED"
+`
+      const r = spawnSync('bash', ['-c', harness], {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` },
+        timeout: 30_000
+      })
+      return {
+        status: r.status,
+        linkTarget: fs.readlinkSync(currentLink),
+        log: fs.readFileSync(pm2Log, 'utf8'),
+        out: r.stdout + r.stderr,
+        base,
+        prevRel,
+        newRel
+      }
+    }
+
+    // 场景 A：线上原为 cluster_mode（触发 delete + start ecosystem），前向 pm2 start 失败 → 必须自动回滚
+    const a = runScenario({ liveExecMode: 'cluster_mode', failForwardCmd: 'start' })
+    expect(a.log).toContain(`ARGS:start ecosystem.config.cjs --interpreter /usr/local/bin/node CWD=${fs.realpathSync(a.newRel)}`)
+    expect(a.status, '前向 ecosystem start 失败后必须自动回滚并以 10（回滚后健康）退出\n' + a.out).toBe(10)
+    expect(a.linkTarget).toBe(path.join('releases', 'old-sha'))
+    expect(a.out).not.toContain('UNEXPECTED_BLOCK_COMPLETED')
+    expect(a.log).not.toContain('--fork')
+    const prevPhysical = fs.realpathSync(a.prevRel)
+    expect(a.log).toContain(`ARGS:start src/server/index.js --name universal-shop --interpreter /usr/local/bin/node CWD=${prevPhysical}`)
+    expect(a.log).not.toContain(`ecosystem.config.cjs --interpreter /usr/local/bin/node CWD=${prevPhysical}`)
+    expect(a.log).toContain('OUTCOME:10')
+
+    // 场景 B：线上已是 fork_mode（走 reload 分支），前向 pm2 reload 失败 → 同样必须自动回滚
+    const b = runScenario({ liveExecMode: 'fork_mode', failForwardCmd: 'reload' })
+    expect(b.log).toContain(`ARGS:reload ecosystem.config.cjs --update-env CWD=${fs.realpathSync(b.newRel)}`)
+    expect(b.status, '前向 reload 失败后同样必须自动回滚\n' + b.out).toBe(10)
+    expect(b.linkTarget).toBe(path.join('releases', 'old-sha'))
+    expect(b.log).toContain('OUTCOME:10')
+
+    // 场景 C（正对照）：前向启动成功时绝不能触发回滚 —— 证明 A/B 变绿不是"脚本永远回滚"
+    const c = runScenario({ liveExecMode: 'fork_mode', failForwardCmd: 'never-fails' })
+    expect(c.status, '前向正常执行必须成功完成\n' + c.out).toBe(0)
+    expect(c.out).toContain('UNEXPECTED_BLOCK_COMPLETED')
+    expect(c.linkTarget).toBe(path.join('releases', 'new-sha'))
+    expect(c.log).not.toContain('OUTCOME:')
   })
 
   it('DG-5 迁移 025 把 500 列放宽为 TEXT 且不触发不可逆迁移门禁', async () => {
