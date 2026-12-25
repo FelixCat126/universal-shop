@@ -101,7 +101,7 @@ describe('商品域写权限收归 admin/super_admin', () => {
     expect([200, 201]).toContain(adminCat.status)
   })
 
-  it('PW-3 三条同步 CSV 导出均挂 exportLimiter，默认导出目录改为持久 database/exports', () => {
+  it('PW-3 三条同步 CSV 导出均挂 exportLimiter，持久导出目录仅生产默认启用且测试不污染仓库', () => {
     const root = process.cwd()
     const prodRoutes = fs.readFileSync(path.join(root, 'src/server/routes/productRoutes.js'), 'utf8')
     const adminRoutes = fs.readFileSync(path.join(root, 'src/server/routes/adminRoutes.js'), 'utf8')
@@ -110,7 +110,7 @@ describe('商品域写权限收归 admin/super_admin', () => {
     expect(adminRoutes).toMatch(/router\.get\('\/users\/export\.csv',\s*requirePermission\('users'\),\s*exportLimiter,/)
 
     const svc = fs.readFileSync(path.join(root, 'src/server/services/exportJobService.js'), 'utf8')
-    expect(svc).toContain("process.env.EXPORT_DIR || path.join(process.cwd(), 'database', 'exports')")
-    expect(svc).not.toContain("os.tmpdir(), 'shop-exports'")
+    expect(svc).toMatch(/process\.env\.NODE_ENV === 'production'\s*\?\s*path\.join\(process\.cwd\(\), 'database', 'exports'\)\s*:\s*path\.join\(os\.tmpdir\(\), 'shop-exports'\)/)
+    expect(fs.readFileSync(path.join(root, '.gitignore'), 'utf8').split('\n')).toContain('database/exports/')
   })
 })

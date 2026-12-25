@@ -10603,7 +10603,7 @@ PM2 切换块也正确识别出旧实例 `mode=cluster_mode` 并执行了 `pm2 d
 - **用户 CSV 导入**：事务外先纯函数预校验生成 `preparedRows`，事务开始即**按用户 id `ASC` 一次性预锁**全部待更新行（不再按 CSV 行序锁用户）；外层包 `withDeadlockRetry`，保存点内捕获 `40P01`/`40001` **不再塞进 `failed` 当行错误吞掉**，而是上抛让整批回滚重建事务重试（`created/updated/failed` 在重试回调内部声明，重试不叠加上轮结果）。
 - **`bundleAdminController`**：`findMissingProductIds(items, transaction)` 两处调用均传 `transaction`，组件存在性查询与包写入同事务。
 - **`statsCache`**：模型写钩子有 `options.transaction` 时用 `runAfterRealCommit` 包装真实 `commit` 推迟失效到 commit resolve 之后（回滚/提交失败不清仍有效的旧缓存；无事务写入立即清）。CL-4 双向断言：提交前不清、commit 后清、rollback 不清。
-- **导出限速与持久目录**：`/api/products/export.csv`、`/api/admin/partners/export.csv`、`/api/admin/users/export.csv` 补上 `exportLimiter`（测试环境按既有限流配置旁路）；`exportJobService` 默认 `EXPORT_DIR` 从 `os.tmpdir()/shop-exports` 改为 **`process.cwd()/database/exports`**（生产 `database` 是指向部署根共享目录的软链，跨 release 与旧版本清理持久保留，仍不在 `public/uploads` 下，下载仍走归属鉴权；显式 `EXPORT_DIR` 环境变量继续优先供 E2E 分片隔离）。
+- **导出限速与持久目录**：`/api/products/export.csv`、`/api/admin/partners/export.csv`、`/api/admin/users/export.csv` 补上 `exportLimiter`（测试环境按既有限流配置旁路）；`exportJobService` 默认 `EXPORT_DIR` 从 `os.tmpdir()/shop-exports` 在生产环境默认改为 **`process.cwd()/database/exports`**（生产 `database` 是指向部署根共享目录的软链，跨 release 与旧版本清理持久保留，仍不在 `public/uploads` 下，下载仍走归属鉴权）；非生产默认仍为系统临时目录且 `database/exports/` 加入 `.gitignore`，防止测试导出文件污染 git 仓库；显式 `EXPORT_DIR` 环境变量始终优先供 E2E 分片隔离。另在首次提交时曾把测试产物误入 `database/exports/`（15 个文件），已在紧随的修正提交中全部移除并加忽略规则。
 - **测试**：`concurrencyLeftoverGuards.test.js`（CL-1~CL-4）对 6 项修复（含 RBAC 撤 `requireAdminOnly`、`exportLimiter`）做撤修复反向验证**全部变红**，恢复后全绿。
 
 #### 四、前端全部遗留竞态与交互项收口（原 #3~#37 全清单）

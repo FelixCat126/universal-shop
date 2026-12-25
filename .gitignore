@@ -27,6 +27,7 @@ deploy.env
 # Database
 database/*.db
 database/*.sqlite
+database/exports/
 
 # Logs
 logs/
