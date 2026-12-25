@@ -12,6 +12,9 @@ import './styles/admin-ui-overrides.css'
 // i18n 实例（语言包按需加载，见 src/admin/i18n/index.js）
 import i18n, { ensureLocale } from './i18n/index.js'
 import { reportFatalError } from '../utils/fatalError.js'
+import { useAdminStore } from './stores/admin.js'
+import { createAuthStorageSync } from '../utils/authStorageSync.js'
+import { createChunkRecovery, isBackgroundPrefetch, renderChunkFallback } from '../utils/chunkLoadRecovery.js'
 
 const app = createApp(App)
 
@@ -29,19 +32,18 @@ app.config.errorHandler = (err, instance, info) => {
 // sessionStorage 时间戳节流（60s 内最多刷一次），防止部署异常时无限刷新循环
 const CHUNK_RELOAD_KEY = 'admin-chunk-reload-at'
 const CHUNK_RELOAD_INTERVAL = 60 * 1000
-let chunkReloadAttempted = false
+const chunkRecovery = createChunkRecovery({
+  storageKey: CHUNK_RELOAD_KEY,
+  intervalMs: CHUNK_RELOAD_INTERVAL
+})
 
-const reloadForStaleChunk = () => {
-  if (chunkReloadAttempted) return
-  chunkReloadAttempted = true
-  try {
-    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0)
-    if (last && Date.now() - last < CHUNK_RELOAD_INTERVAL) return
-    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()))
-  } catch (e) {
-    // sessionStorage 不可用（隐私模式等）时仅靠内存标记兜底
+const recoverStaleChunk = () => {
+  if (!chunkRecovery.tryReload()) {
+    renderChunkFallback({
+      message: i18n.global.t('common.error'),
+      buttonText: i18n.global.t('common.refresh')
+    })
   }
-  window.location.reload()
 }
 
 const isChunkLoadError = (error) =>
@@ -49,22 +51,30 @@ const isChunkLoadError = (error) =>
 
 router.onError((error) => {
   if (isChunkLoadError(error)) {
-    reloadForStaleChunk()
+    recoverStaleChunk()
     return
   }
   console.error('路由错误:', error)
 })
 
-// Vite 预加载失败（link preload / modulepreload）同样走刷新兜底
 window.addEventListener('vite:preloadError', (event) => {
+  if (isBackgroundPrefetch()) return
   event.preventDefault()
-  reloadForStaleChunk()
+  recoverStaleChunk()
 })
 
-app.use(createPinia())
-// Element Plus 不再整包 app.use —— 组件由 unplugin-vue-components 按需引入
+const pinia = createPinia()
+app.use(pinia)
+// Element Plus 不再整包 app.use —— 组件由 unplugin-vue-components 自动按需引入
 app.use(i18n)
 app.use(router)
+
+const adminBase = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '')
+window.addEventListener('storage', createAuthStorageSync({
+  store: useAdminStore(pinia),
+  keys: ['admin_token', 'admin_info'],
+  loginPath: `${adminBase}/login`
+}))
 
 fetchAndApplyCurrencyUnit(i18n, '').finally(() => {
   // 语言包按需加载：首屏要用哪种语言就先把它拉下来（默认中文已在首屏包里，零等待）

@@ -82,9 +82,9 @@ const fillWidth = computed(() => Math.min(sliderX.value + HANDLE_WIDTH, STAGE_WI
 
 const pieceStyle = computed(() => ({
   left: `${sliderX.value}px`,
-  top: `${captcha.value?.y ?? 0}px`,
-  width: `${captcha.value?.pieceWidth ?? HANDLE_WIDTH}px`,
-  height: `${captcha.value?.pieceWidth ?? HANDLE_WIDTH}px`
+  top: '0px',
+  width: `${captcha.value?.width || STAGE_WIDTH}px`,
+  height: `${captcha.value?.height || 150}px`
 }))
 
 const canDrag = computed(() =>

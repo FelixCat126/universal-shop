@@ -199,11 +199,13 @@ class UserController {
         error?.parent?.code === '23505' ||
         error?.original?.code === '23505'
       if (isUniqueViolation) {
+        // 并发撞唯一约束：按具体字段给出与预检一致的稳定 code，前端多语言可精准映射
+        const fieldInfo = (Object.keys(error?.fields || {}).join(' ') + ' ' + String(error?.parent?.constraint || '') + ' ' + String(error?.parent?.detail || '')).toLowerCase()
+        const isEmailConflict = fieldInfo.includes('email')
         return res.status(400).json({
           success: false,
-          // 并发注册撞唯一约束：与预检命中同一个 code，前端只需处理一种（第 85 轮补）
-          code: 'DUPLICATE',
-          message: '该手机号已被注册'
+          code: isEmailConflict ? 'EMAIL_ALREADY_REGISTERED' : 'PHONE_ALREADY_REGISTERED',
+          message: isEmailConflict ? '该邮箱已被注册' : '该手机号已被注册'
         })
       }
       logger.error('用户注册失败', { err: error?.message, stack: error?.stack })

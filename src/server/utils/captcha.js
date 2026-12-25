@@ -5,50 +5,22 @@ import { logger } from './logger.js'
 import { JWT_SECRET } from '../config/jwtSecret.js'
 
 /**
- * 自包含滑块拼图验证码（纯 SVG 生成，无需 Redis / 图片处理依赖）
+ * 自包含滑块拼图验证码（服务端 sharp 光栅合成，无外部图片/Redis 依赖）
  *
- * 设计：服务端不存 state，验证码 token 是 HMAC 签名的：
- *   token = base64url( ts | targetX | nonce | hmac(secret, ts|targetX|nonce) )
- * - 客户端拿到 bg（带缺口的背景）与 piece（拼图块）两张 SVG，
- *   拖动滑块把拼图块对齐缺口后，提交滑块 x 坐标作为 answer
- * - 提交时携带 token + answer：服务端用同一个 secret 验签 + 校验 ts 未过期，
- *   answer 与 targetX 容差 ±6 像素内判通过
- * - HMAC 防伪造，nonce 让相同 (ts, targetX) 也产生不同 token，避免 token 复用
- * - SVG 渐变与装饰元素的颜色/位置由 nonce 派生伪随机种子，保证每次图案不同
- * - nonce 一次性消费：verify 时无论答案对错都先核销 nonce（内存 Map 记录），
- *   同一 token 在 TTL 内无法反复试错/重放
+ * 安全演进（深度扫面批次增强）：
+ * - token = base64url( ts | nonce | hmac(secret, ts|nonce) )，不含正确答案；
+ *   正确答案 targetX 存在服务端 captcha-answers store，验证后删除。
+ * - **不再向客户端下发纵向坐标 `y`**：`piece` 由服务端预先绘制在 300×150 全宽透明画布的
+ *   正确高度上（拼图纹理直接从背景 `(targetX, y)` 处抠出，初始显示在 `x=0`），
+ *   前端只需按水平滑动距离平移整张透明画布。机器无法再读到 `y` 后做单行模板匹配。
+ * - **随机轮廓**：圆角主体 + 随机凸榫（圆并集）− 随机凹口（dest-out 挖空），每次形状不同；
+ *   拼图块直接从背景真实纹理裁剪（带均匀轮廓亮边），不能用固定颜色/固定模板分割。
+ * - **错行假缺口干扰**：额外绘制一个纵向与真实缺口错开（轮廓绝不重叠）、形状也与真缺口不同的
+ *   假缺口（暗化纹理 + 同款亮环）。人眼沿拼图块所在水平轨道找契合缺口，不受异行干扰；
+ *   简单“找画面里唯一暗块/亮环”的脚本必须同时解形状与纹理匹配。
+ * - nonce 一次性消费（原子 setIfAbsent），TTL 5 分钟；答案容差 ±6px 保持真人友好。
  */
 
-/**
- * 验证码签名密钥
- * ==============
- *
- * ## 为什么不能回退到 JWT_SECRET
- *
- * 密钥的**用途隔离**：JWT_SECRET 是登录令牌的签名密钥，泄露 = 任意用户令牌可伪造；
- * 验证码密钥泄露 = 验证码可被伪造（绕过滑块 → 撞库 / 批量注册）。
- * 两者共用一把钥匙，等于把两把锁串成一把 —— 生产实际落到的就是这个回退。
- *
- * ## 为什么不能留固定字面量
- *
- * 'dev-captcha-secret-please-set-CAPTCHA_SECRET' 是**公开在源码里**的：
- * 拿到代码就能自己签出合法 token，验证码直接形同虚设
- *（非生产也一样危险 —— 测试/预览环境经常被临时开成公网）。
- *
- * ## 现在的口径
- *
- *   - 生产：必须显式配置 CAPTCHA_SECRET（≥32 字符），否则**启动失败**
- *     （与 config/jwtSecret.js 一致：宁可起不来，也不要带着弱密钥对外服务）
- *   - 非生产：从 JWT_SECRET **派生**一把独立子密钥
- *     （确定性 → 重启/多实例一致；且不落任何固定字面量）
- *
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {string} 验证码签名密钥
- */
-/**
- * 已知占位值 —— 这些是**公开在仓库里**的字面量，当成密钥用等于没有密钥。
- * env.example 里的示例值也在这里（有人会直接 cp env.example .env）。
- */
 const CAPTCHA_SECRET_PLACEHOLDERS = new Set([
   'your-secret-key-here',
   'your-very-secure-captcha-secret-32+chars'
@@ -80,15 +52,17 @@ const SECRET = resolveCaptchaSecret()
 
 const TTL_MS = 5 * 60 * 1000
 
-// 画布与拼图尺寸（与前端契约固定，勿随意改动）
+// 画布与拼图尺寸
 const WIDTH = 300
 const HEIGHT = 150
-const PIECE_W = 44
-const MAX_X = WIDTH - PIECE_W // 滑块可拖到的最大 x
-const TARGET_X_MIN = 60 // 缺口 x 下限，避免拼图块初始位置与缺口重叠露出答案
-const TARGET_X_MAX = 220
-const Y_MIN = 20
-const Y_MAX = HEIGHT - PIECE_W - 20
+const PIECE_BOX = 48 // 拼图局部外框边长（含最大榫头与亮边，轮廓最外像素不越界）
+const RING_PAD = 4
+const RING_CANVAS = PIECE_BOX + RING_PAD * 2
+const MAX_X = WIDTH - PIECE_BOX // 滑块可拖到的最大 x（252）：拖到 maxX 时拼图外框恰好贴齐背景右缘
+const TARGET_X_MIN = 66 // 与初始位置 x=0 的拼图留出充足间距，绝不重叠
+const TARGET_X_MAX = 236 // targetX + PIECE_BOX <= 284，缺口完整落在背景内
+const Y_MIN = 14
+const Y_MAX = HEIGHT - PIECE_BOX - 14 // 88
 const TOLERANCE = 6 // 滑块 x 与缺口 targetX 的判定容差（像素）
 
 const usedNonces = createSharedStore('captcha-used')
@@ -101,12 +75,10 @@ const sign = (payload) =>
 const b64u = (s) => Buffer.from(s, 'utf8').toString('base64url')
 const b64uDec = (s) => Buffer.from(s, 'base64url').toString('utf8')
 
-/**
- * 由 nonce 派生确定性伪随机数发生器（mulberry32）：
- * 同一张验证码的装饰元素可复现，不同验证码图案各异
- */
-const rngFromNonce = (nonce) => {
-  let seed = parseInt(nonce.slice(0, 8), 16) >>> 0
+/** 由种子字符串派生确定性伪随机数发生器（mulberry32） */
+function rngFromSeed (seedText) {
+  const digest = crypto.createHash('sha256').update(String(seedText)).digest()
+  let seed = digest.readUInt32BE(0) >>> 0
   return () => {
     seed = (seed + 0x6D2B79F5) | 0
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -116,84 +88,133 @@ const rngFromNonce = (nonce) => {
 }
 
 /**
- * 拼图形状 path（44x44 本地坐标系）：圆角矩形主体 + 右侧凸出半圆榫头。
- * 背景缺口与拼图块共用此函数（仅靠 translate 平移），保证形状完全一致。
+ * 生成随机拼图轮廓描述：四边各自独立为 凸榫(out) / 凹口(in) / 平边(flat)，
+ * 保证至少有 1 个凸榫，形状多变且不会自相交（全部用圆/圆角矩形布尔叠加生成蒙版）。
  */
-const piecePath = () =>
-  'M 7 1 H 27 Q 33 1 33 7 V 15 A 7 7 0 0 1 33 29 V 37 Q 33 43 27 43 H 7 Q 1 43 1 37 V 7 Q 1 1 7 1 Z'
-
-const toPngDataUrl = async (svg) => {
-  const pngBuffer = await sharp(Buffer.from(svg, 'utf8')).png().toBuffer()
-  return `data:image/png;base64,${pngBuffer.toString('base64')}`
+function makeShapeSpec (rand) {
+  const sides = ['top', 'right', 'bottom', 'left']
+  let outCount = 0
+  const all = sides.map(side => {
+    const r = rand()
+    const mode = r < 0.4 ? 'out' : r < 0.65 ? 'in' : 'flat'
+    if (mode === 'out') outCount++
+    return {
+      side,
+      mode,
+      off: Math.round((rand() - 0.5) * 4),
+      r: mode === 'out' ? 6.0 + rand() * 1.2 : 5.2 + rand() * 0.8
+    }
+  })
+  if (outCount === 0) {
+    const i = Math.floor(rand() * 4)
+    all[i] = { ...all[i], mode: 'out', r: 6.4 }
+  }
+  return { cornerR: 4 + Math.floor(rand() * 3), tabs: all.filter(t => t.mode !== 'flat') }
 }
 
-/**
- * 生成背景 SVG：渐变底 + 若干伪随机圆形/色块装饰 + (targetX, y) 处拼图缺口
- */
-const buildBackgroundPng = async (nonce, targetX, y) => {
-  const rand = rngFromNonce(nonce)
-  const hue = Math.floor(rand() * 360)
-  const hue2 = (hue + 40 + Math.floor(rand() * 80)) % 360
-  const deco = []
-  for (let i = 0; i < 7; i++) {
-    const cx = (rand() * WIDTH).toFixed(1)
-    const cy = (rand() * HEIGHT).toFixed(1)
-    const r = (6 + rand() * 16).toFixed(1)
-    const h = Math.floor(rand() * 360)
-    const o = (0.12 + rand() * 0.22).toFixed(2)
-    deco.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="hsl(${h}, 65%, 62%)" opacity="${o}"/>`)
+/** 形状签名（用于确保假缺口形状与真缺口不同） */
+function shapeSignature (spec) {
+  return spec.tabs.map(t => `${t.side}:${t.mode}`).join(',') + `|${spec.tabs.length}|${spec.cornerR > 5 ? 'r1' : 'r0'}`
+}
+
+/** 由轮廓描述构造 48×48 alpha 蒙版与精确贴合外轮廓的白色亮环（两者均在 48×48 同一坐标系） */
+async function buildMaskAndRing (spec) {
+  const B = PIECE_BOX
+  const shapes = [`<rect x="11" y="11" width="26" height="26" rx="${spec.cornerR}" fill="#fff"/>`]
+  const holes = []
+  for (const t of spec.tabs) {
+    const base = { top: [24, 11], right: [37, 24], bottom: [24, 37], left: [11, 24] }[t.side]
+    const offX = (t.side === 'top' || t.side === 'bottom') ? t.off : 0
+    const offY = (t.side === 'left' || t.side === 'right') ? t.off : 0
+    if (t.mode === 'out') {
+      const dx = t.side === 'left' ? -2 : t.side === 'right' ? 2 : 0
+      const dy = t.side === 'top' ? -2 : t.side === 'bottom' ? 2 : 0
+      shapes.push(`<circle cx="${base[0] + offX + dx}" cy="${base[1] + offY + dy}" r="${t.r.toFixed(2)}" fill="#fff"/>`)
+    } else {
+      const dx = t.side === 'left' ? -1.5 : t.side === 'right' ? 1.5 : 0
+      const dy = t.side === 'top' ? -1.5 : t.side === 'bottom' ? 1.5 : 0
+      holes.push(`<circle cx="${base[0] + offX + dx}" cy="${base[1] + offY + dy}" r="${t.r.toFixed(2)}" fill="#000"/>`)
+    }
   }
-  for (let i = 0; i < 3; i++) {
-    const w = (14 + rand() * 30).toFixed(1)
-    const h = (10 + rand() * 22).toFixed(1)
-    const x = (rand() * (WIDTH - 40)).toFixed(1)
-    const dy = (rand() * (HEIGHT - 30)).toFixed(1)
-    const hh = Math.floor(rand() * 360)
-    const o = (0.1 + rand() * 0.18).toFixed(2)
-    deco.push(`<rect x="${x}" y="${dy}" width="${w}" height="${h}" rx="4" fill="hsl(${hh}, 60%, 58%)" opacity="${o}"/>`)
+  const svgOf = (inner) =>
+    Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${B}" height="${B}">${inner}</svg>`)
+
+  let mask = await sharp(svgOf(shapes.join(''))).png().toBuffer()
+  if (holes.length) {
+    mask = await sharp(mask).composite([{ input: svgOf(holes.join('')), blend: 'dest-out' }]).png().toBuffer()
   }
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">` +
+
+  // 亮环 = 四向/斜向平移的白色剪影并集 − 居中剪影，最后裁回精确的 B×B 坐标系
+  // （注意 sharp 的 extract 在 composite 前执行，所以先落成 Buffer 再 extract，且全部 left/top 非负）
+  const whiteSolid = await sharp({
+    create: { width: B, height: B, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } }
+  }).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer()
+  const S = RING_CANVAS
+  const PAD = RING_PAD
+  const shifts = [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2], [-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]
+  const ringUnion = await sharp({
+    create: { width: S, height: S, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 0 } }
+  }).composite(shifts.map(([dx, dy]) => ({
+    input: whiteSolid,
+    left: Math.round(PAD + dx),
+    top: Math.round(PAD + dy)
+  }))).png().toBuffer()
+  const maskPadded = await sharp({
+    create: { width: S, height: S, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } }
+  }).composite([{ input: mask, left: PAD, top: PAD }]).png().toBuffer()
+  const ringBig = await sharp(ringUnion)
+    .composite([{ input: maskPadded, blend: 'dest-out' }]).png().toBuffer()
+  const ring = await sharp(ringBig)
+    .extract({ left: PAD, top: PAD, width: B, height: B })
+    .png().toBuffer()
+  return { mask, ring }
+}
+
+/** 构造带随机波形与色块的富纹理背景场景（保证任意 48×48 裁剪块都有纹理特征） */
+async function buildScenePng (nonce) {
+  const rand = rngFromSeed(`${nonce}:scene`)
+  const h0 = Math.floor(rand() * 360)
+  const h1 = (h0 + 80 + Math.floor(rand() * 60)) % 360
+  let deco =
     '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
-    `<stop offset="0" stop-color="hsl(${hue}, 72%, 58%)"/>` +
-    `<stop offset="1" stop-color="hsl(${hue2}, 72%, 46%)"/>` +
-    '</linearGradient></defs>' +
-    `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#g)"/>` +
-    deco.join('') +
-    // 缺口：深色半透明填充 + 虚线描边
-    `<g transform="translate(${targetX} ${y})">` +
-    `<path d="${piecePath()}" fill="rgba(0,0,0,0.45)" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-dasharray="5 3"/>` +
-    '</g>' +
-    '</svg>'
-  return toPngDataUrl(svg)
+    `<stop offset="0" stop-color="hsl(${h0},75%,55%)"/><stop offset="1" stop-color="hsl(${h1},75%,45%)"/>` +
+    `</linearGradient></defs><rect width="${WIDTH}" height="${HEIGHT}" fill="url(#g)"/>`
+  for (let i = 0; i < 5; i++) {
+    const y0 = (rand() * HEIGHT).toFixed(1)
+    const y1 = (rand() * HEIGHT).toFixed(1)
+    const mid = (((Number(y0) + Number(y1)) / 2) - 30 + rand() * 20).toFixed(1)
+    const h = Math.floor(rand() * 360)
+    deco += `<path d="M -20 ${y0} Q 100 ${mid} 320 ${y1}" stroke="hsl(${h},80%,62%)" stroke-width="${(18 + rand() * 20).toFixed(1)}" fill="none" opacity="0.45"/>`
+  }
+  for (let i = 0; i < 14; i++) {
+    deco += `<circle cx="${(rand() * WIDTH).toFixed(1)}" cy="${(rand() * HEIGHT).toFixed(1)}" r="${(10 + rand() * 24).toFixed(1)}" fill="hsl(${Math.floor(rand() * 360)},78%,60%)" opacity="${(0.22 + rand() * 0.25).toFixed(2)}"/>`
+  }
+  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}">${deco}</svg>`)).png().toBuffer()
+}
+
+/** 从背景真实纹理裁出一块并套用形状蒙版（brightness < 1 用于缺口暗化） */
+async function makeMaskedCrop (scenePng, x, y, mask, brightness) {
+  const B = PIECE_BOX
+  let crop = await sharp(scenePng).extract({ left: x, top: y, width: B, height: B }).toBuffer()
+  if (brightness !== 1) crop = await sharp(crop).linear(brightness, 0).png().toBuffer()
+  return sharp(crop).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer()
+}
+
+/** 选择假缺口位置：与真实缺口纵向中心错开 ≥42px（轮廓绝不重叠），避开所有边缘 */
+function pickDecoyY (y) {
+  const aboveMax = y - 42
+  const belowMin = y + 42
+  const bands = []
+  if (aboveMax >= 8) bands.push([8, aboveMax])
+  if (belowMin <= 94) bands.push([belowMin, 94])
+  // 由 y 范围推导保证 bands 至少有一个非空区间
+  const band = bands[crypto.randomInt(0, bands.length)]
+  return crypto.randomInt(band[0], band[1] + 1)
 }
 
 /**
- * 生成拼图块 PNG：与缺口同一形状，渐变填充 + 实线描边，视觉上可嵌入缺口
- */
-const buildPiecePng = async (nonce) => {
-  const rand = rngFromNonce(nonce)
-  // 与背景取互补色，保证拼图块在背景上清晰可见
-  const hue = (Math.floor(rand() * 360) + 180) % 360
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${PIECE_W}" height="${PIECE_W}" viewBox="0 0 ${PIECE_W} ${PIECE_W}">` +
-    '<defs><linearGradient id="p" x1="0" y1="0" x2="0" y2="1">' +
-    `<stop offset="0" stop-color="hsl(${hue}, 80%, 62%)"/>` +
-    `<stop offset="1" stop-color="hsl(${hue}, 80%, 46%)"/>` +
-    '</linearGradient></defs>' +
-    `<path d="${piecePath()}" fill="url(#p)" stroke="hsl(${hue}, 85%, 32%)" stroke-width="2" stroke-linejoin="round"/>` +
-    '</svg>'
-  return toPngDataUrl(svg)
-}
-
-/**
- * 生成滑块拼图验证码：返回 { token, bg, piece, y, width, height, pieceWidth, maxX, expires_in_ms }
- *
- * token 只携带 ts + nonce + 签名，**不含正确答案**：
- *   token = base64url( ts | nonce | hmac(secret, ts|nonce) )
- * 正确答案 targetX 存在服务端（captcha-answers store），验证时按 nonce 取回。
- * 早期实现把 targetX 明文放进 token（base64 不是加密），客户端解码即可得到答案，
- * 验证码形同虚设 —— 已修正。
+ * 生成滑块拼图验证码：返回 { token, bg, piece, width, height, pieceWidth, maxX, expires_in_ms }
+ * 注意：**不返回 `y`**。piece 为 width×height 的全宽透明画布，拼图已画在正确高度、横坐标 0 处。
  */
 export async function issueCaptcha () {
   const targetX = crypto.randomInt(TARGET_X_MIN, TARGET_X_MAX + 1)
@@ -201,40 +222,61 @@ export async function issueCaptcha () {
   const ts = Date.now()
   const nonce = crypto.randomBytes(16).toString('hex')
   const payload = `${ts}|${nonce}`
-  const sig = sign(payload)
-  const token = b64u(`${payload}|${sig}`)
+  const token = b64u(`${payload}|${sign(payload)}`)
 
-  // 答案存服务端，随 TTL 自动过期
   await captchaAnswers.set(nonce, { targetX, ts }, TTL_MS)
 
-  const [bg, piece] = await Promise.all([
-    buildBackgroundPng(nonce, targetX, y),
-    buildPiecePng(nonce)
+  const realSpec = makeShapeSpec(rngFromSeed(`${nonce}:real-shape`))
+  const realSig = shapeSignature(realSpec)
+  let decoySpec = makeShapeSpec(rngFromSeed(`${nonce}:decoy-shape:1`))
+  for (let k = 2; shapeSignature(decoySpec) === realSig && k < 8; k++) {
+    decoySpec = makeShapeSpec(rngFromSeed(`${nonce}:decoy-shape:${k}`))
+  }
+
+  const decoyX = crypto.randomInt(TARGET_X_MIN, TARGET_X_MAX)
+  const decoyY = pickDecoyY(y)
+
+  const scenePng = await buildScenePng(nonce)
+  const [realAssets, decoyAssets] = await Promise.all([
+    buildMaskAndRing(realSpec),
+    buildMaskAndRing(decoySpec)
+  ])
+
+  const [holePatch, decoyHolePatch, piecePatch] = await Promise.all([
+    makeMaskedCrop(scenePng, targetX, y, realAssets.mask, 0.38),
+    makeMaskedCrop(scenePng, decoyX, decoyY, decoyAssets.mask, 0.38),
+    makeMaskedCrop(scenePng, targetX, y, realAssets.mask, 1)
+  ])
+
+  const [bgBuf, pieceBuf] = await Promise.all([
+    sharp(scenePng).composite([
+      { input: holePatch, left: targetX, top: y },
+      { input: realAssets.ring, left: targetX, top: y },
+      { input: decoyHolePatch, left: decoyX, top: decoyY },
+      { input: decoyAssets.ring, left: decoyX, top: decoyY }
+    ]).png().toBuffer(),
+    sharp({
+      create: { width: WIDTH, height: HEIGHT, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } }
+    }).composite([
+      { input: piecePatch, left: 0, top: y },
+      { input: realAssets.ring, left: 0, top: y }
+    ]).png().toBuffer()
   ])
 
   return {
     token,
-    bg,
-    piece,
-    y,
+    bg: `data:image/png;base64,${bgBuf.toString('base64')}`,
+    piece: `data:image/png;base64,${pieceBuf.toString('base64')}`,
     width: WIDTH,
     height: HEIGHT,
-    pieceWidth: PIECE_W,
+    pieceWidth: PIECE_BOX,
     maxX: MAX_X,
     expires_in_ms: TTL_MS
   }
 }
 
 /**
- * 校验验证码：true / false
- * @param {string} token
- * @param {string|number} userAnswer 客户端提交的滑块 x 坐标（像素）
- */
-/**
  * 仅供测试读取正确答案（生产代码不得调用）。
- *
- * 答案已从 token 移到服务端存储，测试无法再从 token 解出，
- * 因此提供这个受环境变量保护的读取口供自动化测试使用。
  * 未设置 ENABLE_CAPTCHA_TEST_API 时一律返回 null。
  */
 export async function _getCaptchaAnswerForTests (token) {
@@ -274,7 +316,6 @@ export async function verifyCaptcha (token, userAnswer) {
   }
 
   // 一次性消费：无论答案对错都先核销 nonce，防同一 token 在 TTL 内穷举答案
-  // 用原子的「不存在才写入」：并发请求只有一个能抢到，其余直接失败
   const consumed = await usedNonces.setIfAbsent(
     nonce,
     true,
@@ -285,12 +326,10 @@ export async function verifyCaptcha (token, userAnswer) {
   // 正确答案从服务端存储取（token 内不再携带）
   const record = await captchaAnswers.get(nonce)
   if (!record || !Number.isFinite(Number(record.targetX))) return false
-  // 用掉即删：答案不被重复消费
   await captchaAnswers.delete(nonce)
 
   const answerNum = Number(userAnswer)
   if (!Number.isFinite(answerNum)) return false
-  // 滑块 x 与缺口 targetX 容差 ±6 像素内判通过
   if (Math.abs(answerNum - Number(record.targetX)) > TOLERANCE) return false
 
   return true

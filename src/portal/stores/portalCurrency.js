@@ -67,32 +67,36 @@ export const usePortalCurrencyStore = defineStore('portalCurrency', () => {
     selectedCode.value = siteCurrency.value || defaultForLocale(locale)
   }
 
+  const MANUAL_STORAGE_KEY = 'portal_currency_manual'
+
   function setCurrency (code) {
     const c = String(code || '').toUpperCase()
     if (!VALID.has(c)) return
     selectedCode.value = c
     try {
       localStorage.setItem(STORAGE_KEY, c)
-    } catch (_) { /* 汇率缺失时按兜底值处理，忽略读取失败 */ }
+      // 显式记录「这是用户手动选的」：避免手动选成当前语言默认值时，刷新被误判成“按语言自动推导的旧缓存”
+      localStorage.setItem(MANUAL_STORAGE_KEY, '1')
+    } catch (_) { /* 隐私模式忽略 */ }
   }
 
   /**
    * 应用启动：
-   *   1. 用户**手动**选过币种 → 尊重他的选择
-   *   2. 没选过 → 跟随**站点配置的结算币种**（泰国商城 = THB）
-   *   3. 配置还没拿到 → 用语言兜底
-   *
-   * 迁移：老版本会把"按语言自动推导的默认值"也写进 localStorage，
-   * 于是中文界面的老用户缓存里是 CNY —— 那是自动值不是他选的，
-   * 这里按"等于语言默认值"判定为自动值 → 改跟随站点币种。
+   *   1. 用户**手动**选过币种（有 manual 标记，或值不等于当前语言默认推导值）→ 尊重他的选择
+   *   2. 没手动选过的老缓存（恰好等于语言默认值但无 manual 标记）→ 视为老版本自动写入值，跟随站点配置
+   *   3. 没选过 → 跟随站点配置的结算币种（未拿到配置时用语言兜底）
    */
   function initFromStorage (locale) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
+      const manualFlag = localStorage.getItem(MANUAL_STORAGE_KEY) === '1'
       if (raw && VALID.has(raw)) {
-        const isLegacyAuto = raw === defaultForLocale(locale)
+        const isLegacyAuto = !manualFlag && raw === defaultForLocale(locale)
         if (!isLegacyAuto) {
           selectedCode.value = raw
+          if (!manualFlag) {
+            try { localStorage.setItem(MANUAL_STORAGE_KEY, '1') } catch (_) { /* 忽略 */ }
+          }
           return
         }
       }

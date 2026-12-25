@@ -132,8 +132,9 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize))
 
 const goToPage = (p) => {
   if (p < 1 || p > totalPages.value) return
+  const prevPage = page.value
   page.value = p
-  load()
+  load(p, prevPage)
 }
 
 /**
@@ -205,19 +206,35 @@ const formatTime = (v) => {
   }
 }
 
-async function load () {
+let loadSeq = 0
+const markingAll = ref(false)
+
+function notifyUnreadRefresh () {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('app:unread-count-refresh'))
+  }
+}
+
+async function load (targetPage = page.value, fallbackPage = page.value) {
+  const seq = ++loadSeq
+  const reqPage = targetPage
+  page.value = targetPage
   loading.value = true
   try {
-    const res = await notificationAPI.list({ page: page.value, pageSize })
+    const res = await notificationAPI.list({ page: reqPage, pageSize })
+    if (seq !== loadSeq) return
     const data = res.data?.data || {}
     rows.value = Array.isArray(data.notifications) ? data.notifications : []
     total.value = Number(data.total) || 0
   } catch (e) {
+    if (seq !== loadSeq) return
+    // 当前页加载失败：回滚页码，避免页码与列表内容错位
+    if (page.value === reqPage) page.value = fallbackPage
     ElMessage.error(e?.response?.data?.message || t('notifications.loadFailed'))
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
-  await loadUnread()
+  if (seq === loadSeq) await loadUnread()
 }
 
 async function loadUnread () {
@@ -230,12 +247,16 @@ async function loadUnread () {
 }
 
 async function markAllRead () {
-  if (unread.value === 0) return
+  if (unread.value === 0 || markingAll.value) return
+  markingAll.value = true
   try {
     await notificationAPI.markAllRead()
+    notifyUnreadRefresh() // 顶栏角标立即刷新，不等 60s 轮询
     await load()
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || t('notifications.markAllReadFailed'))
+  } finally {
+    markingAll.value = false
   }
 }
 
@@ -243,6 +264,7 @@ async function markAllRead () {
 async function open (n) {
   try {
     await notificationAPI.markRead(n.id)
+    notifyUnreadRefresh() // 单条已读同样立即刷新顶栏角标
   } catch {
     // 标记失败不阻断跳转
   }

@@ -107,15 +107,30 @@ export async function ensureLocale (locale) {
   }
 }
 
+let localeSwitchSeq = 0
+
+/**
+ * 先加载语言包再应用界面 locale 的统一入口（带请求序号守卫）。
+ * 快速连切语言时，慢到的旧语言包不会覆盖后选的新语言；加载失败也不切（避免 fallback 闪中文）。
+ * @returns {Promise<boolean>} true = 已应用；false = 被更新的选择取代或加载失败/参数非法
+ */
+export async function setAppLocale (targetLocale) {
+  const safe = resolveLocale(targetLocale, '')
+  if (!safe) return false
+  const seq = ++localeSwitchSeq
+  await ensureLocale(safe)
+  if (seq !== localeSwitchSeq || !loadedLocales.has(safe)) return false
+  i18n.global.locale.value = safe
+  return true
+}
+
 // 添加语言切换监听（另一个标签页改了语言）
 window.addEventListener('storage', (e) => {
   if (e.key !== 'language' || !e.newValue) return
   // 同样过白名单：storage 事件里的值来自别的标签页，也可能是脏的
   const safe = resolveLocale(e.newValue, '')
   if (!safe) return
-  ensureLocale(safe).then(() => {
-    i18n.global.locale.value = safe
-  })
+  setAppLocale(safe)
 })
 
 export default i18n

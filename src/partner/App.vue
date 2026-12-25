@@ -194,7 +194,7 @@ import { computed, ref, watch, onMounted, onUnmounted, onErrorCaptured } from 'v
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { syncDocumentLang } from '../utils/htmlLang.js'
-import { ensureLocale, resolveLocale } from './i18n/index.js'
+import { setAppLocale, resolveLocale } from './i18n/index.js'
 import { Bars3Icon, XMarkIcon } from '@heroicons/vue/24/outline'
 import ToastContainer from './components/ToastContainer.vue'
 import { usePartnerStore } from './stores/partner.js'
@@ -221,7 +221,7 @@ const localeModel = computed({
   set: (v) => {
     const safe = resolveLocale(v, '')
     if (!safe) return
-    ensureLocale(safe).then(() => { locale.value = safe })
+    setAppLocale(safe)
   }
 })
 

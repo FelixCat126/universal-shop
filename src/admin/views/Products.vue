@@ -185,16 +185,16 @@
     </div>
 
     <div class="admin-module-toolbar">
-      <el-button type="primary" @click="showAddDialog">
+      <el-button v-if="isAdminOrAbove" type="primary" data-testid="products-add-btn" @click="showAddDialog">
         <AppIcon name="plus" />
         {{ t('products.addProduct') }}
       </el-button>
-      <!-- CSV 批量导入：运营录商品 / 批量改价的主路径 -->
-      <el-button @click="openCsvImport">
+      <!-- CSV 批量导入：可批量改价改库存，与商品写接口同限 admin/super_admin -->
+      <el-button v-if="isAdminOrAbove" data-testid="products-import-btn" @click="openCsvImport">
         <AppIcon name="upload" />
         {{ t('products.csvImport') }}
       </el-button>
-      <el-button @click="exportCsv">
+      <el-button data-testid="products-export-btn" @click="exportCsv">
         <AppIcon name="download" />
         {{ t('products.csvExport') }}
       </el-button>
@@ -221,7 +221,7 @@
         <div class="table-wrapper">
       <!-- 批量操作：选中后出现（成批上下架/删除，运营的高频动作） -->
       <div
-        v-if="selectedProductIds.length"
+        v-if="isAdminOrAbove && selectedProductIds.length"
         style="margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid #dbeafe; background: #eff6ff; border-radius: 8px; padding: 8px 12px;"
       >
         <span style="font-size: 14px; color: #1e40af;">
@@ -329,7 +329,7 @@
       
             :empty-text="t('common.noData')">
         <!-- reserve-selection：刷新列表时保住勾选（同订单页的理由） -->
-        <el-table-column type="selection" width="46" reserve-selection :selectable="row => !isDelisted(row)" />
+        <el-table-column v-if="isAdminOrAbove" type="selection" width="46" reserve-selection :selectable="row => !isDelisted(row)" />
         <el-table-column prop="id" label="ID" width="54" />
 
         <el-table-column :label="t('products.image.productImage')" width="72" align="center">
@@ -419,9 +419,11 @@
                 </el-tag>
                 <!-- 上/下架开关：以前只能看状态、没有任何地方能改（后端 update 也不认 status） -->
                 <el-switch
+                  v-if="isAdminOrAbove"
                   :model-value="scope.row.status === 'active'"
                   :loading="statusToggling.has(scope.row.id)"
                   :aria-label="t('products.saleActive')"
+                  data-testid="product-shelf-switch"
                   class="ml-1"
                   @click.stop
                   @change="(v) => toggleShelf(scope.row, v)"
@@ -496,14 +498,16 @@
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="view">{{ t('products.viewDetails') }}</el-dropdown-item>
-                  <el-dropdown-item command="edit" divided>{{ t('products.edit') }}</el-dropdown-item>
-                  <el-dropdown-item command="stock">{{ t('products.adjustStock') }}</el-dropdown-item>
-                  <el-dropdown-item v-if="!isDelisted(scope.row)" command="delete" divided>
-                    {{ t('products.delete') }}
-                  </el-dropdown-item>
-                  <el-dropdown-item v-else command="restore" divided>
-                    {{ t('products.restore') }}
-                  </el-dropdown-item>
+                  <template v-if="isAdminOrAbove">
+                    <el-dropdown-item command="edit" divided data-testid="product-action-edit">{{ t('products.edit') }}</el-dropdown-item>
+                    <el-dropdown-item command="stock" data-testid="product-action-stock">{{ t('products.adjustStock') }}</el-dropdown-item>
+                    <el-dropdown-item v-if="!isDelisted(scope.row)" command="delete" divided data-testid="product-action-delete">
+                      {{ t('products.delete') }}
+                    </el-dropdown-item>
+                    <el-dropdown-item v-else command="restore" divided data-testid="product-action-restore">
+                      {{ t('products.restore') }}
+                    </el-dropdown-item>
+                  </template>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -791,6 +795,7 @@ import 'element-plus/es/components/message-box/style/css'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { productAPI } from '../api/products.js'
+import { useAdminStore } from '../stores/admin.js'
 import CsvImportDialog from '../components/CsvImportDialog.vue'
 import { usePersistentFilters } from '../composables/usePersistentFilters.js'
 import { useAutoSearch } from '../composables/useAutoSearch.js'
@@ -810,6 +815,8 @@ export default {
   setup() {
     const { t } = useI18n()
     const route = useRoute()
+    const adminStore = useAdminStore()
+    const isAdminOrAbove = computed(() => adminStore.isAdminOrAbove)
 
     // 默认图片（与门户端保持一致）
     const defaultImage = 'data:image/svg+xml,%3Csvg width="400" height="400" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg"%3E%3Crect width="400" height="400" fill="%23F3F4F6"/%3E%3Cpath d="M120 140c0-8.284 6.716-15 15-15h130c8.284 0 15 6.716 15 15v120c0 8.284-6.716 15-15 15H135c-8.284 0-15-6.716-15-15V140z" fill="%23D1D5DB"/%3E%3Ccircle cx="160" cy="170" r="15" fill="%23909090"/%3E%3Cpath d="M120 230l40-50 40 25 60-70 80 95V140H120v90z" fill="%23909090"/%3E%3Ctext x="200" y="320" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" fill="%23666"%E6%97%A0%E5%9B%BE%E7%89%87%3C/text%3E%3C/svg%3E'
@@ -1719,6 +1726,7 @@ export default {
        *   · 「保存」按钮**仍然在**（只读页底部本该只有「关闭」）
        * → 运营点「查看详情」看到的是一个可编辑、可保存的弹窗，**可能误改商品**。
        */
+      isAdminOrAbove,
       viewOnly,
       
       // 方法

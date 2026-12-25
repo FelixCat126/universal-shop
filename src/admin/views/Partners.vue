@@ -367,7 +367,10 @@ async function load () {
   }
 }
 
+let dialogEpoch = 0
+
 function openCreate () {
+  dialogEpoch += 1
   createForm.login = ''
   createForm.password = ''
   createForm.display_name = ''
@@ -380,25 +383,28 @@ function openCreate () {
 }
 
 async function submitCreate () {
+  if (saving.value) return
   saving.value = true
+  const epoch = dialogEpoch
+  const payload = {
+    login: createForm.login,
+    password: createForm.password,
+    display_name: createForm.display_name,
+    account_kind: createForm.account_kind,
+    discount_percent: createForm.discount_percent,
+    credit_limit: createForm.credit_limit,
+    billing_cycle_days: createForm.billing_cycle_days,
+    is_active: createForm.is_active
+  }
   try {
     const res = await adminStore.apiRequest('/api/admin/partners', {
       method: 'POST',
-      body: JSON.stringify({
-        login: createForm.login,
-        password: createForm.password,
-        display_name: createForm.display_name,
-        account_kind: createForm.account_kind,
-        discount_percent: createForm.discount_percent,
-        credit_limit: createForm.credit_limit,
-        billing_cycle_days: createForm.billing_cycle_days,
-        is_active: createForm.is_active
-      })
+      body: JSON.stringify(payload)
     })
     const json = await res.json()
     if (json.success) {
       ElMessage.success(t('partnersMgmt.createOk'))
-      createVisible.value = false
+      if (epoch === dialogEpoch) createVisible.value = false
       await load()
     } else {
       ElMessage.error(json.message || t('common.error'))
@@ -411,6 +417,7 @@ async function submitCreate () {
 }
 
 function openEdit (row) {
+  dialogEpoch += 1
   editing.value = row
   editForm.display_name = row.display_name || ''
   editForm.account_kind = row.account_kind === 'agent' ? 'agent' : 'dealer'
@@ -423,25 +430,28 @@ function openEdit (row) {
 }
 
 async function submitEdit () {
-  if (!editing.value) return
+  if (!editing.value || saving.value) return
   saving.value = true
+  const epoch = dialogEpoch
+  const targetId = editing.value.id
+  const payload = {
+    display_name: editForm.display_name,
+    account_kind: editForm.account_kind,
+    discount_percent: editForm.discount_percent,
+    credit_limit: editForm.credit_limit,
+    credit_used: editForm.credit_used,
+    billing_cycle_days: editForm.billing_cycle_days,
+    is_active: editForm.is_active
+  }
   try {
-    const res = await adminStore.apiRequest(`/api/admin/partners/${editing.value.id}`, {
+    const res = await adminStore.apiRequest(`/api/admin/partners/${targetId}`, {
       method: 'PUT',
-      body: JSON.stringify({
-        display_name: editForm.display_name,
-        account_kind: editForm.account_kind,
-        discount_percent: editForm.discount_percent,
-        credit_limit: editForm.credit_limit,
-        credit_used: editForm.credit_used,
-        billing_cycle_days: editForm.billing_cycle_days,
-        is_active: editForm.is_active
-      })
+      body: JSON.stringify(payload)
     })
     const json = await res.json()
     if (json.success) {
       ElMessage.success(t('partnersMgmt.updateOk'))
-      editVisible.value = false
+      if (epoch === dialogEpoch) editVisible.value = false
       await load()
     } else {
       ElMessage.error(json.message || t('common.error'))
@@ -454,22 +464,27 @@ async function submitEdit () {
 }
 
 function openPwd (row) {
+  dialogEpoch += 1
   pwdForm.partnerId = row.id
   pwdForm.password = ''
   pwdVisible.value = true
 }
 
 async function submitPwd () {
+  if (pwdSaving.value) return
   pwdSaving.value = true
+  const epoch = dialogEpoch
+  const targetId = pwdForm.partnerId
+  const payload = { password: pwdForm.password }
   try {
-    const res = await adminStore.apiRequest(`/api/admin/partners/${pwdForm.partnerId}/password`, {
+    const res = await adminStore.apiRequest(`/api/admin/partners/${targetId}/password`, {
       method: 'PUT',
-      body: JSON.stringify({ password: pwdForm.password })
+      body: JSON.stringify(payload)
     })
     const json = await res.json()
     if (json.success) {
       ElMessage.success(t('partnersMgmt.resetOk'))
-      pwdVisible.value = false
+      if (epoch === dialogEpoch) pwdVisible.value = false
     } else {
       ElMessage.error(json.message || t('common.error'))
     }

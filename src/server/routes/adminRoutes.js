@@ -4,7 +4,7 @@ import UserController from '../controllers/userController.js'
 import PasswordResetController from '../controllers/passwordResetController.js'
 import AdministratorController from '../controllers/administratorController.js'
 import AddressController from '../controllers/addressController.js'
-import { authenticateAdmin, requirePermission, requireSuperAdmin, logOperation } from '../middlewares/adminAuthMiddleware.js'
+import { authenticateAdmin, requirePermission, requireSuperAdmin, requireAdminOnly, logOperation } from '../middlewares/adminAuthMiddleware.js'
 import { loginLimiter, exportLimiter, writeLimiter, passwordChangeLimiter } from '../middlewares/security.js'
 import { summarizeFailureList, failureTruncatedCount } from '../utils/auditData.js'
 import { requireCaptchaAfterFailures } from '../middlewares/loginGuard.js'
@@ -78,20 +78,7 @@ const summarizeImportResult = (detail) => {
   return summary
 }
 
-/**
- * 管理员级收口（admin / super_admin）。
- *
- * 用于**资损级写操作**：订单退款审批、重置客户密码等 ——
- * 这些不是"日常运营操作"，操作员（operator）不该有权做。
- */
-const requireAdminOnly = (req, res, next) => {
-  const role = req.admin?.role
-  if (role === 'super_admin' || role === 'admin') return next()
-  return res.status(403).json({
-    success: false,
-    message: '需要管理员权限（操作员不能执行该操作）'
-  })
-}
+// requireAdminOnly 已从 adminAuthMiddleware.js 统一导出（供商品/分类/促销/组合包/券/积分等路由共用）
 
 router.post('/login', loginLimiter, requireCaptchaAfterFailures(), AdministratorController.login)
 
@@ -197,7 +184,7 @@ router.put('/after-sales/:id/status', requirePermission('orders'), requireAdminO
  * CSV 批量导入合作方：**必须排在 GET /:id 之前** ——
  * 否则 "/export.csv" 会被 "/:id" 抢先匹配，id 解析失败变成 400。
  */
-router.get('/partners/export.csv', requirePermission('partners'), PartnerCsvController.exportPartners)
+router.get('/partners/export.csv', requirePermission('partners'), exportLimiter, PartnerCsvController.exportPartners)
 router.post(
   '/partners/import',
   requirePermission('partners'),
@@ -224,7 +211,7 @@ router.put('/partner-orders/:id/status', requirePermission('partners'), logOpera
  * 账号标记 must_reset_password=true，用户首次登录被强制改密 ——
  * 密码永远不进 CSV，也永远不经运营的手。
  */
-router.get('/users/export.csv', requirePermission('users'), UserCsvController.exportUsers)
+router.get('/users/export.csv', requirePermission('users'), exportLimiter, UserCsvController.exportUsers)
 router.post(
   '/users/import',
   requirePermission('users'),
@@ -309,17 +296,18 @@ router.put('/administrators/:id/reset-password', requirePermission('administrato
  * 把巡检结果放进管理端首页，是运营唯一"本来就会看"的地方。
  */
 router.get('/health-check', requirePermission('products'), HealthCheckController.get)
+// 商品/分类/促销/组合包写操作全部收归 admin/super_admin（operator 保留 GET 只读）
 router.get('/product-categories', requirePermission('products'), ProductCategoryController.listAdmin)
-router.post('/product-categories', requirePermission('products'), logOperation('create_product_category', 'product_category'), ProductCategoryController.create)
-router.put('/product-categories/:id', requirePermission('products'), logOperation('update_product_category', 'product_category'), ProductCategoryController.update)
-router.delete('/product-categories/:id', requirePermission('products'), logOperation('delete_product_category', 'product_category'), ProductCategoryController.remove)
+router.post('/product-categories', requirePermission('products'), requireAdminOnly, logOperation('create_product_category', 'product_category'), ProductCategoryController.create)
+router.put('/product-categories/:id', requirePermission('products'), requireAdminOnly, logOperation('update_product_category', 'product_category'), ProductCategoryController.update)
+router.delete('/product-categories/:id', requirePermission('products'), requireAdminOnly, logOperation('delete_product_category', 'product_category'), ProductCategoryController.remove)
 
-// 促销活动（与产品共用 products 权限；P1 仅 threshold 满减）
+// 促销活动（与产品共用 products 权限；写操作限 admin/super_admin）
 router.get('/promotions', requirePermission('products'), PromotionController.list)
-router.post('/promotions', requirePermission('products'), logOperation('create_promotion', 'promotion'), validate({ body: promotionPayloadSchema }), PromotionController.create)
-router.put('/promotions/:id', requirePermission('products'), logOperation('update_promotion', 'promotion'), validate({ body: promotionPayloadSchema }), PromotionController.update)
-router.put('/promotions/:id/status', requirePermission('products'), logOperation('update_promotion_status', 'promotion'), validate({ body: promotionStatusSchema }), PromotionController.updateStatus)
-router.delete('/promotions/:id', requirePermission('products'), logOperation('delete_promotion', 'promotion'), PromotionController.remove)
+router.post('/promotions', requirePermission('products'), requireAdminOnly, logOperation('create_promotion', 'promotion'), validate({ body: promotionPayloadSchema }), PromotionController.create)
+router.put('/promotions/:id', requirePermission('products'), requireAdminOnly, logOperation('update_promotion', 'promotion'), validate({ body: promotionPayloadSchema }), PromotionController.update)
+router.put('/promotions/:id/status', requirePermission('products'), requireAdminOnly, logOperation('update_promotion_status', 'promotion'), validate({ body: promotionStatusSchema }), PromotionController.updateStatus)
+router.delete('/promotions/:id', requirePermission('products'), requireAdminOnly, logOperation('delete_promotion', 'promotion'), PromotionController.remove)
 
 // 抵扣券模板（查看沿用 products 权限；建券/发券/作废属资金让利，收口 admin/super_admin）
 router.get('/coupon-templates', requirePermission('products'), CouponAdminController.list)
@@ -332,12 +320,12 @@ router.delete('/coupon-templates/:id', requirePermission('products'), requireAdm
 router.post('/coupons/grant', requirePermission('products'), requireAdminOnly, logOperation('grant_coupon_instance', 'coupon_instance'), validate({ body: couponGrantSchema }), CouponAdminController.grant)
 router.post('/coupons/instances/:id/void', requirePermission('products'), requireAdminOnly, logOperation('void_coupon_instance', 'coupon_instance'), validate({ body: couponVoidSchema }), CouponAdminController.voidInstance)
 
-// 固定组合包（P4；与产品共用 products 权限）
+// 固定组合包（P4；查看沿用 products 权限，写操作限 admin/super_admin）
 router.get('/bundles', requirePermission('products'), BundleAdminController.list)
-router.post('/bundles', requirePermission('products'), logOperation('create_bundle', 'bundle'), validate({ body: bundlePayloadSchema }), BundleAdminController.create)
-router.put('/bundles/:id', requirePermission('products'), logOperation('update_bundle', 'bundle'), validate({ body: bundlePayloadSchema }), BundleAdminController.update)
-router.put('/bundles/:id/status', requirePermission('products'), logOperation('update_bundle_status', 'bundle'), validate({ body: bundleStatusSchema }), BundleAdminController.updateStatus)
-router.delete('/bundles/:id', requirePermission('products'), logOperation('delete_bundle', 'bundle'), BundleAdminController.remove)
+router.post('/bundles', requirePermission('products'), requireAdminOnly, logOperation('create_bundle', 'bundle'), validate({ body: bundlePayloadSchema }), BundleAdminController.create)
+router.put('/bundles/:id', requirePermission('products'), requireAdminOnly, logOperation('update_bundle', 'bundle'), validate({ body: bundlePayloadSchema }), BundleAdminController.update)
+router.put('/bundles/:id/status', requirePermission('products'), requireAdminOnly, logOperation('update_bundle_status', 'bundle'), validate({ body: bundleStatusSchema }), BundleAdminController.updateStatus)
+router.delete('/bundles/:id', requirePermission('products'), requireAdminOnly, logOperation('delete_bundle', 'bundle'), BundleAdminController.remove)
 
 // 操作日志路由（仅超级管理员）
 router.get('/operation-logs', requireSuperAdmin, AdministratorController.getOperationLogs)

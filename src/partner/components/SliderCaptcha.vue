@@ -103,9 +103,7 @@ const HANDLE_PX = 44
 
 const width = ref(300)
 const height = ref(150)
-const pieceWidth = ref(44)
-const maxX = ref(256)
-const pieceY = ref(0)
+const maxX = ref(252)
 const bg = ref('')
 const piece = ref('')
 const token = ref('')
@@ -126,10 +124,12 @@ const ready = computed(() => !loading.value && !loadError.value && !!token.value
 
 const progress = computed(() => (maxX.value > 0 ? sliderX.value / maxX.value : 0))
 
+// piece 为全宽透明画布（拼图已在服务端画到正确高度），只需按水平滑动比例平移
 const pieceStyle = computed(() => ({
   left: `${(sliderX.value / width.value) * 100}%`,
-  top: `${(pieceY.value / height.value) * 100}%`,
-  width: `${(pieceWidth.value / width.value) * 100}%`
+  top: '0%',
+  width: '100%',
+  height: '100%'
 }))
 
 const handleLeft = computed(() => `calc(${progress.value * 100}% - ${progress.value * HANDLE_PX}px)`)
@@ -164,11 +164,9 @@ async function refresh () {
     token.value = d.token
     bg.value = d.bg || ''
     piece.value = d.piece || ''
-    pieceY.value = Number(d.y) || 0
     width.value = Number(d.width) || 300
     height.value = Number(d.height) || 150
-    pieceWidth.value = Number(d.pieceWidth) || 44
-    maxX.value = Number(d.maxX) || 256
+    maxX.value = Number(d.maxX) || 252
   } catch (err) {
     console.error('[partner-captcha] load failed:', err)
     token.value = ''

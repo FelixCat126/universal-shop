@@ -380,7 +380,23 @@ export const usePartnerStore = defineStore('partner', () => {
     return { ok: true }
   }
 
+  /** 跨标签 storage 事件同步：只更新内存 ref，不写 localStorage */
+  function syncFromStorage () {
+    token.value = localStorage.getItem(TOKEN_KEY) || ''
+    if (!token.value) {
+      profile.value = null
+      cart.value = []
+      return
+    }
+    try {
+      profile.value = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null')
+    } catch {
+      profile.value = null
+    }
+  }
+
   return {
+    syncFromStorage,
     token,
     profile,
     profileFresh,

@@ -24088,15 +24088,11 @@
                         },
                         "bg": {
                           "type": "string",
-                          "description": "带缺口的背景图（data URL）"
+                          "description": "带缺口与干扰块的背景图（data URL）"
                         },
                         "piece": {
                           "type": "string",
-                          "description": "拼图块图片（data URL）"
-                        },
-                        "y": {
-                          "type": "integer",
-                          "description": "缺口纵向坐标"
+                          "description": "全宽透明画布拼图块（已绘制在正确纵向高度，前端只需按滑动距离水平平移）"
                         },
                         "width": {
                           "type": "integer",
@@ -24108,7 +24104,7 @@
                         },
                         "pieceWidth": {
                           "type": "integer",
-                          "description": "拼图块边长"
+                          "description": "拼图轮廓外框边长（信息字段）"
                         },
                         "maxX": {
                           "type": "integer",

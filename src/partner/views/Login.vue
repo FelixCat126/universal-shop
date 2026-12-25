@@ -124,7 +124,7 @@
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ensureLocale, resolveLocale } from '../i18n/index.js'
+import { setAppLocale, resolveLocale } from '../i18n/index.js'
 import { EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
 import PartnerLogo from '../components/PartnerLogo.vue'
 import { usePartnerStore } from '../stores/partner.js'
@@ -144,7 +144,7 @@ const localeModel = computed({
     // 语言包按需加载：先拉下来再切
     const safe = resolveLocale(v, '')
     if (!safe) return
-    ensureLocale(safe).then(() => { locale.value = safe })
+    setAppLocale(safe)
   }
 })
 

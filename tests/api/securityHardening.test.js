@@ -1,6 +1,6 @@
 /**
  * 第 6 批"安全增强"回归测试：
- *   T-S1  GET /api/security/captcha 返回滑块拼图契约字段（bg/piece/y/width/maxX 等）
+ *   T-S1  GET /api/security/captcha 返回滑块拼图契约字段（bg/piece/width/maxX 等，不泄露 y）
  *   T-S2  滑块验证码 verify：targetX 容差 ±6 / 一次性消费 / 过期 / 篡改签名
  *   T-S3  连续 N 次错密码后再请求 /api/users/login 必须 428（CAPTCHA_REQUIRED / CAPTCHA_INVALID）
  *   T-S3b 登录成功只清精确键，不清 IP 松散键（防跨身份重置失败计数）
@@ -49,10 +49,10 @@ describe('T-S1 GET /api/security/captcha', async () => {
     expect(d.piece.startsWith('data:image/png;base64,')).toBe(true)
     expect(d.width).toBe(300)
     expect(d.height).toBe(150)
-    expect(d.pieceWidth).toBe(44)
-    expect(d.maxX).toBe(256)
-    expect(d.y).toBeGreaterThanOrEqual(20)
-    expect(d.y).toBeLessThanOrEqual(150 - 44 - 20)
+    expect(Number.isInteger(d.pieceWidth)).toBe(true)
+    expect(d.maxX).toBe(d.width - d.pieceWidth)
+    // 安全增强：纵向坐标 y 不再下发（拼图已由服务端画在全宽画布的正确高度上）
+    expect('y' in d).toBe(false)
     expect(d.expires_in_ms).toBe(5 * 60 * 1000)
   })
 
@@ -66,8 +66,10 @@ describe('T-S1 GET /api/security/captcha', async () => {
     expect(bgMeta.width).toBe(300)
     expect(bgMeta.height).toBe(150)
     expect(pieceMeta.format).toBe('png')
-    expect(pieceMeta.width).toBe(44)
-    expect(pieceMeta.height).toBe(44)
+    // piece 是全宽透明画布（300x150），拼图块已画在其内部正确高度与左端
+    expect(pieceMeta.width).toBe(300)
+    expect(pieceMeta.height).toBe(150)
+    expect(pieceMeta.hasAlpha).toBe(true)
     // 不得在响应体里暴露 SVG translate 明文坐标
     expect(d1.bg).not.toContain('translate(')
     expect(d1.bg).not.toContain('<svg')
@@ -150,14 +152,13 @@ describe('T-S2 滑块验证码自包含验证', async () => {
     expect(parts).not.toContain(String(answer))
   })
 
-  it('targetX 应落在 [60, 220]，y 应落在 [20, 86]', async () => {
+  it('targetX 应落在 [66, 236]，且响应不下发纵向坐标 y', async () => {
     for (let i = 0; i < 50; i++) {
       const d = await issueCaptcha()
       const x = await decodeTargetX(d.token)
-      expect(x).toBeGreaterThanOrEqual(60)
-      expect(x).toBeLessThanOrEqual(220)
-      expect(d.y).toBeGreaterThanOrEqual(20)
-      expect(d.y).toBeLessThanOrEqual(150 - 44 - 20)
+      expect(x).toBeGreaterThanOrEqual(66)
+      expect(x).toBeLessThanOrEqual(236)
+      expect('y' in d).toBe(false)
     }
   })
 })

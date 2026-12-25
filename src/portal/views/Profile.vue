@@ -1044,6 +1044,7 @@ import { ref, computed, onMounted, watch, onUnmounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { formatRecordedOrderAmount } from '../utils/orderBillingDisplay.js'
+import { formatAmount } from '../../shared/money.js'
 import { useUserStore } from '../stores/user.js'
 import { usePortalCurrencyStore, loadPublicConfig } from '../stores/portalCurrency.js'
 import { useCartStore } from '../stores/cart.js'
@@ -1226,7 +1227,7 @@ const onlinePayThbFormatted = computed(() => {
 const onlinePayUsdt = computed(() => {
   const thb = parseFloat(onlinePayThbFormatted.value)
   const t = Number.isFinite(thb) ? thb : 0
-  return (t * onlinePayExchangeRate.value)
+  return formatAmount(t * onlinePayExchangeRate.value)
 })
 
 const pointTransactions = ref([])
@@ -1440,24 +1441,39 @@ watch(() => userStore.user?.id, () => {
 }, { immediate: true })
 
 // 从数据库获取最新用户信息
+let refreshUserSeq = 0
+
 const refreshUserInfo = async () => {
+  const seq = ++refreshUserSeq
+  const userIdAtStart = userStore.user?.id
+  const formSnapshot = {
+    nickname: profileForm.value.nickname,
+    email: profileForm.value.email
+  }
   try {
     const response = await userAPI.getCurrentUser()
-    if (response.data.success) {
-      // 更新userStore中的用户信息
+    // 已有更新的刷新请求，或请求期间账号已切换 → 丢弃旧响应
+    if (seq !== refreshUserSeq) return
+    const currentUserId = userStore.user?.id
+    if (userIdAtStart && currentUserId && currentUserId !== userIdAtStart) return
+    if (response.data.success && response.data.data) {
+      // 再次确认接口返回的确实是发起时的同一个账号
+      const payloadUserId = response.data.data.id
+      if (userIdAtStart && payloadUserId && Number(payloadUserId) !== Number(userIdAtStart)) return
       userStore.user = response.data.data
-      // 同步更新localStorage
       localStorage.setItem('user', JSON.stringify(response.data.data))
-      
-      // 更新个人资料表单
-      if (response.data.data) {
+
+      // 用户在请求期间已经改过昵称/邮箱（表单 dirty）时不覆盖其输入，只更新 store
+      const formUntouched =
+        profileForm.value.nickname === formSnapshot.nickname &&
+        profileForm.value.email === formSnapshot.email
+      if (formUntouched) {
         profileForm.value.nickname = response.data.data.nickname || ''
         profileForm.value.email = response.data.data.email || ''
       }
     }
   } catch (error) {
     console.error('获取用户信息失败:', error)
-    // 如果获取失败，回退到localStorage中的数据
   }
 }
 
@@ -1478,7 +1494,7 @@ const usdtHint = (order) => {
   const thb = parseFloat(order.total_amount_thb)
   const r = parseFloat(order.exchange_rate)
   if (!(Number.isFinite(thb) && Number.isFinite(r))) return '0.00'
-  return (thb * r)
+  return formatAmount(thb * r)
 }
 
 // 工具方法
@@ -1679,19 +1695,20 @@ let ordersLoadSeq = 0
  * @returns {Promise<boolean>} 本页是否成功取回（调用方据此回滚页码）
  */
 const loadOrders = async ({ reset = false, append = false } = {}) => {
-  const busy = append ? loadingMoreOrders : loadingOrders
-  if (busy.value) return
+  // 只有「加载更多」拒绝并发重入；新的筛选/重置请求（非 append）绝不被 busy 丢弃，
+  // 而是立即发起并通过 ordersLoadSeq 作废旧请求。
+  if (append && (loadingOrders.value || loadingMoreOrders.value)) return false
   if (reset || !append) {
     ordersPage.value = 1
     if (!append) orders.value = []
   }
-  busy.value = true
-  // 快照本次请求的页码与筛选条件，响应回来后校验一致才允许写入
   const seq = ++ordersLoadSeq
   const reqPage = ordersPage.value
   const reqFrom = ordersAllTime.value ? '' : ordersDateFrom.value
   const reqTo = ordersAllTime.value ? '' : ordersDateTo.value
   const reqStatus = ordersStatusFilter.value.join(',')
+  loadingOrders.value = !append
+  if (append) loadingMoreOrders.value = true
   try {
     const response = await getUserOrders({
       page: reqPage,
@@ -1721,6 +1738,7 @@ const loadOrders = async ({ reset = false, append = false } = {}) => {
       orders.value = list
     }
     await nextTick()
+    if (seq !== ordersLoadSeq) return false
     setupOrdersIntersection()
     return true
   } catch (error) {
@@ -1730,7 +1748,10 @@ const loadOrders = async ({ reset = false, append = false } = {}) => {
     showError(t('profile.loadOrdersFailed'))
     return false
   } finally {
-    busy.value = false
+    if (seq === ordersLoadSeq) {
+      loadingOrders.value = false
+      loadingMoreOrders.value = false
+    }
   }
 }
 
@@ -1739,12 +1760,11 @@ const loadMoreOrders = async () => {
   if (!ordersHasMore.value) return
   const prevPage = ordersPage.value
   ordersPage.value += 1
-  const ok = await loadOrders({ append: true })
-  /**
-   * 失败时页码必须**回退** —— 否则网络抖动一次，页码停在 2，
-   * 下次滚动直接取第 3 页 → **第 2 页的订单永久缺失**（再也不会补回来）。
-   */
-  if (!ok) ordersPage.value = prevPage
+  const p = loadOrders({ append: true })
+  const seqThisLoad = ordersLoadSeq
+  const ok = await p
+  // 失败回滚页码 —— 但前提是本次 append 没有被新筛选/重置请求顶替（否则页码已被重置为 1）
+  if (!ok && seqThisLoad === ordersLoadSeq) ordersPage.value = prevPage
 }
 
 const applyOrderFilters = () => {
@@ -1775,22 +1795,31 @@ const setupOrdersIntersection = () => {
   ordersIo.observe(target)
 }
 
+let pointsLoadSeq = 0
+
 const loadPointTransactions = async ({ reset = false, append = false } = {}) => {
-  const busy = append ? loadingMorePointsTx : loadingPointsTx
-  if (busy.value) return
+  if (append && (loadingPointsTx.value || loadingMorePointsTx.value)) return false
   if (reset || !append) {
     pointsTxPage.value = 1
     if (!append) pointTransactions.value = []
   }
-  busy.value = true
+  const seq = ++pointsLoadSeq
+  const reqPage = pointsTxPage.value
+  const reqFrom = pointsAllTime.value ? '' : pointsDateFrom.value
+  const reqTo = pointsAllTime.value ? '' : pointsDateTo.value
+  loadingPointsTx.value = !append
+  if (append) loadingMorePointsTx.value = true
   try {
     const res = await userAPI.getPointTransactions({
-      page: pointsTxPage.value,
+      page: reqPage,
       limit: pointsTxPageSize,
       // 「全部时间」时不传日期（后端空日期 = 不过滤）
-      created_from: pointsAllTime.value ? '' : pointsDateFrom.value,
-      created_to: pointsAllTime.value ? '' : pointsDateTo.value
+      created_from: reqFrom,
+      created_to: reqTo
     })
+    if (seq !== pointsLoadSeq) return false
+    if ((pointsAllTime.value ? '' : pointsDateFrom.value) !== reqFrom ||
+        (pointsAllTime.value ? '' : pointsDateTo.value) !== reqTo) return false
     if (!res.data?.success) {
       if (!append) pointTransactions.value = []
       return false
@@ -1804,15 +1833,20 @@ const loadPointTransactions = async ({ reset = false, append = false } = {}) => 
       pointTransactions.value = items
     }
     await nextTick()
+    if (seq !== pointsLoadSeq) return false
     setupPointsIntersection()
     return true
   } catch (e) {
     console.error(e)
+    if (seq !== pointsLoadSeq) return false
     if (!append) pointTransactions.value = []
     showError(t('profile.loadPointsLedgerFailed'))
     return false
   } finally {
-    busy.value = false
+    if (seq === pointsLoadSeq) {
+      loadingPointsTx.value = false
+      loadingMorePointsTx.value = false
+    }
   }
 }
 
@@ -1821,13 +1855,11 @@ const loadMorePointsTx = async () => {
   if (!pointsHasMore.value) return
   const prevPage = pointsTxPage.value
   pointsTxPage.value += 1
-  const ok = await loadPointTransactions({ append: true })
-  /**
-   * 失败时页码必须**回退**（与订单侧同一个道理，第 46 轮补上）：
-   * 否则网络抖动一次，页码停在 2，下次滚动直接取第 3 页
-   * → **第 2 页的积分流水永久缺失**，再也不会补回来。
-   */
-  if (!ok) pointsTxPage.value = prevPage
+  const p = loadPointTransactions({ append: true })
+  const seqThisLoad = pointsLoadSeq
+  const ok = await p
+  // 失败回滚页码（仅当本次 append 仍是最新请求，未被更新的筛选/重置请求顶替）
+  if (!ok && seqThisLoad === pointsLoadSeq) pointsTxPage.value = prevPage
 }
 
 const applyPointsFilters = () => {

@@ -15,7 +15,7 @@
         v-if="captcha"
         :src="captcha.piece"
         class="absolute pointer-events-none"
-        :style="{ top: captcha.y + 'px', left: sliderX + 'px', width: captcha.pieceWidth + 'px' }"
+        :style="{ top: '0px', left: sliderX + 'px', width: (captcha.width || 300) + 'px', height: (captcha.height || 150) + 'px' }"
         draggable="false"
         alt=""
       />

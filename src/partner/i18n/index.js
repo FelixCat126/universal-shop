@@ -87,4 +87,20 @@ export async function ensureLocale (locale) {
   }
 }
 
+let localeSwitchSeq = 0
+
+/**
+ * 先加载语言包再应用界面 locale 的统一入口（带请求序号守卫）。
+ * @returns {Promise<boolean>} true = 已应用；false = 被更新的选择取代或加载失败/参数非法
+ */
+export async function setAppLocale (targetLocale) {
+  const safe = resolveLocale(targetLocale, '')
+  if (!safe) return false
+  const seq = ++localeSwitchSeq
+  await ensureLocale(safe)
+  if (seq !== localeSwitchSeq || !loadedLocales.has(safe)) return false
+  i18n.global.locale.value = safe
+  return true
+}
+
 export default i18n

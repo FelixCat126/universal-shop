@@ -292,6 +292,8 @@ export default {
     emailPlaceholder: 'กรุณาใส่ที่อยู่อีเมล (ไม่จำเป็น)',
     confirmPasswordPlaceholder: 'กรุณาใส่รหัสผ่านอีกครั้ง',
     phoneRegisteredLoginFirst: 'เบอร์โทรศัพท์นี้ได้ลงทะเบียนแล้ว กรุณาเข้าสู่ระบบก่อนสั่งซื้อ',
+    phoneAlreadyRegistered: 'เบอร์โทรศัพท์นี้ได้ลงทะเบียนแล้ว กรุณาเข้าสู่ระบบหรือใช้เบอร์อื่น',
+    emailAlreadyRegistered: 'อีเมลนี้ได้ลงทะเบียนแล้ว กรุณาเข้าสู่ระบบหรือใช้อีเมลอื่น',
     accountCreateFailedButOrderSuccess: 'การสร้างบัญชีล้มเหลว แต่คำสั่งซื้อสำเร็จแล้ว',
     creatingAccount: 'กำลังสร้างบัญชีให้คุณ...',
     accountCreatedPassword: 'สร้างบัญชีสำเร็จ! รหัสผ่านเริ่มต้นของคุณคือ: {password} กรุณาเก็บรักษาไว้อย่างดี',

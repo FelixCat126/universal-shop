@@ -511,7 +511,10 @@ const handleTransactionPageChange = (page) => {
 
 /* ---------------- 手工调整 ---------------- */
 
+let adjustDialogEpoch = 0
+
 const openAdjust = (row) => {
+  adjustDialogEpoch += 1
   adjustUser.value = row
   adjustForm.delta = 0
   adjustForm.note = ''
@@ -520,21 +523,23 @@ const openAdjust = (row) => {
 
 const submitAdjust = async () => {
   const user = adjustUser.value
-  if (!user) return
+  if (!user || adjusting.value) return
   const delta = Number(adjustForm.delta)
   if (!Number.isInteger(delta) || delta === 0) {
     ElMessage.error(t('points.messages.invalidDelta'))
     return
   }
+  const epoch = adjustDialogEpoch
+  const note = adjustForm.note
+  adjusting.value = true
   try {
-    adjusting.value = true
     const res = await pointsAPI.adjustUserPoints(user.user_id, {
       delta,
-      note: adjustForm.note
+      note
     })
     if (res?.data?.success) {
       ElMessage.success(t('points.messages.adjustSuccess'))
-      showAdjustDialog.value = false
+      if (epoch === adjustDialogEpoch) showAdjustDialog.value = false
       // 调整后余额变了：概览与列表都要刷新
       await loadOverview()
       await loadBalances()

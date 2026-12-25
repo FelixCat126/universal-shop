@@ -375,11 +375,11 @@ src/server/
 <!-- test-counts:start -->
 | 类别 | 路径 | 定义数 | 执行数 | 文件数 | 备注 |
 |---|---|---|---|---|---|
-| 接口 / 单元 | `tests/api/**` | 1771 | 1771 | 253 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
+| 接口 / 单元 | `tests/api/**` | 1781 | 1781 | 256 | Vitest + 真实 PG（vitest.config.js / vitest.coverage.config.js） |
 | 集成（并发 / 跨端） | `tests/integration/**` | 105 | 105 | 13 | Vitest + 真实 PG |
-| 前端单元 | `tests/vue/**` | 443 | 443 | 81 | Vitest + happy-dom（vitest.vue.config.js） |
+| 前端单元 | `tests/vue/**` | 471 | 471 | 85 | Vitest + happy-dom（vitest.vue.config.js） |
 | E2E | `tests/e2e/**` | 150 | 300 | 52 | Playwright（playwright.config.js）（**2 个 project**，执行数 = 定义数 × 2） |
-| **合计** | | **2469** | **2619** | **399** | |
+| **合计** | | **2507** | **2657** | **406** | |
 <!-- test-counts:end -->
 
 > 数字由 `scripts/docs/gen-test-counts.mjs` 生成（别手抄）；刷新方法见 `docs/test-counts.md`。

@@ -391,8 +391,9 @@
         <div class="mt-6 flex gap-3">
           <button
             type="button"
-            class="flex-1 px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
-            @click="afterSaleVisible = false"
+            class="flex-1 px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+            :disabled="afterSaleSubmitting"
+            @click="closeAfterSaleDialog"
           >
             {{ t('common.cancel') }}
           </button>
@@ -472,7 +473,7 @@ const onlinePayThbFmt = computed(() => {
 const onlinePayUsdt = computed(() => {
   const thb = parseFloat(onlinePayThbFmt.value)
   const t0 = Number.isFinite(thb) ? thb : 0
-  return (t0 * onlinePayRate.value)
+  return formatAmount(t0 * onlinePayRate.value)
 })
 
 // 默认图片
@@ -506,7 +507,7 @@ const { panelRef: onlinePayPanelRef } = useModalDialog(onlinePayModalOpen, () =>
   onlinePayModalOpen.value = false
 })
 const { panelRef: afterSalePanelRef } = useModalDialog(afterSaleVisible, () => {
-  afterSaleVisible.value = false
+  closeAfterSaleDialog()
 })
 
 /** 可申请售后的订单状态（与后端 afterSaleController 的 REQUESTABLE_STATUSES 一致） */
@@ -554,7 +555,14 @@ async function saveNotes () {
 const canApplyAfterSale = computed(() =>
   !!order.value && AFTER_SALE_REQUESTABLE.includes(order.value.status))
 
+let afterSaleEpoch = 0
+
+const closeAfterSaleDialog = () => {
+  if (!afterSaleSubmitting.value) afterSaleVisible.value = false
+}
+
 function openAfterSale () {
+  afterSaleEpoch += 1
   afterSaleError.value = ''
   afterSaleForm.type = 'refund'
   afterSaleForm.reason = ''
@@ -562,23 +570,29 @@ function openAfterSale () {
 }
 
 async function submitAfterSale () {
+  if (afterSaleSubmitting.value || !order.value) return
   const reason = String(afterSaleForm.reason || '').trim()
   if (reason.length < 2) {
     afterSaleError.value = t('afterSale.reasonRequired')
     return
   }
+  const epoch = afterSaleEpoch
+  const orderId = order.value.id
+  const type = afterSaleForm.type
   afterSaleSubmitting.value = true
   try {
-    const res = await createAfterSale(order.value.id, { type: afterSaleForm.type, reason })
+    const res = await createAfterSale(orderId, { type, reason })
     if (res.data?.success) {
-      afterSaleVisible.value = false
+      if (epoch === afterSaleEpoch) afterSaleVisible.value = false
       showMessage(t('afterSale.applied'), 'success')
       await loadOrderDetail()
-    } else {
+    } else if (epoch === afterSaleEpoch) {
       afterSaleError.value = res.data?.message || t('afterSale.submitFailed')
     }
   } catch (e) {
-    afterSaleError.value = e?.response?.data?.message || t('afterSale.submitFailed')
+    if (epoch === afterSaleEpoch) {
+      afterSaleError.value = e?.response?.data?.message || t('afterSale.submitFailed')
+    }
   } finally {
     afterSaleSubmitting.value = false
   }
@@ -736,7 +750,7 @@ const usdtFromOrder = computed(() => {
   const thb = parseFloat(o.total_amount_thb)
   const r = parseFloat(o.exchange_rate)
   if (!(Number.isFinite(thb) && Number.isFinite(r))) return '0.00'
-  return (thb * r)
+  return formatAmount(thb * r)
 })
 
 // 加载订单详情

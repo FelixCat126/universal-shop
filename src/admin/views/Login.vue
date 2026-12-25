@@ -128,7 +128,7 @@ import AppIcon from '../components/AppIcon.vue'
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ensureLocale, resolveLocale } from '../i18n/index.js'
+import { setAppLocale, resolveLocale } from '../i18n/index.js'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 
@@ -263,8 +263,8 @@ const changeLanguage = async (lang) => {
   const safe = resolveLocale(lang, '')
   if (!safe) return
   // 语言包按需加载：先拉下来再切，避免那一瞬间显示成 fallback
-  await ensureLocale(safe)
-  locale.value = safe
+  const applied = await setAppLocale(safe)
+  if (!applied) return
   localStorage.setItem('admin-language', safe)
   ElMessage.success(t('language.switchSuccess'))
 }

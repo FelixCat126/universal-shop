@@ -272,20 +272,27 @@ const reviewTitle = computed(() => {
   return t('afterSales.confirmReceived')
 })
 
+let reviewDialogEpoch = 0
+
 function openReview (row, status) {
+  reviewDialogEpoch += 1
   reviewRow.value = { ...row, __next: status }
   reviewNote.value = row.admin_note || ''
   reviewVisible.value = true
 }
 
 async function submitReview () {
-  if (!reviewRow.value) return
+  if (!reviewRow.value || reviewing.value) return
+  const epoch = reviewDialogEpoch
+  const targetId = reviewRow.value.id
+  const nextStatus = reviewRow.value.__next
+  const note = reviewNote.value
   reviewing.value = true
   try {
-    const res = await afterSaleAPI.review(reviewRow.value.id, reviewRow.value.__next, reviewNote.value)
+    const res = await afterSaleAPI.review(targetId, nextStatus, note)
     if (res.data?.success) {
       ElMessage.success(t('afterSales.reviewDone'))
-      reviewVisible.value = false
+      if (epoch === reviewDialogEpoch) reviewVisible.value = false
       await load()
     } else {
       ElMessage.error(res.data?.message || t('afterSales.reviewFailed'))

@@ -396,18 +396,28 @@ const exportRecords = async () => {
   }
 }
 
+let detailOpenSeq = 0
+let reviewDialogEpoch = 0
+
 async function openDetail (row) {
+  const seq = ++detailOpenSeq
+  let detail = row
   try {
     const res = await reconciliationAPI.detail(row.id)
-    current.value = res.data?.data || row
+    detail = res.data?.data || row
   } catch (e) {
+    if (seq !== detailOpenSeq) return
     ElMessage.error(e?.response?.data?.message || t('reconciliation.loadFailed'))
-    current.value = row
   }
+  // 用户在详情返回前点了另一条详情或打开了核对弹窗 → 旧详情不再弹出覆盖
+  if (seq !== detailOpenSeq) return
+  current.value = detail
   detailVisible.value = true
 }
 
 function openReview (row) {
+  detailOpenSeq += 1
+  reviewDialogEpoch += 1
   reviewRow.value = { ...row }
   reviewForm.reconcile_status = row.reconcile_status === 'pending' ? 'received' : row.reconcile_status
   reviewForm.received_amount = row.received_amount != null
@@ -419,18 +429,21 @@ function openReview (row) {
 }
 
 async function submitReview () {
-  if (!reviewRow.value) return
+  if (!reviewRow.value || reviewing.value) return
+  const epoch = reviewDialogEpoch
+  const targetId = reviewRow.value.id
+  const payload = {
+    reconcile_status: reviewForm.reconcile_status,
+    received_amount: reviewForm.received_amount,
+    bank_ref: reviewForm.bank_ref,
+    note: reviewForm.note
+  }
   reviewing.value = true
   try {
-    const res = await reconciliationAPI.update(reviewRow.value.id, {
-      reconcile_status: reviewForm.reconcile_status,
-      received_amount: reviewForm.received_amount,
-      bank_ref: reviewForm.bank_ref,
-      note: reviewForm.note
-    })
+    const res = await reconciliationAPI.update(targetId, payload)
     if (res.data?.success) {
       ElMessage.success(t('reconciliation.reviewSaved'))
-      reviewVisible.value = false
+      if (epoch === reviewDialogEpoch) reviewVisible.value = false
       load()
     } else {
       ElMessage.error(res.data?.message || t('reconciliation.reviewFailed'))

@@ -294,6 +294,8 @@ export default {
     phoneInputPlaceholder: '请输入{length}位手机号',
     phoneRequirement: '{country}手机号需要{length}位数字',
     phoneRegisteredLoginFirst: '该手机号已注册，请先登录后下单',
+    phoneAlreadyRegistered: '该手机号已被注册，请直接登录或使用其他手机号',
+    emailAlreadyRegistered: '该邮箱已被注册，请直接登录或使用其他邮箱',
     accountCreateFailedButOrderSuccess: '账户创建失败，但订单已成功提交',
     creatingAccount: '正在为您创建账户...',
     accountCreatedPassword: '账户创建成功！您的初始密码是：{password}，请妥善保管',

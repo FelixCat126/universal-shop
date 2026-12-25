@@ -297,7 +297,7 @@ import CookieBanner from './components/CookieBanner.vue'
 import i18n from './i18n'
 import { fetchAndApplyCurrencyUnit } from '../utils/currencyI18n.js'
 import { setPageSeo, SITE } from './utils/seo.js'
-import { ensureLocale, resolveLocale } from './i18n/index.js'
+import { ensureLocale, setAppLocale, resolveLocale } from './i18n/index.js'
 import { usePortalCurrencyStore } from './stores/portalCurrency.js'
 
 // 门户端主应用组件已加载
@@ -322,18 +322,21 @@ const { showToast } = useToast()
  */
 const unreadCount = ref(0)
 let unreadTimer = null
+let unreadSeq = 0
 
 async function loadUnreadCount () {
+  const seq = ++unreadSeq
   if (!userStore.isLoggedIn) {
     unreadCount.value = 0
     return
   }
   try {
     const res = await notificationAPI.unreadCount()
+    if (seq !== unreadSeq) return
     unreadCount.value = Number(res.data?.data?.unread) || 0
   } catch {
     // 角标拉不到不影响主流程（顶栏照常显示，只是没数字）
-    unreadCount.value = 0
+    if (seq === unreadSeq) unreadCount.value = 0
   }
 }
 
@@ -351,7 +354,7 @@ const currentLanguage = computed({
     if (!safe) return
     // 语言包是按需加载的：切到未加载的语言前先把它拉下来，
     // 否则那一瞬间界面会显示成 fallback（中文）或裸 key
-    ensureLocale(safe).then(() => { locale.value = safe })
+    setAppLocale(safe)
   }
 })
 
@@ -382,6 +385,7 @@ onUnmounted(() => {
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('online', onOnline)
   window.removeEventListener('offline', onOffline)
+  window.removeEventListener('app:unread-count-refresh', loadUnreadCount)
   if (unreadTimer) {
     clearInterval(unreadTimer)
     unreadTimer = null
@@ -630,6 +634,7 @@ onMounted(async () => {
   window.addEventListener('app:password-change-required', onPasswordChangeRequired)
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
+  window.addEventListener('app:unread-count-refresh', loadUnreadCount)
   // 顶栏滚动监听
   window.addEventListener('scroll', onScroll, { passive: true })
 

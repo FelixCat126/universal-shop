@@ -22,8 +22,9 @@
  * 触屏没有 hover → 额外监听 touchstart 预取。
  */
 import { onMounted, onBeforeUnmount } from 'vue'
+import { enterBackgroundPrefetch, exitBackgroundPrefetch } from './chunkLoadRecovery.js'
 
-/** 已经预取过的路由（避免重复触发 import） */
+/** 已经预取过的路由（避免重复触发 import；失败的会在 settle 时移除以便重试） */
 const prefetched = new Set()
 
 /**
@@ -35,12 +36,24 @@ export function prefetchRoute (route) {
   const key = route.path
   if (prefetched.has(key)) return
   prefetched.add(key)
+  enterBackgroundPrefetch()
+  let p
   try {
-    const p = route.component()
-    // 预取失败不能影响正常导航（例如 chunk 404）
-    if (p && typeof p.catch === 'function') p.catch(() => {})
+    p = route.component()
   } catch {
-    /* 忽略 */
+    exitBackgroundPrefetch()
+    prefetched.delete(key)
+    return
+  }
+  if (p && typeof p.then === 'function') {
+    // 失败：解除标记让下次悬停/空闲可重试，并本地吞掉 reject（绝不触发整页刷新）；
+    // 预取标记在整个 Promise settle 期间保持，确保 vite:preloadError 派发时能识别为后台预取。
+    Promise.resolve(p).then(
+      () => { exitBackgroundPrefetch() },
+      () => { exitBackgroundPrefetch(); prefetched.delete(key) }
+    )
+  } else {
+    exitBackgroundPrefetch()
   }
 }
 

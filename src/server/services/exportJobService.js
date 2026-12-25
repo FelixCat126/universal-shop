@@ -1,7 +1,6 @@
 import fs from 'fs/promises'
 import { formatAmount } from '../../shared/money.js'
 import path from 'path'
-import os from 'os'
 import { Op } from 'sequelize'
 import ExportJob from '../models/ExportJob.js'
 import Order from '../models/Order.js'
@@ -32,8 +31,13 @@ import { getBusinessTimezone, parseBusinessDayRange } from '../utils/businessTim
  *   - 任务有状态可查（pending / running / done / failed），失败可重试
  */
 
-/** 导出目录：放在项目内 uploads 之外的系统临时目录，避免被静态服务直接暴露 */
-const EXPORT_DIR = process.env.EXPORT_DIR || path.join(os.tmpdir(), 'shop-exports')
+/**
+ * 导出文件目录：默认放在 `database/exports/`（生产 database/ 是指向部署根共享目录的软链，
+ * 跨 release 与旧版本清理持久保留，不再放 /tmp 被系统临时清理提前删掉）。
+ * 仍不在 public/uploads 下，不会被静态服务直接暴露（下载走归属鉴权接口）。
+ * 显式设置 EXPORT_DIR 环境变量时优先使用（E2E 分片用它隔离到各片目录）。
+ */
+const EXPORT_DIR = process.env.EXPORT_DIR || path.join(process.cwd(), 'database', 'exports')
 /** 单次导出行数上限（异步场景可放宽：内存按批占用而非按总量） */
 const EXPORT_ROW_LIMIT = Number(process.env.EXPORT_MAX_ROWS || 200000)
 /** 每批行数 */

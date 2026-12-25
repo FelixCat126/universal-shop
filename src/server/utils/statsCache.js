@@ -125,9 +125,57 @@ export function invalidateStatsCaches (scope = 'all') {
  *   instance.destroy→ afterDestroy
  *   Model.destroy   → afterBulkDestroy
  */
+/**
+ * 在事务真实提交成功后再执行回调。
+ *
+ * Sequelize 6.37 的 `transaction.afterCommit()` 在 `commit()` 的 `finally` 中执行 ——
+ * 底层 COMMIT 语句失败（断网/超时）也会触发钩子；而提交前清缓存更糟：
+ * 其他并发读会在「缓存已清、新事务未提交」的窗口把旧值重新填回缓存（最长残留 15s）。
+ * 所以这里包装 `commit`，只在原始 commit Promise resolve 后执行回调；
+ * 回滚 / 提交失败时缓存里仍是事务前的有效值，无需清空。
+ */
+const TX_INVALIDATIONS = Symbol('statsCachePendingInvalidations')
+
+function runAfterRealCommit (transaction, fn) {
+  if (!transaction || typeof transaction.commit !== 'function') {
+    Promise.resolve().then(fn).catch(() => {})
+    return
+  }
+  if (!transaction[TX_INVALIDATIONS]) {
+    const pending = []
+    const state = { done: false }
+    transaction[TX_INVALIDATIONS] = { pending, state }
+    const origCommit = transaction.commit.bind(transaction)
+    transaction.commit = function (...args) {
+      return origCommit(...args).then((result) => {
+        state.done = true
+        const callbacks = pending.splice(0, pending.length)
+        for (const cb of callbacks) {
+          try { cb() } catch { /* 缓存清理失败不影响主事务 */ }
+        }
+        return result
+      })
+    }
+    return void pending.push(fn)
+  }
+  const entry = transaction[TX_INVALIDATIONS]
+  if (entry.state.done) {
+    Promise.resolve().then(fn).catch(() => {})
+  } else {
+    entry.pending.push(fn)
+  }
+}
+
 export function registerModelStatsInvalidation (model, scope = 'all') {
   if (!model) return
-  const invalidate = () => invalidateStatsCaches(scope)
+  const invalidate = (...hookArgs) => {
+    const options = hookArgs.find(a => a && typeof a === 'object' && a.transaction) ||
+      hookArgs[hookArgs.length - 1] ||
+      null
+    const tx = options && options.transaction
+    if (tx) runAfterRealCommit(tx, () => invalidateStatsCaches(scope))
+    else invalidateStatsCaches(scope)
+  }
   for (const hook of [
     'afterCreate',
     'afterUpdate',

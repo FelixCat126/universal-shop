@@ -41,8 +41,8 @@
       </el-card>
     </div>
 
-    <div class="admin-module-toolbar">
-      <el-button type="primary" @click="showAddDialog">
+    <div class="admin-module-toolbar" v-if="adminStore.isAdminOrAbove">
+      <el-button type="primary" data-testid="promo-add-btn" @click="showAddDialog">
         <AppIcon name="plus" />
         {{ t('promotions.addPromotion') }}
       </el-button>
@@ -95,13 +95,18 @@
             <el-table-column :label="t('promotions.status')" width="110" align="center">
               <template #default="scope">
                 <el-switch
+                  v-if="adminStore.isAdminOrAbove"
                   :model-value="scope.row.status === 'active'"
                   :loading="scope.row.__statusLoading"
                   inline-prompt
+                  data-testid="promo-status-switch"
                   :active-text="t('promotions.statusActive')"
                   :inactive-text="t('promotions.statusInactive')"
                   @change="(val) => handleStatusToggle(scope.row, val)"
                 />
+                <el-tag v-else :type="scope.row.status === 'active' ? 'success' : 'info'" size="small">
+                  {{ scope.row.status === 'active' ? t('promotions.statusActive') : t('promotions.statusInactive') }}
+                </el-tag>
               </template>
             </el-table-column>
 
@@ -114,12 +119,15 @@
             <el-table-column :label="t('promotions.actions')" width="170" fixed="right" class-name="col-actions">
               <template #default="scope">
                 <div class="action-buttons">
-                  <el-button size="small" :disabled="loading" @click="editPromotion(scope.row)">
-                    {{ t('promotions.edit') }}
-                  </el-button>
-                  <el-button size="small" type="danger" :disabled="loading" @click="deletePromotion(scope.row)">
-                    {{ t('promotions.delete') }}
-                  </el-button>
+                  <template v-if="adminStore.isAdminOrAbove">
+                    <el-button size="small" :disabled="loading" data-testid="promo-edit-btn" @click="editPromotion(scope.row)">
+                      {{ t('promotions.edit') }}
+                    </el-button>
+                    <el-button size="small" type="danger" :disabled="loading" data-testid="promo-delete-btn" @click="deletePromotion(scope.row)">
+                      {{ t('promotions.delete') }}
+                    </el-button>
+                  </template>
+                  <span v-else class="text-gray-400 text-xs">—</span>
                 </div>
               </template>
             </el-table-column>
@@ -147,7 +155,6 @@
       width="720px"
       top="3vh"
       class="promotion-dialog"
-      @close="resetPromotionForm"
     >
       <div class="dialog-content">
         <el-form
@@ -378,7 +385,9 @@ import { productAPI } from '../api/products.js'
 import { usePersistentFilters } from '../composables/usePersistentFilters.js'
 import { useAutoSearch } from '../composables/useAutoSearch.js'
 import { useProductOptions } from '../composables/useProductOptions.js'
+import { useAdminStore } from '../stores/admin.js'
 
+const adminStore = useAdminStore()
 const { t } = useI18n()
 
 const loading = ref(false)
@@ -614,17 +623,20 @@ const ensureDialogOptions = () => {
   return dialogOptionsPromise
 }
 
+let dialogEpoch = 0
+
 const showAddDialog = () => {
+  dialogEpoch += 1
   isEditing.value = false
   resetPromotionForm()
   ensureDialogOptions()
-  setTimeout(() => {
-    showPromotionDialog.value = true
-  }, 10)
+  showPromotionDialog.value = true
 }
 
 const editPromotion = (row) => {
+  dialogEpoch += 1
   isEditing.value = true
+  resetPromotionForm()
   ensureDialogOptions()
   const rules = parseMaybeJson(row.rules, {})
   const scope = parseMaybeJson(row.scope, {})
@@ -657,10 +669,8 @@ const editPromotion = (row) => {
 }
 
 const resetPromotionForm = () => {
-  if (promotionFormRef.value) {
-    promotionFormRef.value.resetFields()
-    promotionFormRef.value.clearValidate()
-  }
+  // 不用 resetFields()（它按弹窗初次挂载时的初始快照回滚，重开编辑会覆盖刚赋的值）；
+  // 直接显式重置全部字段并清校验提示。表单重置只发生在 open 函数，不再绑 @close/@closed。
   promotionForm.id = null
   promotionForm.name = ''
   promotionForm.type = 'threshold'
@@ -671,16 +681,14 @@ const resetPromotionForm = () => {
   promotionForm.timeRange = null
   promotionForm.priority = 0
   promotionForm.status = 'active'
-  setTimeout(() => {
-    if (promotionFormRef.value) {
-      promotionFormRef.value.clearValidate()
-    }
-  }, 50)
+  promotionFormRef.value?.clearValidate?.()
 }
 
 const savePromotion = async () => {
   if (!promotionFormRef.value || saving.value) return
-
+  // 在 validate 与 confirm 之前就上锁，杜绝快速双击弹出两个确认框；
+  // finally 统一释放（本函数入口已挡并发，锁一定由本调用释放）
+  saving.value = true
   try {
     await promotionFormRef.value.validate()
     if (!validatePromotionForm()) return
@@ -699,25 +707,26 @@ const savePromotion = async () => {
       }
     )
 
-    // 确认后禁用保存按钮，防止请求期间重复提交
-    saving.value = true
+    const epoch = dialogEpoch
+    const editing = isEditing.value
+    const targetId = promotionForm.id
     const payload = buildPayload()
-    const response = isEditing.value
-      ? await promotionAPI.update(promotionForm.id, payload)
+    const response = editing
+      ? await promotionAPI.update(targetId, payload)
       : await promotionAPI.create(payload)
 
     if (response.data.success) {
-      ElMessage.success(isEditing.value
+      ElMessage.success(editing
         ? t('promotions.messages.updateSuccess')
         : t('promotions.messages.addSuccess'))
-      showPromotionDialog.value = false
-      resetPromotionForm()
+      // 仅当用户没有关窗并重开另一表单时才关当前弹窗；绝不清空新打开的表单
+      if (epoch === dialogEpoch) showPromotionDialog.value = false
       loadPromotions()
     } else {
       ElMessage.error(response.data.message || t('promotions.messages.saveFailed'))
     }
   } catch (error) {
-    if (error === 'cancel') return
+    if (error === 'cancel' || error === 'close') return
     console.error('保存促销失败:', error)
     ElMessage.error(t('promotions.messages.saveFailed') + ': ' + (error.response?.data?.message || error.message))
   } finally {

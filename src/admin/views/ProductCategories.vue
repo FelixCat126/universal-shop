@@ -26,8 +26,8 @@
       </el-card>
     </div>
 
-    <div class="admin-module-toolbar">
-      <el-button type="primary" @click="openCreate">
+    <div class="admin-module-toolbar" v-if="adminStore.isAdminOrAbove">
+      <el-button type="primary" data-testid="cat-add-btn" @click="openCreate">
         <AppIcon name="plus" />
         {{ t('categories.add') }}
       </el-button>
@@ -57,8 +57,11 @@
             <el-table-column prop="sort_order" :label="t('categories.sortOrder')" width="120" />
             <el-table-column :label="t('common.actions')" width="200" fixed="right" class-name="col-actions">
               <template #default="{ row }">
-                <el-button size="small" type="primary" :disabled="loading" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
-                <el-button size="small" type="danger" :disabled="loading" @click="removeRow(row)">{{ t('common.delete') }}</el-button>
+                <template v-if="adminStore.isAdminOrAbove">
+                  <el-button size="small" type="primary" :disabled="loading" data-testid="cat-edit-btn" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
+                  <el-button size="small" type="danger" :disabled="loading" data-testid="cat-delete-btn" @click="removeRow(row)">{{ t('common.delete') }}</el-button>
+                </template>
+                <span v-else class="text-gray-400 text-xs">—</span>
               </template>
             </el-table-column>
           </el-table>
@@ -81,7 +84,6 @@
       :title="isEdit ? t('categories.edit') : t('categories.add')"
       width="480px"
       destroy-on-close
-      @closed="resetForm"
     >
       <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
         <el-form-item :label="t('categories.name')" prop="name">
@@ -92,7 +94,7 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button :disabled="saving" @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
         <el-button type="primary" :loading="saving" @click="save">{{ t('common.confirm') }}</el-button>
       </template>
     </el-dialog>
@@ -110,7 +112,9 @@ import 'element-plus/es/components/message-box/style/css'
 import { categoryAdminAPI } from '../api/categories.js'
 import { usePersistentFilters } from '../composables/usePersistentFilters.js'
 import { useAutoSearch } from '../composables/useAutoSearch.js'
+import { useAdminStore } from '../stores/admin.js'
 
+const adminStore = useAdminStore()
 const { t } = useI18n()
 
 const loading = ref(false)
@@ -188,17 +192,23 @@ const handlePage = (p) => {
   loadData()
 }
 
+let dialogEpoch = 0
+
 const openCreate = () => {
+  dialogEpoch += 1
   isEdit.value = false
   resetForm()
+  formRef.value?.clearValidate?.()
   dialogVisible.value = true
 }
 
 const openEdit = (row) => {
+  dialogEpoch += 1
   isEdit.value = true
   form.id = row.id
   form.name = row.name
   form.sort_order = row.sort_order ?? 0
+  formRef.value?.clearValidate?.()
   dialogVisible.value = true
 }
 
@@ -209,26 +219,26 @@ const resetForm = () => {
 }
 
 const save = async () => {
-  if (!formRef.value) return
-  // 校验失败：Element 已在表单项标红，静默返回
-  const valid = await formRef.value.validate().catch(() => false)
-  if (!valid) return
+  if (!formRef.value || saving.value) return
   saving.value = true
   try {
-    if (isEdit.value) {
-      await categoryAdminAPI.update(form.id, {
-        name: form.name.trim(),
-        sort_order: form.sort_order
-      })
+    // 校验失败：Element 已在表单项标红，静默返回（finally 释放 saving）
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) return
+    // 进入请求前快照表单代次、目标 id 与提交内容：用户在请求在途时关窗并重开新表单，
+    // 旧响应回来后不会关掉新弹窗，也不会按新表单内容发请求
+    const epoch = dialogEpoch
+    const wasEdit = isEdit.value
+    const targetId = form.id
+    const body = { name: form.name.trim(), sort_order: form.sort_order }
+    if (wasEdit) {
+      await categoryAdminAPI.update(targetId, body)
       ElMessage.success(t('categories.updateSuccess'))
     } else {
-      await categoryAdminAPI.create({
-        name: form.name.trim(),
-        sort_order: form.sort_order
-      })
+      await categoryAdminAPI.create(body)
       ElMessage.success(t('categories.createSuccess'))
     }
-    dialogVisible.value = false
+    if (epoch === dialogEpoch) dialogVisible.value = false
     await loadData()
   } catch (e) {
     ElMessage.error(e.response?.data?.message || e.message)

@@ -2307,6 +2307,48 @@ class OrderController {
             itemsByOrder.get(it.order_id).push(it)
           }
 
+          /**
+           * 批量取消的跨订单预锁阶段（消除跨订单 Product/UserCoupon 加锁顺序倒置）：
+           * 原本按 order.id 顺序逐单回补 —— 订单 1 锁商品 5、订单 2 锁商品 2，
+           * 与下单/其它事务按 product_id 升序加锁的顺序交叉时会形成 AB-BA 死锁。
+           * 这里在进入逐单处理前，先按全局顺序一次性按 id 升序预锁本批涉及的所有
+           * Product → UserCoupon 行；后续 restoreOrderResources 在同一事务里再访问
+           * 这些行只是重拿本事务已持有的锁（PG 内即时返回，不会阻塞）。
+           *
+           * 注意：**积分余额行 UserPointBalance 刻意不在此预锁** —— 全局契约 LO-2 要求
+           * 余额行只在每单释放券之后收回积分时才首次 FOR UPDATE（防止“提前锁余额”回潮），
+           * 且余额锁获取仍遵循 Product → UserCoupon → Balance 顺序。
+           */
+          if (status === 'cancelled') {
+            const cancelOrders = orders.filter(o => (ORDER_STATUS_TRANSITIONS[o.status] || []).includes('cancelled'))
+            const cancelOrderIds = new Set(cancelOrders.map(o => o.id))
+            const cancelOrderIdList = cancelOrders.map(o => o.id)
+            const productIds = [...new Set(
+              bulkItems
+                .filter(it => cancelOrderIds.has(it.order_id) && Number(it.quantity) > 0)
+                .map(it => it.product_id)
+            )].sort((a, b) => a - b)
+            if (productIds.length > 0) {
+              await Product.findAll({
+                where: { id: { [Op.in]: productIds } },
+                attributes: ['id'],
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+                paranoid: false,
+                order: [['id', 'ASC']]
+              })
+            }
+            if (cancelOrderIdList.length > 0) {
+              await UserCoupon.findAll({
+                where: { used_by_order_id: { [Op.in]: cancelOrderIdList } },
+                attributes: ['id'],
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+                order: [['id', 'ASC']]
+              })
+            }
+          }
+
           for (const order of orders) {
             const allowed = ORDER_STATUS_TRANSITIONS[order.status] || []
             if (!allowed.includes(status)) {

@@ -29,8 +29,8 @@
       </el-card>
     </div>
 
-    <div class="admin-module-toolbar">
-      <el-button type="primary" @click="showAddDialog">
+    <div class="admin-module-toolbar" v-if="adminStore.isAdminOrAbove">
+      <el-button type="primary" data-testid="bundle-add-btn" @click="showAddDialog">
         <AppIcon name="plus" />
         {{ t('bundles.addBundle') }}
       </el-button>
@@ -98,25 +98,33 @@
             <el-table-column :label="t('bundles.status')" width="110" align="center">
               <template #default="scope">
                 <el-switch
+                  v-if="adminStore.isAdminOrAbove"
                   :model-value="scope.row.status === 'active'"
                   :loading="scope.row.__statusLoading"
                   inline-prompt
+                  data-testid="bundle-status-switch"
                   :active-text="t('bundles.statusActive')"
                   :inactive-text="t('bundles.statusInactive')"
                   @change="(val) => handleStatusToggle(scope.row, val)"
                 />
+                <el-tag v-else :type="scope.row.status === 'active' ? 'success' : 'info'" size="small">
+                  {{ scope.row.status === 'active' ? t('bundles.statusActive') : t('bundles.statusInactive') }}
+                </el-tag>
               </template>
             </el-table-column>
 
             <el-table-column :label="t('bundles.actions')" width="170" fixed="right" class-name="col-actions">
               <template #default="scope">
                 <div class="action-buttons">
-                  <el-button size="small" :disabled="loading" @click="editBundle(scope.row)">
-                    {{ t('bundles.edit') }}
-                  </el-button>
-                  <el-button size="small" type="danger" :disabled="loading" @click="deleteBundle(scope.row)">
-                    {{ t('bundles.delete') }}
-                  </el-button>
+                  <template v-if="adminStore.isAdminOrAbove">
+                    <el-button size="small" :disabled="loading" data-testid="bundle-edit-btn" @click="editBundle(scope.row)">
+                      {{ t('bundles.edit') }}
+                    </el-button>
+                    <el-button size="small" type="danger" :disabled="loading" data-testid="bundle-delete-btn" @click="deleteBundle(scope.row)">
+                      {{ t('bundles.delete') }}
+                    </el-button>
+                  </template>
+                  <span v-else class="text-gray-400 text-xs">—</span>
                 </div>
               </template>
             </el-table-column>
@@ -144,7 +152,6 @@
       width="720px"
       top="3vh"
       class="bundle-dialog"
-      @close="resetBundleForm"
     >
       <div class="dialog-content">
         <el-form
@@ -289,7 +296,9 @@ import { bundleAPI } from '../api/bundles.js'
 import { usePersistentFilters } from '../composables/usePersistentFilters.js'
 import { useAutoSearch } from '../composables/useAutoSearch.js'
 import { useProductOptions } from '../composables/useProductOptions.js'
+import { useAdminStore } from '../stores/admin.js'
 
+const adminStore = useAdminStore()
 const { t } = useI18n()
 
 const loading = ref(false)
@@ -461,17 +470,20 @@ const ensureDialogOptions = () => {
   return dialogOptionsPromise
 }
 
+let dialogEpoch = 0
+
 const showAddDialog = () => {
+  dialogEpoch += 1
   isEditing.value = false
   resetBundleForm()
   ensureDialogOptions()
-  setTimeout(() => {
-    showBundleDialog.value = true
-  }, 10)
+  showBundleDialog.value = true
 }
 
 const editBundle = (row) => {
+  dialogEpoch += 1
   isEditing.value = true
+  resetBundleForm()
   ensureDialogOptions()
   const items = itemsOf(row)
   Object.assign(bundleForm, {
@@ -491,10 +503,7 @@ const editBundle = (row) => {
 }
 
 const resetBundleForm = () => {
-  if (bundleFormRef.value) {
-    bundleFormRef.value.resetFields()
-    bundleFormRef.value.clearValidate()
-  }
+  // 显式字段重置（不用 resetFields 的挂载快照），只在 open 时重置，不绑 @close
   bundleForm.id = null
   bundleForm.name = ''
   bundleForm.nameTh = ''
@@ -504,16 +513,12 @@ const resetBundleForm = () => {
   bundleForm.imagePreview = ''
   bundleForm.status = 'active'
   bundleForm.items = [{ product_id: null, quantity: 1 }]
-  setTimeout(() => {
-    if (bundleFormRef.value) {
-      bundleFormRef.value.clearValidate()
-    }
-  }, 50)
+  bundleFormRef.value?.clearValidate?.()
 }
 
 const saveBundle = async () => {
   if (!bundleFormRef.value || saving.value) return
-
+  saving.value = true
   try {
     await bundleFormRef.value.validate()
     if (!validateBundleForm()) return
@@ -532,25 +537,25 @@ const saveBundle = async () => {
       }
     )
 
-    // 确认后禁用保存按钮，防止请求期间重复提交
-    saving.value = true
+    const epoch = dialogEpoch
+    const editing = isEditing.value
+    const targetId = bundleForm.id
     const payload = buildPayload()
-    const response = isEditing.value
-      ? await bundleAPI.update(bundleForm.id, payload)
+    const response = editing
+      ? await bundleAPI.update(targetId, payload)
       : await bundleAPI.create(payload)
 
     if (response.data.success) {
-      ElMessage.success(isEditing.value
+      ElMessage.success(editing
         ? t('bundles.messages.updateSuccess')
         : t('bundles.messages.addSuccess'))
-      showBundleDialog.value = false
-      resetBundleForm()
+      if (epoch === dialogEpoch) showBundleDialog.value = false
       loadBundles()
     } else {
       ElMessage.error(response.data.message || t('bundles.messages.saveFailed'))
     }
   } catch (error) {
-    if (error === 'cancel') return
+    if (error === 'cancel' || error === 'close') return
     console.error('保存套餐失败:', error)
     ElMessage.error(t('bundles.messages.saveFailed') + ': ' + (error.response?.data?.message || error.message))
   } finally {

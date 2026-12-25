@@ -20,8 +20,10 @@
  *   - 有问题的行整批不落库
  *   - 带 id = 更新，不带 id = 新建
  */
+import { Op } from 'sequelize'
 import User from '../models/User.js'
 import sequelize from '../config/database.js'
+import { withDeadlockRetry } from '../utils/dbRetry.js'
 import { parseCsvTable, normalizeImportMode } from '../utils/csvTable.js'
 
 // 兼容旧引用：导入模式的归一已收敛到 utils/csvTable.js（三个服务原本各有一份逐字相同的拷贝），
@@ -341,125 +343,143 @@ export async function importUserCsv (buffer, options = {}) {
   /** 预览判定为"有问题"的行 —— skip 模式下必须真的跳过 */
   const invalidRows = new Set(preview.invalid.map(r => r.rowNumber))
 
-  const created = []
-  const updated = []
-  const failed = []
-
   /**
-   * 写入阶段**整体在一个事务里**（第 45 轮）。
-   *
-   * 之前逐行独立写（没有事务）：中途失败/进程被杀 → **半截数据留在库里**
-   * （导入 100 个客户，第 60 个报错 → 前 59 个已经建好了），
-   * 而 strict 模式号称"整批不落库"，实际做不到。
-   *
-   * 现在：
-   *   - 每行包在**保存点**里 → 某行报错只回滚那一行，不会污染整个事务
-   *   - strict 模式下只要有失败行 → **整批回滚**（与模式承诺一致）
-   *   - skip 模式 → 成功行提交，失败行照旧回报
+   * 预校验（纯函数）：在事务外先算好每行的 values/errors，
+   * 以便在进入事务后第一件事就是**按用户 id 升序**预锁所有要更新的用户行，
+   * 不再按 CSV 文件行序锁用户（两个 CSV 行序相反会 AB-BA 死锁）。
    */
-  const transaction = await sequelize.transaction()
-  try {
-    for (const row of rows) {
-      if (invalidRows.has(row.rowNumber)) continue
-      const { values, errors } = validateUserRow(row.cells, existing)
-      if (errors.length > 0) {
-        failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: errors.join('；') })
-        continue
-      }
-      // 每行一个保存点：行内报错时只回滚这一行（PG 里事务一旦报错就整体 aborted）
-      const sp = await sequelize.transaction({ transaction })
-      let rowFailed = false
-      try {
-        if (values.id != null) {
-          if (!existing.ids.has(values.id)) {
-            failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: `id ${values.id} 的用户不存在` })
-          } else {
-            // 只写 CSV 里**出现过**的列 —— 缺省值不等于"运营要清空这一列"
-            const patch = {}
-            if (present.has('nickname')) patch.nickname = values.nickname
-            if (present.has('email')) patch.email = values.email
-            if (present.has('phone')) patch.phone = values.phone
-            if (present.has('country_code')) patch.country_code = values.country_code
-            if (present.has('referral_code')) patch.referral_code = values.referral_code
-            if (present.has('is_active')) patch.is_active = values.is_active
+  const preparedRows = rows.map(row => ({
+    row,
+    ...validateUserRow(row.cells, existing)
+  }))
+  const updateIds = [...new Set(
+    preparedRows
+      .filter(p => !invalidRows.has(p.row.rowNumber) && p.errors.length === 0 && p.values.id != null && existing.ids.has(p.values.id))
+      .map(p => p.values.id)
+  )].sort((a, b) => a - b)
 
-            const [affected] = await User.update(
-              patch,
-              { where: { id: values.id }, transaction }
-            )
-            if (!affected) {
+  // 外层死锁/序列化重试：40P01/40001 由 withDeadlockRetry 整批重建事务重跑；
+  // created/updated/failed 必须声明在回调内部，避免重试时叠加上一轮的半成品结果
+  return await withDeadlockRetry(async () => {
+    const transaction = await sequelize.transaction()
+    const created = []
+    const updated = []
+    const failed = []
+    try {
+      let liveLockedIds = null
+      if (updateIds.length > 0) {
+        const lockedRows = await User.findAll({
+          where: { id: { [Op.in]: updateIds } },
+          attributes: ['id'],
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+          order: [['id', 'ASC']]
+        })
+        liveLockedIds = new Set(lockedRows.map(r => r.id))
+      }
+
+      for (const { row, values, errors } of preparedRows) {
+        if (invalidRows.has(row.rowNumber)) continue
+        if (errors.length > 0) {
+          failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: errors.join('；') })
+          continue
+        }
+        // 每行一个保存点：普通行级错误只回滚该行，不污染整个事务
+        const sp = await sequelize.transaction({ transaction })
+        let rowFailed = false
+        try {
+          if (values.id != null) {
+            const existsNow = existing.ids.has(values.id) && (liveLockedIds ? liveLockedIds.has(values.id) : true)
+            if (!existsNow) {
               failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: `id ${values.id} 的用户不存在` })
             } else {
-              updated.push({ rowNumber: row.rowNumber, id: values.id, nickname: values.nickname })
+              // 只写 CSV 里**出现过**的列 —— 缺省值不等于"运营要清空这一列"
+              const patch = {}
+              if (present.has('nickname')) patch.nickname = values.nickname
+              if (present.has('email')) patch.email = values.email
+              if (present.has('phone')) patch.phone = values.phone
+              if (present.has('country_code')) patch.country_code = values.country_code
+              if (present.has('referral_code')) patch.referral_code = values.referral_code
+              if (present.has('is_active')) patch.is_active = values.is_active
+
+              const [affected] = await User.update(
+                patch,
+                { where: { id: values.id }, transaction }
+              )
+              if (!affected) {
+                failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: `id ${values.id} 的用户不存在` })
+              } else {
+                updated.push({ rowNumber: row.rowNumber, id: values.id, nickname: values.nickname })
+              }
             }
+          } else {
+            const initialPassword = generateTemporaryPassword()
+            // 用户名不给就按**系统既有约定**生成（与注册路径一致：country_code+phone）
+            const username = values.username || `${values.country_code}${values.phone}`
+            const user = await User.create({
+              nickname: values.nickname,
+              username,
+              email: values.email,
+              phone: values.phone,
+              country_code: values.country_code,
+              referral_code: values.referral_code,
+              is_active: values.is_active,
+              password: initialPassword,
+              // 邀请流程：首次登录必须改密（用户自己设最终密码）
+              must_reset_password: true
+            }, { transaction })
+            created.push({
+              rowNumber: row.rowNumber,
+              id: user.id,
+              nickname: values.nickname,
+              username,
+              // ⚠️ 初始密码只在这里出现一次，运营要线下告知用户
+              initialPassword
+            })
           }
-        } else {
-          const initialPassword = generateTemporaryPassword()
-          // 用户名不给就按**系统既有约定**生成（与注册路径一致：country_code+phone）
-          const username = values.username || `${values.country_code}${values.phone}`
-          const user = await User.create({
-            nickname: values.nickname,
-            username,
-            email: values.email,
-            phone: values.phone,
-            country_code: values.country_code,
-            referral_code: values.referral_code,
-            is_active: values.is_active,
-            password: initialPassword,
-            // 邀请流程：首次登录必须改密（用户自己设最终密码）
-            must_reset_password: true
-          }, { transaction })
-          created.push({
-            rowNumber: row.rowNumber,
-            id: user.id,
-            nickname: values.nickname,
-            username,
-            // ⚠️ 初始密码只在这里出现一次，运营要线下告知用户
-            initialPassword
-          })
+        } catch (e) {
+          rowFailed = true
+          await sp.rollback().catch(() => {})
+          // 死锁（40P01）/ 序列化失败（40001）不能当普通“行数据错误”吞进 failed：
+          // 上抛给外层整批回滚，由 withDeadlockRetry 重建事务重试
+          const pgCode = e?.parent?.code || e?.original?.code || e?.code
+          if (pgCode === '40P01' || pgCode === '40001') throw e
+          failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: e.message })
         }
-      } catch (e) {
-      // 回滚到本行的保存点（否则整个事务进入 aborted，后续语句全部 25P02）
-        rowFailed = true
-        await sp.rollback().catch(() => {})
-        failed.push({ rowNumber: row.rowNumber, nickname: values.nickname, reason: e.message })
+        if (!rowFailed) {
+          await sp.commit().catch(() => {})
+        }
       }
-      // 成功则释放保存点（否则保存点会一直堆到事务结束）
-      if (!rowFailed) {
-        await sp.commit().catch(() => {})
-      }
-    }
 
-    /**
-   * strict 模式：**有失败行就整批不落库**（与模式承诺一致）。
-   * 之前是"成功的写了、失败的回报" —— 严格模式名不副实。
-   */
-    if (mode === 'strict' && failed.length > 0) {
+      /**
+       * strict 模式：**有失败行就整批不落库**（与模式承诺一致）。
+       */
+      if (mode === 'strict' && failed.length > 0) {
+        await transaction.rollback().catch(() => {})
+        throw Object.assign(
+          new Error(`导入过程中有 ${failed.length} 行失败，已整批回滚，未导入任何数据`),
+          { status: 400, preview: { ...preview, failed } }
+        )
+      }
+      await transaction.commit()
+
+      const skipped = mode === 'skip' ? preview.invalid : []
+      return {
+        mode,
+        createdCount: created.length,
+        updatedCount: updated.length,
+        failedCount: failed.length + skipped.length,
+        created,
+        updated,
+        failed,
+        skipped
+      }
+    } catch (e) {
+      // 任何未预期的异常（含死锁重试耗尽）→ 整批回滚，不留半截数据
       await transaction.rollback().catch(() => {})
-      throw Object.assign(
-        new Error(`导入过程中有 ${failed.length} 行失败，已整批回滚，未导入任何数据`),
-        { status: 400, preview: { ...preview, failed } }
-      )
+      throw e
     }
-    await transaction.commit()
-
-    const skipped = mode === 'skip' ? preview.invalid : []
-    return {
-      mode,
-      createdCount: created.length,
-      updatedCount: updated.length,
-      failedCount: failed.length + skipped.length,
-      created,
-      updated,
-      failed,
-      // skip 模式下"有问题被跳过"的行（strict 模式下这里恒为空）
-      skipped
-    }
-  } catch (e) {
-    // 任何未预期的异常（连接断开、约束冲突…）→ 整批回滚，不留半截数据
-    await transaction.rollback().catch(() => {})
-    throw e
-  }
+  }, { label: 'importUserCsv' })
 }
 
 /**

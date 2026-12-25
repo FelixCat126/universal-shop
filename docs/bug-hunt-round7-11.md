@@ -10564,3 +10564,74 @@ PM2 切换块也正确识别出旧实例 `mode=cluster_mode` 并执行了 `pm2 d
   - 移动端（390px、`isMobile`/`hasTouch`，按 `visualViewport.width` 判溢出）门户 5 + 管理端 3 + 合作方登录页 = **9/9 页全部通过**（0 横向溢出、0 JS 错误/失败请求）。
 - 相关记忆已同步校准：生产 PM2 fork + Node 22 运行方式与 CI 手动触发事实、改密链接唯一槽位原子消费与全路径吊销、
   E2E 8 分片隔离与片内共享规则、本地扫面工具跳过口径。
+
+### 84.54 用户四项决策批次：商品域写收归、滑块验证码增强与全部遗留项收口
+
+用户拍板口径（四项全执行）：
+1. **收归**：商品价格/库存及商品域写权限收归 `admin`/`super_admin`；
+2. **保持现状**：无短信核验下的 COD 游客单挂同手机号账号关联**保持现状不动**（上一批已封堵的清购物车/默认地址投毒/盗券/读地址四大危害继续生效）；
+3. **增强**：增强滑块验证码几何与防机器求解强度；
+4. **其余全改**：上一批列出的所有后端并发/运维边角与前端竞态/交互遗留项全部改进。
+
+#### 一、商品域写权限收归与界面同步
+
+- **后端**：
+  - `adminAuthMiddleware.js` 统一导出 `requireAdminOnly`（admin/super_admin 放行，operator 403）；`adminRoutes.js` 删除本地重复定义改用共享导出。
+  - 商品写接口（`productRoutes.js`）：`POST /`、`PUT /:id`、`DELETE /:id`、`POST /bulk`（批量上下架/删除）、`PATCH /bulk-content`、`POST /import`（CSV 导入可批量改价改库存）、`POST /:id/stock`、`POST /:id/restore` **全部加 `requireAdminOnly`**（均在 multer/控制器之前拦截）。
+  - 分类、促销、组合包全部写接口（`adminRoutes.js` 各 3/4/4 条）与商品图片上传/删除（`uploadRoutes.js` `/product-image` POST/DELETE）同步加 `requireAdminOnly`。
+  - **保留只读**：operator 的 `GET /api/products`、`content-summary`、分类/促销/组合包/券模板列表、商品导出 CSV、异步导出 `products` 任务仍按 `products` 权限保留。
+- **前端**：
+  - `Products.vue`（普通 `<script>` + `setup() return`，已显式把 `isAdminOrAbove` 写进 `return`）：新增按钮、CSV 导入按钮、批量操作条、选择列、上下架 `el-switch`、下拉菜单的编辑/调库存/删除/恢复项全部 `v-if="isAdminOrAbove"`；保留「查看详情」与「导出 CSV」。
+  - `Promotions.vue` / `Bundles.vue`：工具栏、状态开关（operator 改显只读 `el-tag`）、行内编辑/删除按钮按 `adminStore.isAdminOrAbove` 隐藏；`ProductCategories.vue`：工具栏与行内编辑/删除同样收口。
+- **测试**：`tests/api/productWriteRbac.test.js`（PW-1~PW-3：operator 写全 403 且价格/库存/状态落库不变、admin 改价成功正对照、operator 五个只读 GET 全 200、导出限速挂接与持久目录断言）；前端 `DBG-1/DBG-2` 测四页 operator/admin 显隐。撤 `requireAdminOnly` / `exportLimiter` 反向验证变红后恢复。
+
+#### 二、滑块验证码几何与防机器增强（`y` 彻底不再下发）
+
+- **旧弱点**：虽然 `targetX` 早已存服务端、nonce 一次性，但响应明文带 `y`，拼图形状是固定 `piecePath()`，拼图块是互补色纯色渐变（直接按颜色分割即可），背景是简单渐变+圆点——机器读 `y` 后单行模板匹配即可秒解。
+- **增强实现（`src/server/utils/captcha.js`）**：
+  - **`y` 从响应与 OpenAPI schema 中彻底删除**：服务端把拼图直接画在 `300×150` **全宽透明 PNG 画布**的正确高度 `(0, y)` 处，前端三端 `SliderCaptcha.vue` 统一改为只按水平滑动距离平移整幅画布（`top: 0`、全画布宽/100%），完全不再读取 `y` 或 `pieceWidth` 定位。
+  - **真实纹理抠图 + 随机轮廓**：轮廓由圆角主体加随机凸榫（圆并集）减随机凹口（`sharp` `dest-out` 蒙版）构成，每条边随机 凸/凹/平、尺寸偏移随机且至少 1 个凸榫；拼图纹理直接从背景 `(targetX, y)` 处裁剪（不再是互补色纯色块），外圈加由「四向/斜向平移白剪影并集 − 原剪影」生成的均匀贴合亮环（修正了 `sharp` `extract` 先于 `composite` 执行及负 `left` 偏移导致的环错位）。
+  - **富纹理背景 + 错行假缺口干扰**：背景含多色渐变、波形曲线与半透明圆点保证任意裁剪块有纹理；额外绘制 **1 个与真缺口纵向中心错开 ≥42px（轮廓不重叠）、形状签名也与真缺口不同** 的假缺口（同款暗化纹理+亮环）。人眼沿拼图水平轨道找契合形状无干扰；简单“找唯一暗块”脚本失效。出图实测平均 **~18.6ms**（endpoint 本就有 `enumerationLimiter` 30 次/分/IP）。
+  - **验证端保持不变**：HMAC 签名验真、TTL 5 分钟、nonce 原子 `setIfAbsent` 一次性消费、答案存服务端用后删除、±6px 容差保持真人触屏友好（不加最短时长拦截以免误伤正常测试与快速拖动）。
+- **测试与反向验证**：`captchaHardening.test.js`（CAP-GEO-1 无 `y` 且画布上拼图位置多样；CAP-GEO-2 拼图内部像素与 `bg` 缺口像素亮度比 ≈0.38 暗化系数——像素级证明高度严格对位且纹理同源；CAP-GEO-3 按外框对齐采样的形状签名多样）；`captchaCanvasComponents.test.js`（CAP-UI-1~3 三端组件 `top: 0` 全画布样式）；`securityHardening` T-S1/T-S2 同步断言 `'y' in d === false`。
+  **4 项撤修复反向验证（固定 top:0 高度、固定轮廓模板、重新下发 `y`、管理端组件恢复按 `y` 偏移）全部变红**，恢复后 sha256 一致全绿。
+
+#### 三、后端并发与运维边角全部收口（原 M2/M4/L2/L3/限速/导出目录）
+
+- **批量取消跨订单锁序**：`bulkUpdateOrderStatus` 进入逐单处理前，先按 `id ASC` 一次性预锁本批所有 `Product` 与 `UserCoupon` 行（O(1) 常数 2 条 SELECT FOR UPDATE），消除跨订单逆序加锁；同一事务内后续 `Product.update`/`UserCoupon.update` 重拿本事务已持有的锁不阻塞。
+  - **LO-2 契约测试实抓与修正**：初版把 `UserPointBalance` 也预锁了，`lockOrderContract.test.js` LO-2 立即变红（它用正则核对首条 `SELECT ... user_point_balances ... FOR UPDATE` 必须出现在券 `UPDATE` 之后——这是第 44 轮“不得提前锁余额”的架构契约）。随即去掉余额预锁并加注释与 CL-1 断言固定“余额绝不预锁”，LO-1/LO-2、BC-1~5（阈值说明同步更新为 +2 条 O(1) 预锁，上限 86）与 CL-1 全绿。
+- **用户 CSV 导入**：事务外先纯函数预校验生成 `preparedRows`，事务开始即**按用户 id `ASC` 一次性预锁**全部待更新行（不再按 CSV 行序锁用户）；外层包 `withDeadlockRetry`，保存点内捕获 `40P01`/`40001` **不再塞进 `failed` 当行错误吞掉**，而是上抛让整批回滚重建事务重试（`created/updated/failed` 在重试回调内部声明，重试不叠加上轮结果）。
+- **`bundleAdminController`**：`findMissingProductIds(items, transaction)` 两处调用均传 `transaction`，组件存在性查询与包写入同事务。
+- **`statsCache`**：模型写钩子有 `options.transaction` 时用 `runAfterRealCommit` 包装真实 `commit` 推迟失效到 commit resolve 之后（回滚/提交失败不清仍有效的旧缓存；无事务写入立即清）。CL-4 双向断言：提交前不清、commit 后清、rollback 不清。
+- **导出限速与持久目录**：`/api/products/export.csv`、`/api/admin/partners/export.csv`、`/api/admin/users/export.csv` 补上 `exportLimiter`（测试环境按既有限流配置旁路）；`exportJobService` 默认 `EXPORT_DIR` 从 `os.tmpdir()/shop-exports` 改为 **`process.cwd()/database/exports`**（生产 `database` 是指向部署根共享目录的软链，跨 release 与旧版本清理持久保留，仍不在 `public/uploads` 下，下载仍走归属鉴权；显式 `EXPORT_DIR` 环境变量继续优先供 E2E 分片隔离）。
+- **测试**：`concurrencyLeftoverGuards.test.js`（CL-1~CL-4）对 6 项修复（含 RBAC 撤 `requireAdminOnly`、`exportLimiter`）做撤修复反向验证**全部变红**，恢复后全绿。
+
+#### 四、前端全部遗留竞态与交互项收口（原 #3~#37 全清单）
+
+- **弹窗迟到保存/重置与防双击（12 处全部落地统一模式）**：涉及 `Partners`、`ProductCategories`、`Promotions`、`CouponTemplates`（模板保存、发券 `submitGrant`、作废 `submitVoid`、发券模板下拉 `loadGrantTemplateOptions` seq）、`Bundles`、`AfterSales`、`Points`、`PaymentReconciliation`（另修 `openDetail` 详情 `detailOpenSeq` 旧详情覆盖新弹窗）、Partner `Addresses.vue`（新增 `saving` ref 与入口锁、按钮 `:disabled`、遮罩/ESC/取消统一走 `closeDialog` 守卫）、门户 `OrderDetail.vue`（售后 `afterSaleSubmitting` 入口锁、ESC/取消走 `closeAfterSaleDialog`、迟到错误不写进新表单）。
+  - 统一手法：① 每个弹窗独立 `epoch` 代次计数器，`openXxx` 自增，提交时快照 `epoch` 与目标 id/payload，响应回来只有 `epoch` 未变才关弹窗或写表单级错误/结果；② 所有 submit 入口加 `if (<lock>.value) return` 且**在 `validate()`/`ElMessageBox.confirm` 之前上锁**、`finally` 释放，彻底消除双击弹多个确认框或并发请求提前解锁；③ 删除 `@close`/`@closed` 里的表单重置绑定、`resetFields()` 的挂载初始快照依赖以及 `showAddDialog` 的 10ms 延迟 timer 与 `clearValidate` 50ms timer——表单只在 `open` 时显式重置全部字段（`ProductCategories` 的 `@closed="resetForm"` 竞态根除）。
+- **跨标签同步（#6 与 #9）**：
+  - 新增 `src/utils/authStorageSync.js`：监听 `storage`（token/user/admin_token/admin_info/partner_token/partner_profile 及 `key===null`），只调用三端 store 新增的 `syncFromStorage()`（只读 localStorage 更新内存 ref、绝不回写 storage，从根上防乒乓死循环）；本标签原有 token 而同步后 token 消失（他标签登出）且不在登录页时跳对应登录页；他标签换账号登录（token 变更非空）只同步新会话不跳页。监听器注册在三端入口（`main.js`×2 + `partner/router.js` 惰性 store getter 避开 pinia 未装时机）。
+  - 游客购物车：`cart.js` 新增 `syncGuestCartFromStorage()`（只读 storage 更新内存，按 `id+quantity` 指纹比较跳过相同内容，不回写 storage 防乒乓；登录态忽略）；在 `addToCart`/`addBundleToCart` 游客分支加购前先同步他标签最新 `guest_cart`，避免跨标签并发加购 last-writer-wins 丢商品。
+- **`Home.vue`（#19/#20）**：立即搜索/清除搜索设置 `manualSearchQuery` 标记由 watcher 消费（watcher 只清防抖不再 `abortSearch`/补 400ms 请求），`clearSearch` 显式中止旧搜索；非搜索请求不再复用 `searchAbort?.signal`（每次非 append 独立 controller 或 `undefined` signal）；`loadProducts` 返回布尔成功态，`loadNextPage` 失败且本次请求仍最新时回滚 `currentPage`（修复了首版把 `seq` 在 loader 自增前读取导致回滚永不生效的测试抓出 bug）；`onUnmounted` 中止在途并递增 `productLoadSeq` 丢弃迟到响应。
+- **`Profile.vue`（#21/#22/#23 + USDT）**：订单非 append 新筛选不再被 `busy` 守卫丢弃（改为 `ordersLoadSeq` 立即作废旧请求，`loading` 只在 `seq` 最新时复位）；订单与积分的 append 均有序号与筛选快照校验，翻页失败回滚页码且旧 append 在已被新筛选顶替时不回滚页码；`refreshUserInfo` 加 `refreshUserSeq`、账号 id 前后一致校验，且仅当表单未 dirty 时才回填昵称/邮箱；`onlinePayUsdt`/`usdtHint` 改用 `formatAmount`。
+- **`Notifications.vue` 与顶栏角标（#24）**：翻页加 `loadSeq` 与失败页码回滚；`markAllRead` 加 `markingAll` 锁，全读与单条已读成功后立即派发 `app:unread-count-refresh` 事件；`App.vue` 监听该事件即时调 `loadUnreadCount`（带 `unreadSeq` 丢弃旧轮询响应），卸载移除监听——不再等 60s 轮询。
+- **地区选择器（#17/#18）**：门户与合作方两份 `ThailandAddressSelector` 均加 `districtsSeq`/`subDistrictsSeq` 请求序号及省/区 id 一致性校验（旧省/旧区迟到响应与 `finally` 均不覆盖新状态）；`modelValue` watcher 改为监听原始值元组（去掉 `deep: true`）并在自身 emit 回传值与内部一致时跳过重拉（消除 `@change`+watcher 双请求与邮编触发重拉）。Partner `Addresses` 的 `openEdit` 在异步解析前先 `resetRegion()`，不再短暂显示上一地址省市区。
+- **语言包加载竞态（#34）**：三端 `i18n/index.js` 新增导出 `setAppLocale`（内部 `localeSwitchSeq` 自增，`ensureLocale` 后仅当仍最新且语言包确实进入 `loadedLocales` 记账集合才切 `locale.value`；不用 `messages` 判已加载，继续遵守第 78 轮约束）。门户 `App.vue` setter、合作方 `App.vue`/`Login.vue` setter、管理端 `Layout.vue`/`Login.vue` `changeLanguage` 与门户跨标签 `storage` 语言监听全部改走 `setAppLocale`。
+- **手动币种标记（#35）**：`portalCurrency` 新增 `portal_currency_manual` 标记，`setCurrency` 写入 `'1'`；`initFromStorage` 只把“无 manual 标记且恰好等于语言默认推导值”的旧缓存视为老版本自动值（兼容原 PC-16 迁移测试），手动选过的（哪怕选的正好等于语言默认值）一律尊重保留。
+- **注册冲突多语言提示（#36）**：后端 `userController` 并发唯一约束兜底 `code` 由泛化 `'DUPLICATE'` 改为按冲突字段精确的 `'PHONE_ALREADY_REGISTERED'`/`'EMAIL_ALREADY_REGISTERED'`（与预检一致）；`Register.vue` catch 优先按 `code` 映射，新增三语 key `user.phoneAlreadyRegistered` / `user.emailAlreadyRegistered`——非中文下 `message` 被降级挪到 `messageRaw` 也能显示准确原因。
+- **USDT 长小数（#37）**：`OrderDetail.vue` 的 `onlinePayUsdt`/`usdtFromOrder` 与 `Profile.vue` 两处一并改用 `formatAmount` 两位小数输出。
+- **`vite:preloadError` 与 chunk 恢复（#3）**：新建 `src/utils/chunkLoadRecovery.js` 维护后台预取计数（`routePrefetch.js` 在预取 Promise settle 前保持标记；预取失败从 `prefetched` 集合移除标记以便下次悬停/空闲重试）。三端 `vite:preloadError` 监听在检测到 `isBackgroundPrefetch()` 时**直接 return（不 `preventDefault`、不刷新整页）**，交给预取器本地 catch 清理；真实导航 chunk 失败用 `createChunkRecovery`（60s 时间戳窗口节流），节流窗口内仍失败时调用 `renderChunkFallback` 渲染带翻译文案与重试按钮的可见 `role="alert"` 兜底页，**绝不再节流吞错白屏**。合作方 `router.js` 与 `partner/App.vue` 的 `useRoutePrefetch` 同样受此保护。
+- **测试与反向验证**：新增 `admin.DialogAndProductGuards.test.js`（DBG-1~8）、`portal.RaceBatchGuards.test.js`（NR-1~9 + NR-3b）、`partnerAndInfraGuards.test.js`（PA-1~2 + INF-1~5）。
+  - 反向验证抓出并修掉**测试自身两处假覆盖风险**：① NR-3b/NR-6 抓出 `seqAtStart` 在 loader 自增前读取导致回滚永不生效的真实代码 bug（改为调用后立即读 `seqThisLoad`）；② NR-9 初版没绑 `v-model` 回传导致在旧代码上也绿——改为真实 `modelValue` + `onUpdate:modelValue` 双向绑定后，**直接换用 `git show HEAD:` 旧选择器文件验证，NR-9 与 PA-2 双双变红（districts 请求 2 次≠1 次）**。
+  - 共 9 组定向撤修复（busy 丢弃、clearSearch 标记、通知 seq、Promotions 前置锁、Partner 地址锁、币种 manual 标记、语言 seq、预取重试、地区选择器在 `HEAD` 旧版变红 + 门户地区 seq 守卫）全部变红，恢复后 sha256 核对一致。
+  - 覆盖率防退化白名单 `KNOWN_UNCOVERED` 从 **36 个缩到 23 个组件**（所有本次补测的组件全部移出白名单，并同步过 `coverage.componentTests` 门禁）。
+
+#### 五、本批验证结果与未改动边界
+
+- 全量 `test:full` **exit 0 全绿**：
+  - integration **105/105**（13 文件）、Vue **520/520**（85 文件）、API **1793/1793**（256 文件）；
+  - `build:all` 三端构建通过；E2E 8 分片全过，合并结果 **299 通过 + 1 显式跳过、unexpected=0、flaky=0、manifest=300**（E2E 墙钟 **3.09m**，`test:full` 总墙钟 **6.25m**）。
+- 契约与静态门禁：`npm run lint` 0 错 0 警告；全部新增/变更测试文件 eslint 通过；`gen:openapi -- --check` 与 `gen:types -- --check` 一致（验证码 `y` 已从 OpenAPI 移除）；`docs:test-counts:check` 一致。
+- 本批**无新增数据库迁移**（纯代码/前端/配置默认值变更）。
+- **明确未动（用户第 2 项决定“保持现状”）**：无短信核验下 COD 游客单按手机号关联既有账号的规则保持原样；未增加短信身份核验（短信通道仍未配置）。支付链路、管理员密码、生产数据与表结构均未改动，扫面与验证全程不在生产造测试业务数据。

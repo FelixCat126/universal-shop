@@ -101,7 +101,7 @@
               type="button"
               class="touch-manipulation absolute left-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full text-gray-500 hover:bg-gray-100/90 active:bg-gray-200 min-h-[44px] min-w-[44px] flex items-center justify-center"
               :aria-label="t('addresses.closeModal')"
-              @click="dialog = false"
+              @click="closeDialog"
             >
               <XMarkIcon class="w-5 h-5" aria-hidden="true" />
             </button>
@@ -199,14 +199,16 @@
           >
             <button
               type="button"
-              class="flex-1 py-3.5 rounded-xl border border-gray-200 font-medium text-gray-800 min-h-[48px] touch-manipulation bg-white hover:bg-gray-50"
-              @click="dialog = false"
+              class="flex-1 py-3.5 rounded-xl border border-gray-200 font-medium text-gray-800 min-h-[48px] touch-manipulation bg-white hover:bg-gray-50 disabled:opacity-60"
+              :disabled="saving"
+              @click="closeDialog"
             >
               {{ t('addresses.cancel') }}
             </button>
             <button
               type="button"
-              class="flex-1 py-3.5 rounded-xl bg-primary-600 text-white font-semibold min-h-[48px] touch-manipulation shadow-soft hover:bg-primary-700 active:opacity-95"
+              class="flex-1 py-3.5 rounded-xl bg-primary-600 text-white font-semibold min-h-[48px] touch-manipulation shadow-soft hover:bg-primary-700 active:opacity-95 disabled:opacity-60"
+              :disabled="saving"
               @click="save"
             >
               {{ t('addresses.save') }}
@@ -300,8 +302,15 @@ const deleteSubmitting = ref(false)
  * 合作方端直接复用门户端那一份（`src/portal/composables/useModalDialog.js`）——
  * 三端行为一致，改一处就够。
  */
+const saving = ref(false)
+let addressSaveEpoch = 0
+
+function closeDialog () {
+  if (!saving.value) dialog.value = false
+}
+
 const { panelRef: editPanelRef } = useModalDialog(dialog, () => {
-  dialog.value = false
+  closeDialog()
 })
 const { panelRef: deleteConfirmPanelRef } = useModalDialog(deleteConfirmOpen, () => {
   closeDeleteConfirm()
@@ -317,7 +326,7 @@ function editOverlayPointerDown (e) {
 }
 
 function editOverlayPointerUp (e) {
-  if (editOverlayDismissArmed.value && e.target === e.currentTarget) dialog.value = false
+  if (editOverlayDismissArmed.value && e.target === e.currentTarget) closeDialog()
   editOverlayDismissArmed.value = false
 }
 
@@ -491,6 +500,7 @@ async function load () {
 }
 
 function openCreate () {
+  addressSaveEpoch += 1
   regionResolveSeq++
   regionResolveAddress = null
   regionResolveError.value = false
@@ -534,6 +544,7 @@ function retryRegionResolve () {
 }
 
 function openEdit (a) {
+  addressSaveEpoch += 1
   editOverlayDismissArmed.value = false
   editId.value = a.id
   dialog.value = true
@@ -550,10 +561,12 @@ function openEdit (a) {
     label: a.label || '',
     is_default: !!a.is_default
   })
+  resetRegion()
   void resolveRegionForEdit(a)
 }
 
 async function save () {
+  if (saving.value) return
   if (!form.recipient_name?.trim() || !form.phone?.trim() || !form.detail?.trim()) {
     toast.warning(t('addresses.validation'))
     return
@@ -569,6 +582,8 @@ async function save () {
     return
   }
 
+  const epoch = addressSaveEpoch
+  const currentEditId = editId.value
   const payload = {
     recipient_name: form.recipient_name.trim(),
     phone_country_code: normalizeCc(form.phone_country_code),
@@ -581,9 +596,10 @@ async function save () {
     label: form.label?.trim() || null,
     is_default: form.is_default
   }
+  saving.value = true
   try {
-    const url = editId.value ? `/addresses/${editId.value}` : '/addresses'
-    const method = editId.value ? 'PUT' : 'POST'
+    const url = currentEditId ? `/addresses/${currentEditId}` : '/addresses'
+    const method = currentEditId ? 'PUT' : 'POST'
     const res = await store.api(url, { method, body: JSON.stringify(payload) })
     const json = await res.json()
     if (!json.success) {
@@ -591,10 +607,12 @@ async function save () {
       return
     }
     toast.success(t('addresses.saveOk'))
-    dialog.value = false
+    if (epoch === addressSaveEpoch) dialog.value = false
     await load()
   } catch {
     toast.error(t('common.error'))
+  } finally {
+    saving.value = false
   }
 }
 

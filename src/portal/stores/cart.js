@@ -151,7 +151,8 @@ export const useCartStore = defineStore('cart', () => {
     try {
       isLoading.value = true
       const userStore = useUserStore()
-      
+      if (!userStore.isLoggedIn) syncGuestCartFromStorage()
+
       // 检查是否已存在该商品
       const existingItem = items.value.find(item => item.product_id === product.id)
       
@@ -255,6 +256,7 @@ export const useCartStore = defineStore('cart', () => {
     try {
       isLoading.value = true
       const userStore = useUserStore()
+      if (!userStore.isLoggedIn) syncGuestCartFromStorage()
       // 套餐可售套数（公开接口返回的 available_stock）；缺失时跳过前端校验，由后端兜底
       const stock = Number(bundle?.available_stock)
 
@@ -757,6 +759,29 @@ export const useCartStore = defineStore('cart', () => {
     }
   }
 
+  /**
+   * 跨标签同步游客购物车（storage 事件回调）。
+   * 绝不在这里写 localStorage：只更新内存，且按「商品/套餐 id + 数量」指纹比较，
+   * 指纹一致直接跳过 —— 这样与 loadCart 的价格规范化回写之间也不会形成跨标签乒乓。
+   */
+  const syncGuestCartFromStorage = () => {
+    const userStore = useUserStore()
+    if (userStore.isLoggedIn) return
+    const fingerprint = (list) => (Array.isArray(list) ? list : [])
+      .map(x => `${x?.product_id ?? 'b' + (x?.bundle_id ?? '')}:${Number(x?.quantity) || 0}`)
+      .sort()
+      .join('|')
+    try {
+      const raw = localStorage.getItem('guest_cart')
+      const parsed = raw ? JSON.parse(raw) : []
+      const list = Array.isArray(parsed) ? parsed : []
+      if (fingerprint(list) === fingerprint(items.value)) return
+      items.value = list.map(normalizeLoadedItem)
+    } catch {
+      // 解析失败不破坏当前界面列表
+    }
+  }
+
   return {
     // 状态
     items,
@@ -769,6 +794,7 @@ export const useCartStore = defineStore('cart', () => {
     
     // 方法
     loadCart,
+    syncGuestCartFromStorage,
     addToCart,
     addBundleToCart,
     updateQuantity,

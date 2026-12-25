@@ -148,9 +148,14 @@ async function fetchProvinces () {
   }
 }
 
+let districtsSeq = 0
+let subDistrictsSeq = 0
+
 async function fetchDistricts (provinceId) {
+  const seq = ++districtsSeq
   if (!provinceId) {
     districts.value = []
+    districtsLoading.value = false
     return
   }
   districtsLoading.value = true
@@ -159,6 +164,7 @@ async function fetchDistricts (provinceId) {
   try {
     const q = encodeURIComponent(locale.value || 'zh-CN')
     const json = await fetchJsonPath(`/administrative-regions/provinces/${provinceId}/districts?locale=${q}`)
+    if (seq !== districtsSeq || Number(provinceId) !== Number(selectedProvince.value || 0)) return
     if (json?.success) {
       districts.value = json.data || []
     } else {
@@ -167,18 +173,21 @@ async function fetchDistricts (provinceId) {
       failedLevel.value = 'districts'
     }
   } catch (err) {
+    if (seq !== districtsSeq) return
     console.error('[partner-address] 加载市区失败:', err)
     districts.value = []
     loadError.value = t('common.loadFailed')
     failedLevel.value = 'districts'
   } finally {
-    districtsLoading.value = false
+    if (seq === districtsSeq) districtsLoading.value = false
   }
 }
 
 async function fetchSubDistricts (districtId) {
+  const seq = ++subDistrictsSeq
   if (!districtId) {
     subDistricts.value = []
+    subDistrictsLoading.value = false
     return
   }
   subDistrictsLoading.value = true
@@ -187,6 +196,7 @@ async function fetchSubDistricts (districtId) {
   try {
     const q = encodeURIComponent(locale.value || 'zh-CN')
     const json = await fetchJsonPath(`/administrative-regions/districts/${districtId}/sub-districts?locale=${q}`)
+    if (seq !== subDistrictsSeq || Number(districtId) !== Number(selectedDistrict.value || 0)) return
     if (json?.success) {
       subDistricts.value = json.data || []
     } else {
@@ -195,12 +205,13 @@ async function fetchSubDistricts (districtId) {
       failedLevel.value = 'subDistricts'
     }
   } catch (err) {
+    if (seq !== subDistrictsSeq) return
     console.error('[partner-address] 加载子区失败:', err)
     subDistricts.value = []
     loadError.value = t('common.loadFailed')
     failedLevel.value = 'subDistricts'
   } finally {
-    subDistrictsLoading.value = false
+    if (seq === subDistrictsSeq) subDistrictsLoading.value = false
   }
 }
 
@@ -234,7 +245,9 @@ function handleProvinceChange () {
   postalCode.value = ''
   districts.value = []
   subDistricts.value = []
-  if (selectedProvince.value) fetchDistricts(selectedProvince.value)
+  fetchDistricts(selectedProvince.value)
+  subDistrictsSeq += 1
+  subDistrictsLoading.value = false
   emitChange()
 }
 
@@ -242,7 +255,7 @@ function handleDistrictChange () {
   selectedSubDistrict.value = 0
   postalCode.value = ''
   subDistricts.value = []
-  if (selectedDistrict.value) fetchSubDistricts(selectedDistrict.value)
+  fetchSubDistricts(selectedDistrict.value)
   emitChange()
 }
 
@@ -263,22 +276,41 @@ watch(locale, () => {
   if (selectedDistrict.value) fetchSubDistricts(selectedDistrict.value)
 })
 
+// 只监听原始值元组（不用 deep），且自身 emit 回传相同值时直接跳过 —— 消除双请求/邮编触发重拉
 watch(
-  () => props.modelValue,
-  async (nv) => {
-    if (!nv || typeof nv !== 'object') return
-    selectedProvince.value = nv.province ? Number(nv.province) : 0
-    selectedDistrict.value = nv.district ? Number(nv.district) : 0
-    selectedSubDistrict.value = nv.subDistrict ? Number(nv.subDistrict) : 0
-    postalCode.value = nv.postalCode || ''
+  () => [
+    props.modelValue?.province ?? null,
+    props.modelValue?.district ?? null,
+    props.modelValue?.subDistrict ?? null,
+    props.modelValue?.postalCode || ''
+  ],
+  ([p, d, s, zip]) => {
+    if (!props.modelValue || typeof props.modelValue !== 'object') return
+    const np = p ? Number(p) : 0
+    const nd = d ? Number(d) : 0
+    const ns = s ? Number(s) : 0
+    const sameProvince = np === Number(selectedProvince.value || 0)
+    const sameDistrict = nd === Number(selectedDistrict.value || 0)
+    const sameSub = ns === Number(selectedSubDistrict.value || 0)
+    const sameZip = String(zip || '') === String(postalCode.value || '')
+    if (sameProvince && sameDistrict && sameSub && sameZip) return
 
-    if (selectedProvince.value) await fetchDistricts(selectedProvince.value)
-    else districts.value = []
-
-    if (selectedDistrict.value) await fetchSubDistricts(selectedDistrict.value)
-    else subDistricts.value = []
+    postalCode.value = zip || ''
+    if (!sameProvince) {
+      selectedProvince.value = np
+      selectedDistrict.value = nd
+      selectedSubDistrict.value = ns
+      fetchDistricts(selectedProvince.value)
+      fetchSubDistricts(selectedDistrict.value)
+    } else if (!sameDistrict) {
+      selectedDistrict.value = nd
+      selectedSubDistrict.value = ns
+      fetchSubDistricts(selectedDistrict.value)
+    } else if (!sameSub) {
+      selectedSubDistrict.value = ns
+    }
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 
 onMounted(fetchProvinces)

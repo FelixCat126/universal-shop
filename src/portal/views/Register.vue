@@ -424,9 +424,18 @@ const handleSubmit = async () => {
     }
   } catch (error) {
     console.error('Registration failed:', error)
-    
-    if (error.response?.data?.message) {
-      showError(t('user.registerFailed') + ': ' + error.response.data.message)
+
+    // 按稳定错误码本地化（非中文界面下服务端中文 message 会被降级挪到 messageRaw，
+    // 不能依赖 message 显示，否则只剩通用“注册失败请稍后重试”）
+    const data = error.response?.data
+    const rawMsg = String(data?.messageRaw || data?.message || '')
+    if (data?.code === 'PHONE_ALREADY_REGISTERED' ||
+        (data?.code === 'DUPLICATE' && (/手机|phone/i.test(rawMsg) || !rawMsg))) {
+      showError(t('user.phoneAlreadyRegistered'))
+    } else if (data?.code === 'EMAIL_ALREADY_REGISTERED') {
+      showError(t('user.emailAlreadyRegistered'))
+    } else if (data?.message) {
+      showError(t('user.registerFailed') + ': ' + data.message)
     } else {
       showError(t('user.registerFailed') + '，' + t('error.tryLater'))
     }

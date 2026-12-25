@@ -1020,21 +1020,26 @@ const loadProducts = async ({ append = false } = {}) => {
         : {})
     }
 
-    // 搜索请求可被新的搜索/清除中止（避免服务端白算）
-    const isSearch = !!params.name
-    if (isSearch) {
+    // 每次非 append 加载使用全新的 controller（非搜索请求传 undefined signal），
+    // 绝不复用可能已被 abort 的 searchAbort.signal；append 请求不绑定搜索 signal。
+    let signal
+    if (params.name) {
       abortSearch()
       searchAbort = new AbortController()
+      signal = searchAbort.signal
+    } else if (!append) {
+      abortSearch()
+      signal = undefined
     }
-    const response = await productAPI.getProducts(params, searchAbort?.signal)
-    if (seq !== productLoadSeq) return // 已有更新的请求在途，丢弃过期响应
+    const response = await productAPI.getProducts(params, signal)
+    if (seq !== productLoadSeq) return false // 已有更新的请求在途，丢弃过期响应
     searching.value = false
 
     if (response.data.success) {
       const list = (response.data.data.products || []).map(mapProductRow)
       totalPages.value = response.data.data.totalPages || 1
       // "找到 N 件"：搜索时给出命中总数（分页前）
-      if (isSearch) {
+      if (params.name) {
         searchTotal.value = Number(response.data.data.total ?? list.length) || 0
       }
 
@@ -1055,23 +1060,22 @@ const loadProducts = async ({ append = false } = {}) => {
         products.value = list
       }
       loadError.value = ''
+      return true
     } else {
       console.error('加载产品失败:', response.data.message)
       loadError.value = response.data.message || t('common.loadFailed')
       showError(t('common.loadFailed'))
+      return false
     }
   } catch (error) {
     // 被新的搜索中止的请求：**不是错误**，静默丢弃（用户已经在搜下一个词了）
     if (error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
-      return
+      return false
     }
     console.error('加载产品失败:', error)
-    /**
-     * 第 48 轮：不再把 axios 原文（"Network Error" / "timeout of 10000ms exceeded"）
-     * 甩给用户 —— 那不是他能处理的信息。统一成"网络不稳，请重试"。
-     */
     loadError.value = t('common.networkUnstable')
     showError(t('common.networkUnstable'))
+    return false
   } finally {
     if (seq === productLoadSeq) {
       isLoading.value = false
@@ -1084,18 +1088,18 @@ const loadNextPage = async () => {
   if (loadMoreBusy.value || loadingMore.value || isLoading.value || !hasMore.value) return
   /**
    * 刚恢复滚动位置时不要自动加载下一页。
-   *
-   * 返回列表页时页面只渲染了第一页，高度不够 → 恢复位置后"接近底部"判断成立
-   * → 无限滚动被误触发 → 列表莫名多出一倍商品（用户会觉得"列表怎么变了"）。
-   *
-   * 这里放在**入口**而不是各个触发点上：触发路径有两条
-   * （IntersectionObserver 与"滚动接近底部"），只挡一条会漏。
    */
   if (inRestoreWindow()) return
   loadMoreBusy.value = true
+  const prevPage = currentPage.value
   try {
     currentPage.value += 1
-    await loadProducts({ append: true })
+    const p = loadProducts({ append: true })
+    // loadProducts 同步段已 ++productLoadSeq → 此刻读到的正是本次请求的 seq
+    const seqThisLoad = productLoadSeq
+    const ok = await p
+    // 失败且本次请求仍是最新（未被更新筛选/加载顶替）时回滚页码
+    if (!ok && seqThisLoad === productLoadSeq) currentPage.value = prevPage
   } finally {
     loadMoreBusy.value = false
   }
@@ -1255,14 +1259,22 @@ const handleBannerError = () => {
   homeBanner.value = null
 }
 
+const MANUAL_SEARCH_NONE = Symbol('no-manual-search')
+let manualSearchQuery = MANUAL_SEARCH_NONE
+
 watch(
   () => searchQuery.value,
-  () => {
+  (val) => {
+    // 由 searchNow / clearSearch 刚手动触发的这次变更：它们已立即发起请求，
+    // watcher 只消费标记并清掉旧防抖，不再 abort 刚发的请求、不再补发 400ms 第二次请求。
+    if (val === manualSearchQuery) {
+      manualSearchQuery = MANUAL_SEARCH_NONE
+      clearTimeout(searchDebounceTimer)
+      return
+    }
     clearTimeout(searchDebounceTimer)
-    // 词还在变 → 上一轮的请求没有意义了，直接中止（服务端也少算一次）
     abortSearch()
     searching.value = true
-    // 两个商品列表入口都同步搜索状态，详情返回时才能恢复同一批结果
     syncKeywordToUrl(searchQuery.value)
     searchDebounceTimer = setTimeout(async () => {
       currentPage.value = 1
@@ -1327,11 +1339,12 @@ const applySearchHistory = (kw) => {
   searchNow()
 }
 
-/** 回车：立刻搜索（不等防抖） */
+/** 回车：立刻搜索（不等防抖），watcher 不会重复补发或中止它 */
 function searchNow () {
   recordSearchHistory(searchQuery.value)
   clearTimeout(searchDebounceTimer)
-  abortSearch()
+  manualSearchQuery = searchQuery.value
+  syncKeywordToUrl(searchQuery.value)
   searching.value = true
   currentPage.value = 1
   loadProducts({ append: false }).then(async () => {
@@ -1340,12 +1353,14 @@ function searchNow () {
   })
 }
 
-/** 清除搜索（Esc / ×）：恢复完整列表 */
+/** 清除搜索（Esc / ×）：恢复完整列表，只发一次请求且不触发 400ms 补发 */
 function clearSearch () {
   clearTimeout(searchDebounceTimer)
+  manualSearchQuery = ''
   searchQuery.value = ''
-  syncKeywordToUrl('')
+  abortSearch()
   searching.value = false
+  syncKeywordToUrl('')
   currentPage.value = 1
   loadProducts({ append: false }).then(async () => {
     await nextTick()
@@ -1425,6 +1440,8 @@ onUnmounted(() => {
     cancelAnimationFrame(scrollProximityRaf)
     scrollProximityRaf = null
   }
+  productLoadSeq += 1
+  abortSearch()
   clearTimeout(searchDebounceTimer)
 })
 </script>

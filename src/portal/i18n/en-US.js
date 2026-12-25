@@ -168,6 +168,8 @@ export default {
     phonePlaceholder: 'Please enter phone number (at least 10 digits, cannot start with 0)',
     phoneHint: 'Your phone number will be used as your login account',
     phoneRegisteredLoginFirst: 'This phone number is already registered, please log in first before placing an order',
+    phoneAlreadyRegistered: 'This phone number is already registered. Please sign in or use another number.',
+    emailAlreadyRegistered: 'This email is already registered. Please sign in or use another email.',
     accountCreateFailedButOrderSuccess: 'Account creation failed, but order was successful',
     creatingAccount: 'Creating account for you...',
     accountCreatedPassword: 'Account created successfully! Your initial password is: {password}, please keep it safe',

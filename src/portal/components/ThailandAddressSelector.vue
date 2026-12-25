@@ -181,13 +181,17 @@ const fetchProvinces = async () => {
   }
 }
 
-// 获取市区列表
+let districtsSeq = 0
+let subDistrictsSeq = 0
+
+// 获取市区列表（带请求序号与省 id 校验：旧省响应绝不覆盖新省）
 const fetchDistricts = async (provinceId) => {
+  const seq = ++districtsSeq
   if (!provinceId) {
     districts.value = []
+    districtsLoading.value = false
     return
   }
-  
   districtsLoading.value = true
   loadError.value = ''
   failedLevel.value = ''
@@ -195,6 +199,7 @@ const fetchDistricts = async (provinceId) => {
     const response = await api.get(`/administrative-regions/provinces/${provinceId}/districts`, {
       params: { locale: locale.value }
     })
+    if (seq !== districtsSeq || Number(provinceId) !== Number(selectedProvince.value || 0)) return
     if (response.data?.success) {
       districts.value = response.data.data || []
     } else {
@@ -203,22 +208,24 @@ const fetchDistricts = async (provinceId) => {
       failedLevel.value = 'districts'
     }
   } catch (error) {
+    if (seq !== districtsSeq) return
     console.error('获取市区失败:', error)
     districts.value = []
     loadError.value = t('address.loadFailed')
     failedLevel.value = 'districts'
   } finally {
-    districtsLoading.value = false
+    if (seq === districtsSeq) districtsLoading.value = false
   }
 }
 
-// 获取子区列表
+// 获取子区列表（带请求序号与区 id 校验）
 const fetchSubDistricts = async (districtId) => {
+  const seq = ++subDistrictsSeq
   if (!districtId) {
     subDistricts.value = []
+    subDistrictsLoading.value = false
     return
   }
-  
   subDistrictsLoading.value = true
   loadError.value = ''
   failedLevel.value = ''
@@ -226,6 +233,7 @@ const fetchSubDistricts = async (districtId) => {
     const response = await api.get(`/administrative-regions/districts/${districtId}/sub-districts`, {
       params: { locale: locale.value }
     })
+    if (seq !== subDistrictsSeq || Number(districtId) !== Number(selectedDistrict.value || 0)) return
     if (response.data?.success) {
       subDistricts.value = response.data.data || []
     } else {
@@ -234,12 +242,13 @@ const fetchSubDistricts = async (districtId) => {
       failedLevel.value = 'subDistricts'
     }
   } catch (error) {
+    if (seq !== subDistrictsSeq) return
     console.error('获取子区失败:', error)
     subDistricts.value = []
     loadError.value = t('address.loadFailed')
     failedLevel.value = 'subDistricts'
   } finally {
-    subDistrictsLoading.value = false
+    if (seq === subDistrictsSeq) subDistrictsLoading.value = false
   }
 }
 
@@ -257,11 +266,9 @@ const handleProvinceChange = () => {
   postalCode.value = ''
   districts.value = []
   subDistricts.value = []
-  
-  if (selectedProvince.value) {
-    fetchDistricts(selectedProvince.value)
-  }
-  
+  fetchDistricts(selectedProvince.value)
+  subDistrictsSeq += 1
+  subDistrictsLoading.value = false
   emitChange()
 }
 
@@ -270,11 +277,7 @@ const handleDistrictChange = () => {
   selectedSubDistrict.value = null
   postalCode.value = ''
   subDistricts.value = []
-  
-  if (selectedDistrict.value) {
-    fetchSubDistricts(selectedDistrict.value)
-  }
-  
+  fetchSubDistricts(selectedDistrict.value)
   emitChange()
 }
 
@@ -285,8 +288,9 @@ const handleSubDistrictChange = () => {
     if (subDistrict && subDistrict.postal_code) {
       postalCode.value = subDistrict.postal_code
     }
+  } else {
+    postalCode.value = ''
   }
-  
   emitChange()
 }
 
@@ -301,7 +305,6 @@ const emitChange = () => {
     districtData: districts.value.find(d => d.id === selectedDistrict.value),
     subDistrictData: subDistricts.value.find(s => s.id === selectedSubDistrict.value)
   }
-  
   emit('update:modelValue', value)
   emit('change', value)
 }
@@ -317,25 +320,39 @@ watch(locale, () => {
   }
 })
 
-// 监听modelValue变化，同步内部状态
-watch(() => props.modelValue, async (newValue) => {
-  if (newValue) {
-    selectedProvince.value = newValue.province || null
-    selectedDistrict.value = newValue.district || null
-    selectedSubDistrict.value = newValue.subDistrict || null
-    postalCode.value = newValue.postalCode || ''
-    
-    // 如果有省份ID，加载对应的市区数据
-    if (selectedProvince.value) {
-      await fetchDistricts(selectedProvince.value)
-      
-      // 如果有市区ID，加载对应的子区数据
-      if (selectedDistrict.value) {
-        await fetchSubDistricts(selectedDistrict.value)
-      }
+// 监听 modelValue：只响应外部回填/重置（自身 emit 回传值与内部一致时跳过，消除 @change + watcher 双请求）
+watch(
+  () => [
+    props.modelValue?.province ?? null,
+    props.modelValue?.district ?? null,
+    props.modelValue?.subDistrict ?? null,
+    props.modelValue?.postalCode || ''
+  ],
+  ([p, d, s, zip]) => {
+    if (!props.modelValue || typeof props.modelValue !== 'object') return
+    const sameProvince = Number(p || 0) === Number(selectedProvince.value || 0)
+    const sameDistrict = Number(d || 0) === Number(selectedDistrict.value || 0)
+    const sameSub = Number(s || 0) === Number(selectedSubDistrict.value || 0)
+    const sameZip = String(zip || '') === String(postalCode.value || '')
+    if (sameProvince && sameDistrict && sameSub && sameZip) return
+
+    selectedProvince.value = p || null
+    postalCode.value = zip || ''
+    if (!sameProvince) {
+      selectedDistrict.value = d || null
+      selectedSubDistrict.value = s || null
+      fetchDistricts(selectedProvince.value)
+      fetchSubDistricts(selectedDistrict.value)
+    } else if (!sameDistrict) {
+      selectedDistrict.value = d || null
+      selectedSubDistrict.value = s || null
+      fetchSubDistricts(selectedDistrict.value)
+    } else if (!sameSub) {
+      selectedSubDistrict.value = s || null
     }
-  }
-}, { immediate: true })
+  },
+  { immediate: true }
+)
 
 // 组件挂载时获取省份数据
 onMounted(fetchProvinces)

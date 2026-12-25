@@ -23,9 +23,9 @@ const ITEMS_INCLUDE = [{
  * 校验组件商品都存在（创建/更新共用）；返回不存在的 product_id 列表（空数组 = 全部存在）。
  * Product 是软删模型：paranoid 默认过滤，已软删商品视为不存在
  */
-async function findMissingProductIds (items) {
+async function findMissingProductIds (items, transaction) {
   const ids = items.map(it => it.product_id)
-  const products = await Product.findAll({ where: { id: ids }, attributes: ['id'] })
+  const products = await Product.findAll({ where: { id: ids }, attributes: ['id'], transaction })
   const found = new Set(products.map(p => p.id))
   return ids.filter(id => !found.has(id))
 }
@@ -78,7 +78,7 @@ class BundleAdminController {
     try {
       const { name, name_th, description, price, image, status, items } = req.body
 
-      const missing = await findMissingProductIds(items)
+      const missing = await findMissingProductIds(items, transaction)
       if (missing.length > 0) {
         await transaction.rollback()
         return res.status(400).json({ success: false, message: `组件商品不存在：ID ${missing.join(', ')}` })
@@ -125,7 +125,7 @@ class BundleAdminController {
       }
 
       const { name, name_th, description, price, image, status, items } = req.body
-      const missing = await findMissingProductIds(items)
+      const missing = await findMissingProductIds(items, transaction)
       if (missing.length > 0) {
         await transaction.rollback()
         return res.status(400).json({ success: false, message: `组件商品不存在：ID ${missing.join(', ')}` })

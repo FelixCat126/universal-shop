@@ -189,8 +189,24 @@ export const useUserStore = defineStore('user', () => {
    * 等真有明确口径（推荐人数？佣金？返利？）再连同后端一起加。
    */
 
+  /** 跨标签 storage 事件同步：只读 localStorage 更新内存，绝不回写 storage（防乒乓） */
+  const syncFromStorage = () => {
+    const savedToken = localStorage.getItem('token')
+    token.value = savedToken || null
+    if (!savedToken) {
+      user.value = null
+      return
+    }
+    try {
+      user.value = JSON.parse(localStorage.getItem('user') || 'null')
+    } catch {
+      user.value = null
+    }
+  }
+
   return {
     // 状态
+    syncFromStorage,
     user,
     token,
     isLoading,

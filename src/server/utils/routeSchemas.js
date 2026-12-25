@@ -3053,12 +3053,11 @@ export const ROUTE_SCHEMAS = {
       description: '滑块拼图验证码',
       properties: {
         token: { type: 'string', description: '验证码令牌（提交时带上）' },
-        bg: { type: 'string', description: '带缺口的背景图（data URL）' },
-        piece: { type: 'string', description: '拼图块图片（data URL）' },
-        y: { type: 'integer', description: '缺口纵向坐标' },
+        bg: { type: 'string', description: '带缺口与干扰块的背景图（data URL）' },
+        piece: { type: 'string', description: '全宽透明画布拼图块（已绘制在正确纵向高度，前端只需按滑动距离水平平移）' },
         width: { type: 'integer', description: '背景图宽度' },
         height: { type: 'integer', description: '背景图高度' },
-        pieceWidth: { type: 'integer', description: '拼图块边长' },
+        pieceWidth: { type: 'integer', description: '拼图轮廓外框边长（信息字段）' },
         maxX: { type: 'integer', description: '滑块可拖到的最大 x 坐标' },
         expires_in_ms: { type: 'integer', description: '有效期（毫秒）' }
       },

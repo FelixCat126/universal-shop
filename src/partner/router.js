@@ -1,6 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { rememberScroll, restoreScroll, markRestored } from '../shared/scrollMemory.js'
 import { usePartnerStore } from './stores/partner.js'
+import i18n from './i18n/index.js'
+import { createAuthStorageSync } from '../utils/authStorageSync.js'
+import { createChunkRecovery, isBackgroundPrefetch, renderChunkFallback } from '../utils/chunkLoadRecovery.js'
 
 const router = createRouter({
   history: createWebHistory('/partner/'),
@@ -42,42 +45,29 @@ const router = createRouter({
 })
 
 const CHUNK_RELOAD_KEY = 'partner-chunk-reload'
-let chunkReloaded = false
+const chunkRecovery = createChunkRecovery({
+  storageKey: CHUNK_RELOAD_KEY,
+  intervalMs: 60_000
+})
 
 function isChunkLoadError (error) {
   const msg = String((error && error.message) || error || '')
   return /dynamically imported module|module script failed|error loading chunk|vite:preloadError/i.test(msg)
 }
 
-/**
- * chunk 加载失败时刷新一次拿新版本。
- *
- * 失败后再失败（chunk 真的缺失）时**不能静默吞掉** ——
- * 早期实现第二次直接 return，页面停在空 router-view，
- * 永久白屏且控制台没有任何错误线索。
- */
-function reloadOnceForChunk () {
-  if (chunkReloaded) {
-    // 已刷新过一次仍失败：明确报错，不再静默
-    console.error('[partner-router] chunk 加载失败且已刷新过一次，停止自动刷新（请检查静态资源部署是否完整）')
-    return
+function recoverChunk () {
+  if (!chunkRecovery.tryReload()) {
+    console.error('[partner-router] chunk 加载失败且节流窗口内已自动刷新过，展示手动重试兜底页')
+    renderChunkFallback({
+      message: i18n.global.t('common.loadFailed'),
+      buttonText: i18n.global.t('common.retry')
+    })
   }
-  try {
-    if (sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
-      console.error('[partner-router] chunk 加载失败且已刷新过一次，停止自动刷新（请检查静态资源部署是否完整）')
-      return
-    }
-    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()))
-  } catch {
-    /* sessionStorage 不可用时靠内存标记兜底 */
-  }
-  chunkReloaded = true
-  window.location.reload()
 }
 
 router.onError((error) => {
   if (isChunkLoadError(error)) {
-    reloadOnceForChunk()
+    recoverChunk()
   } else {
     console.error('[partner-router] navigation error:', error)
   }
@@ -94,9 +84,17 @@ router.afterEach(() => {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
+    if (isBackgroundPrefetch()) return
     event.preventDefault()
-    reloadOnceForChunk()
+    recoverChunk()
   })
+
+  // 跨标签登录态同步（partner_token / partner_profile）：惰性取 store，避开模块加载早于 pinia 安装
+  window.addEventListener('storage', createAuthStorageSync({
+    store: () => usePartnerStore(),
+    keys: ['partner_token', 'partner_profile'],
+    loginPath: '/partner/login'
+  }))
 }
 
 router.beforeEach((to, from, next) => {

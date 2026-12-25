@@ -169,7 +169,6 @@
       width="720px"
       top="3vh"
       class="coupon-dialog"
-      @close="resetTemplateForm"
     >
       <div class="dialog-content">
         <el-form
@@ -715,17 +714,20 @@ const ensureDialogOptions = () => {
   return dialogOptionsPromise
 }
 
+let templateDialogEpoch = 0
+
 const showAddDialog = () => {
+  templateDialogEpoch += 1
   isEditing.value = false
   resetTemplateForm()
   ensureDialogOptions()
-  setTimeout(() => {
-    showTemplateDialog.value = true
-  }, 10)
+  showTemplateDialog.value = true
 }
 
 const editTemplate = (row) => {
+  templateDialogEpoch += 1
   isEditing.value = true
+  resetTemplateForm()
   ensureDialogOptions()
   const scope = parseMaybeJson(row.scope, {})
   Object.assign(templateForm, {
@@ -745,10 +747,7 @@ const editTemplate = (row) => {
 }
 
 const resetTemplateForm = () => {
-  if (templateFormRef.value) {
-    templateFormRef.value.resetFields()
-    templateFormRef.value.clearValidate()
-  }
+  // 显式字段重置（不用 resetFields 的挂载初始快照），仅在 open 时调用，不再绑 @close
   templateForm.id = null
   templateForm.name = ''
   templateForm.amount = null
@@ -760,16 +759,12 @@ const resetTemplateForm = () => {
   templateForm.scopeIds = []
   templateForm.register_gift = false
   templateForm.status = 'active'
-  setTimeout(() => {
-    if (templateFormRef.value) {
-      templateFormRef.value.clearValidate()
-    }
-  }, 50)
+  templateFormRef.value?.clearValidate?.()
 }
 
 const saveTemplate = async () => {
   if (!templateFormRef.value || saving.value) return
-
+  saving.value = true
   try {
     await templateFormRef.value.validate()
     if (!validateTemplateForm()) return
@@ -788,25 +783,25 @@ const saveTemplate = async () => {
       }
     )
 
-    // 确认后禁用保存按钮，防止请求期间重复提交
-    saving.value = true
+    const epoch = templateDialogEpoch
+    const editing = isEditing.value
+    const targetId = templateForm.id
     const payload = buildPayload()
-    const response = isEditing.value
-      ? await couponAPI.update(templateForm.id, payload)
+    const response = editing
+      ? await couponAPI.update(targetId, payload)
       : await couponAPI.create(payload)
 
     if (response.data.success) {
-      ElMessage.success(isEditing.value
+      ElMessage.success(editing
         ? t('coupons.messages.updateSuccess')
         : t('coupons.messages.addSuccess'))
-      showTemplateDialog.value = false
-      resetTemplateForm()
+      if (epoch === templateDialogEpoch) showTemplateDialog.value = false
       loadTemplates()
     } else {
       ElMessage.error(response.data.message || t('coupons.messages.saveFailed'))
     }
   } catch (error) {
-    if (error === 'cancel') return
+    if (error === 'cancel' || error === 'close') return
     console.error('保存券模板失败:', error)
     ElMessage.error(t('coupons.messages.saveFailed') + ': ' + (error.response?.data?.message || error.message))
   } finally {
@@ -994,8 +989,13 @@ const parseUserIds = (text) => {
   )]
 }
 
+let grantDialogEpoch = 0
+let voidDialogEpoch = 0
+let grantOptionsSeq = 0
+
 // 打开定向发券对话框：row 传入时默认选中该模板
 const openGrantDialog = async (row) => {
+  grantDialogEpoch += 1
   grantForm.templateId = row?.id ?? null
   grantForm.userIdsText = ''
   grantForm.note = ''
@@ -1006,8 +1006,10 @@ const openGrantDialog = async (row) => {
 
 // 发券模板下拉：只列启用中的模板（停用的模板后端会拒发，前端就别让人选）
 const loadGrantTemplateOptions = async (row) => {
+  const seq = ++grantOptionsSeq
   try {
     const res = await couponAPI.list({ page: 1, pageSize: 100, status: 'active' })
+    if (seq !== grantOptionsSeq) return // 已打开更新的发券弹窗，旧选项不得覆盖
     const list = Array.isArray(res.data?.data?.list) ? res.data.data.list : []
     const options = [...list]
     // 停用模板不在列表里，但运营可能正是要给某个已停用模板发券 → 补进去，后端会给明确报错
@@ -1016,12 +1018,14 @@ const loadGrantTemplateOptions = async (row) => {
     }
     grantTemplateOptions.value = options
   } catch (error) {
+    if (seq !== grantOptionsSeq) return
     console.error('加载可发券模板失败:', error)
     grantTemplateOptions.value = row ? [row] : []
   }
 }
 
 const submitGrant = async () => {
+  if (granting.value) return
   if (!grantForm.templateId) {
     ElMessage.error(t('coupons.validation.templateRequired'))
     return
@@ -1032,15 +1036,18 @@ const submitGrant = async () => {
     return
   }
 
+  const epoch = grantDialogEpoch
+  const payload = {
+    template_id: grantForm.templateId,
+    user_ids: userIds,
+    note: grantForm.note.trim() || undefined
+  }
   granting.value = true
   try {
-    const response = await couponAPI.grant({
-      template_id: grantForm.templateId,
-      user_ids: userIds,
-      note: grantForm.note.trim() || undefined
-    })
+    const response = await couponAPI.grant(payload)
     if (response.data?.success) {
-      grantResult.value = response.data.data
+      // 只有当前仍是对应这一次发券会话时才把结果写进弹窗，避免旧结果污染新打开的表单
+      if (epoch === grantDialogEpoch) grantResult.value = response.data.data
       const failedCount = response.data.data.failed?.length || 0
       if (failedCount > 0) {
         ElMessage.warning(t('coupons.messages.grantPartial', {
@@ -1062,6 +1069,7 @@ const submitGrant = async () => {
 }
 
 const openVoidDialog = (row) => {
+  voidDialogEpoch += 1
   voidForm.id = row.id
   voidForm.code = row.code
   voidForm.reason = ''
@@ -1069,17 +1077,20 @@ const openVoidDialog = (row) => {
 }
 
 const submitVoid = async () => {
+  if (voiding.value) return
   const reason = voidForm.reason.trim()
   if (!reason) {
     ElMessage.error(t('coupons.validation.voidReasonRequired'))
     return
   }
+  const epoch = voidDialogEpoch
+  const targetId = voidForm.id
   voiding.value = true
   try {
-    const response = await couponAPI.voidInstance(voidForm.id, reason)
+    const response = await couponAPI.voidInstance(targetId, reason)
     if (response.data?.success) {
       ElMessage.success(t('coupons.messages.voidSuccess'))
-      showVoidDialog.value = false
+      if (epoch === voidDialogEpoch) showVoidDialog.value = false
       loadInstances()
       loadTemplates()
     } else {

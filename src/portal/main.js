@@ -4,6 +4,10 @@ import App from './App.vue'
 import router from './router'
 import i18n, { ensureLocale } from './i18n'
 import { registerMotionParallax } from './composables/useScrollParallax.js'
+import { createAuthStorageSync } from '../utils/authStorageSync.js'
+import { createChunkRecovery, isBackgroundPrefetch, renderChunkFallback } from '../utils/chunkLoadRecovery.js'
+import { useUserStore } from './stores/user.js'
+import { useCartStore } from './stores/cart.js'
 import './style.css'
 
 // 门户端应用启动
@@ -76,43 +80,51 @@ app.directive('observe-visibility', observeVisibilityDirective)
  * sessionStorage 记录上次刷新时间，10 秒内最多刷新一次，防止刷新循环。
  */
 const CHUNK_RELOAD_KEY = 'portal:last-chunk-reload'
+const CHUNK_RELOAD_INTERVAL = 60 * 1000
 
 const isChunkLoadError = (err) => {
   const msg = String(err?.message || err || '')
   return /dynamically imported module|Importing a module script failed|error loading/i.test(msg)
 }
 
-const CHUNK_RELOAD_INTERVAL = 60 * 1000
-let chunkReloadAttempted = false
+const chunkRecovery = createChunkRecovery({
+  storageKey: CHUNK_RELOAD_KEY,
+  intervalMs: CHUNK_RELOAD_INTERVAL
+})
 
-/**
- * chunk 加载失败时刷新一次拿新版本。
- * 内存标记 + sessionStorage 时间戳双重节流：
- * chunk 真的缺失时反复刷新只会白屏闪屏，必须挡住。
- */
-const reloadForStaleChunk = () => {
-  if (chunkReloadAttempted) return
-  chunkReloadAttempted = true
-  try {
-    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0)
-    if (last && Date.now() - last < CHUNK_RELOAD_INTERVAL) return
-    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()))
-  } catch (e) {
-    // sessionStorage 不可用（隐私模式等）时仅靠内存标记兜底
+const recoverStaleChunk = () => {
+  // 节流窗口内不再自动刷新时，必须给可见的重试兜底页，绝不能静默白屏
+  if (!chunkRecovery.tryReload()) {
+    renderChunkFallback({
+      message: i18n.global.t('error.loadFailed'),
+      buttonText: i18n.global.t('common.retry')
+    })
   }
-  window.location.reload()
 }
 
 router.onError((err) => {
   if (!isChunkLoadError(err)) return
-  reloadForStaleChunk()
+  recoverStaleChunk()
 })
 
-// Vite 预加载失败同样走节流刷新兜底：
-// 无节流的 reload 在 chunk 真的缺失时会无限刷新（白屏 + 页面不停闪）。
 window.addEventListener('vite:preloadError', (event) => {
+  // 后台悬停/空闲预取失败：不拦截、不刷新整页，交给预取器的 catch 清理标记后供下次重试
+  if (isBackgroundPrefetch()) return
   event.preventDefault()
-  reloadForStaleChunk()
+  recoverStaleChunk()
+})
+
+// 跨标签会话同步（别的标签登出/切账号 → 本标签内存同步，必要时回登录页）
+window.addEventListener('storage', createAuthStorageSync({
+  store: useUserStore(pinia),
+  keys: ['token', 'user'],
+  loginPath: '/portal/login'
+}))
+// 游客购物车跨标签同步（storage 事件不回写 localStorage，不会形成乒乓）
+window.addEventListener('storage', (e) => {
+  if (e.key === 'guest_cart' || e.key === null) {
+    useCartStore(pinia).syncGuestCartFromStorage()
+  }
 })
 
 /**

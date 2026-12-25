@@ -243,8 +243,24 @@ export const useAdminStore = defineStore('admin', () => {
     }
   }
 
+  /** 跨标签 storage 事件同步：只更新内存 ref，不写 localStorage */
+  const syncFromStorage = () => {
+    token.value = localStorage.getItem('admin_token') || ''
+    mustResetPassword.value = false
+    if (!token.value) {
+      adminInfo.value = null
+      return
+    }
+    try {
+      adminInfo.value = JSON.parse(localStorage.getItem('admin_info') || 'null')
+    } catch {
+      adminInfo.value = null
+    }
+  }
+
   return {
     // 状态
+    syncFromStorage,
     token,
     adminInfo,
     mustResetPassword,

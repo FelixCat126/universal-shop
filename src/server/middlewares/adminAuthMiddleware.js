@@ -122,7 +122,7 @@ export const authenticateAdmin = async (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, JWT_ADMIN_SECRET, { algorithms: ['HS256'] })
-    
+
     // 验证是否为管理员token
     if (decoded.type !== 'admin') {
       return res.status(401).json({
@@ -130,7 +130,7 @@ export const authenticateAdmin = async (req, res, next) => {
         message: '无效的管理员令牌'
       })
     }
-    
+
     // 验证管理员是否存在且启用（5s 短缓存，见文件头注释）
     const status = await loadAdminStatus(decoded.adminId)
 
@@ -168,7 +168,7 @@ export const authenticateAdmin = async (req, res, next) => {
       email: status.email,
       mustResetPassword: status.mustResetPassword
     }
-    
+
     next()
   } catch (error) {
     /**
@@ -205,7 +205,7 @@ export const requirePermission = (resource) => {
           message: '权限不足'
         })
       }
-      
+
       next()
     } catch (error) {
       logger.error('权限验证失败', { err: error?.message, stack: error?.stack })
@@ -217,24 +217,36 @@ export const requirePermission = (resource) => {
   }
 }
 
+/**
+ * 要求 admin 或 super_admin（operator 一律拒绝 403）。
+ * 与券/积分/售后资损写接口同一口径，供商品、分类、促销、组合包、图片写路由复用。
+ */
+export const requireAdminOnly = (req, res, next) => {
+  const role = req.admin?.role
+  if (role === 'super_admin' || role === 'admin') return next()
+  return res.status(403).json({
+    success: false,
+    message: '需要管理员权限（操作员不能执行该操作）'
+  })
+}
+
 // 验证超级管理员权限
-export const requireSuperAdmin = async (req, res, next) => {
-  try {
-    if (req.admin.role !== 'super_admin') {
-      return res.status(403).json({
-        success: false,
-        message: '需要超级管理员权限'
-      })
-    }
-    
-    next()
-  } catch (error) {
-    logger.error('超级管理员权限验证失败', { err: error?.message, stack: error?.stack })
-    return res.status(500).json({
+export const requireSuperAdmin = async (req, res, next) => {  try {
+  if (req.admin.role !== 'super_admin') {
+    return res.status(403).json({
       success: false,
-      message: '权限验证失败'
+      message: '需要超级管理员权限'
     })
   }
+
+  next()
+} catch (error) {
+  logger.error('超级管理员权限验证失败', { err: error?.message, stack: error?.stack })
+  return res.status(500).json({
+    success: false,
+    message: '权限验证失败'
+  })
+}
 }
 
 /**
