@@ -39,12 +39,15 @@ export const useToast = () => {
 
   // 隐藏toast
   const hideToast = (id) => {
-    const index = toasts.value.findIndex(toast => toast.id === id)
-    if (index !== -1) {
-      toasts.value[index].visible = false
-      // 延迟移除，等待动画完成
+    const toast = toasts.value.find(item => item.id === id)
+    if (toast && toast.visible) {
+      toast.visible = false
+      // 延迟移除，等待动画完成。
+      // 注意必须按 id 重查下标：并发多个 toast 交错隐藏时，前面的 splice
+      // 会改变后面元素的下标，用旧 index splice 会删不到自己 → 透明层永久残留挡住点击！
       setTimeout(() => {
-        toasts.value.splice(index, 1)
+        const currentIndex = toasts.value.findIndex(item => item.id === id)
+        if (currentIndex !== -1) toasts.value.splice(currentIndex, 1)
       }, 300)
     }
   }

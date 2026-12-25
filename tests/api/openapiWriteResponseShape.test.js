@@ -201,6 +201,11 @@ async function makeFixtures () {
   ids.pwdTokenB = TestHelpers.generateToken(extraUsers[5])
   ids.delTokenA = TestHelpers.generateToken(extraUsers[6])
   ids.delTokenB = TestHelpers.generateToken(extraUsers[7])
+  // 管理端/合作方登出也使用独立账号行：logout 会递增 token_version，不能影响共享 token
+  const wsLogoutAdmin = await TestHelpers.createAdminUser({ role: 'admin' })
+  ids.adminLogoutToken = TestHelpers.generateAdminToken(wsLogoutAdmin)
+  const wsLogoutPartner = await Partner.create(TestDataFactory.createPartner({ login: 'ws_logout_partner' }))
+  ids.partnerLogoutToken = TestHelpers.generatePartnerToken(wsLogoutPartner)
 
   // 管理端「重置密码 / 生成改密链接」要一个**启用中**的账号（被禁用的账号会被拒），
   // 且不能与其它步骤共用（改密会顶掉会话）
@@ -776,6 +781,12 @@ const STEPS = [
     op: 'POST /api/auth/logout', method: 'post', path: '/api/auth/logout', token: 'logoutB'
   },
   {
+    op: 'POST /api/admin/logout', method: 'post', path: '/api/admin/logout', token: 'logoutAdmin'
+  },
+  {
+    op: 'POST /api/partner/logout', method: 'post', path: '/api/partner/logout', token: 'logoutPartner'
+  },
+  {
     op: 'PUT /api/users/profile', method: 'put', path: '/api/users/profile', token: 'user',
     body: () => ({ nickname: '写门禁昵称' })
   },
@@ -880,7 +891,9 @@ describe('OpenAPI 写接口响应形状 ↔ 真实响应', () => {
       pwdA: ids.pwdTokenA,
       pwdB: ids.pwdTokenB,
       delA: ids.delTokenA,
-      delB: ids.delTokenB
+      delB: ids.delTokenB,
+      logoutAdmin: ids.adminLogoutToken,
+      logoutPartner: ids.partnerLogoutToken
     })[who]
 
     const checked = []

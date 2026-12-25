@@ -68,6 +68,20 @@ redis.call('SET', KEYS[1], ARGV[1], 'PX', tonumber(ARGV[2]))
 return 1
 `
 
+/**
+ * 原子「字段值匹配才删除并返回」：
+ * 一次性 OTP / 改密链接的消费必须一次完成比较与删除，不能 GET 后再 DEL
+ * （两次 await 之间会让多个并发请求同时读到同一行而全部通过）。
+ */
+const CONSUME_MATCH_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return nil end
+local ok, data = pcall(cjson.decode, raw)
+if not ok or type(data) ~= 'table' or data[ARGV[1]] ~= ARGV[2] then return nil end
+redis.call('DEL', KEYS[1])
+return raw
+`
+
 function getRedisClient () {
   if (!process.env.REDIS_URL) return null
   if (!redisClient) {
@@ -183,13 +197,32 @@ class MemoryStore {
     // 已过期视为 0（与 get 的过期语义一致）
     const alive = existing && (!existing.expiresAt || existing.expiresAt > Date.now())
     const current = Number(alive ? JSON.parse(existing.value) : 0) + 1
-    // increment 不重置 TTL（与 express-rate-limit 语义一致）
+    // increment 不重置 TTL（与 express-rate-limit 语义一致）——
+    // 但过期项必须开启新窗口！若沿用已过期的 expiresAt，下一次又被判过期重置为 1，永远涨不过 1。
     this._evictIfNeeded()
     this.map.set(k, {
       value: JSON.stringify(current),
-      expiresAt: existing?.expiresAt || (ttlMs > 0 ? Date.now() + ttlMs : null)
+      expiresAt: alive ? existing.expiresAt : (ttlMs > 0 ? Date.now() + ttlMs : null)
     })
     return current
+  }
+
+  /**
+   * 原子消费：字段值匹配才删除并返回该对象；全程同步无 await，单进程内天然原子。
+   */
+  async consumeIfFieldEquals (key, field, expectedValue) {
+    const k = this.key(key)
+    const entry = this.map.get(k)
+    if (!entry) return null
+    if (entry.expiresAt && entry.expiresAt <= Date.now()) {
+      this.map.delete(k)
+      return null
+    }
+    let data
+    try { data = JSON.parse(entry.value) } catch { return null }
+    if (!data || typeof data !== 'object' || data[field] !== expectedValue) return null
+    this.map.delete(k)
+    return data
   }
 
   async clear () {
@@ -257,6 +290,19 @@ class RedisStore {
       String(ttlMs > 0 ? ttlMs : 1)
     )
     return Number(res) === 1
+  }
+
+  /** 原子「字段匹配才消费」：Redis Lua GET + 比较 + DEL 单步完成 */
+  async consumeIfFieldEquals (key, field, expectedValue) {
+    const raw = await this.client.eval(
+      CONSUME_MATCH_LUA,
+      1,
+      this.key(key),
+      String(field),
+      String(expectedValue)
+    )
+    if (raw == null) return null
+    try { return JSON.parse(raw) } catch { return null }
   }
 
   /**

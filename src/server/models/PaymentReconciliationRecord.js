@@ -105,12 +105,12 @@ const PaymentReconciliationRecord = sequelize.define(
       comment: '联系电话（快照）'
     },
     delivery_address: {
-      type: DataTypes.STRING(500),
+      type: DataTypes.TEXT,
       allowNull: true,
       comment: '送货地址（快照）'
     },
     notes: {
-      type: DataTypes.STRING(500),
+      type: DataTypes.TEXT,
       allowNull: true,
       comment: '客户下单备注（快照）'
     },

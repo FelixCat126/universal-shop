@@ -50,8 +50,8 @@ export async function authenticatePartner (req, res, next) {
      * 两种都能匹配，但混用最容易出错 —— 统一用 originalUrl。
      */
     if (partner.must_reset_password) {
-      const path = String(req.originalUrl || '').split('?')[0]
-      const allowed = path === '/api/partner/me' || path === '/api/partner/me/password'
+      const path = (String(req.originalUrl || '').split('?')[0].replace(/\/+/g, '/').replace(/\/+$/, ''))
+      const allowed = path === '/api/partner/me' || path === '/api/partner/me/password' || path === '/api/partner/logout'
       if (!allowed) {
         return res.status(403).json({
           success: false,

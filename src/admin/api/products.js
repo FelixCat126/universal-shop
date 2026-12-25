@@ -7,6 +7,7 @@ import axios from 'axios'
 import config from '../../config/index.js'
 import { installServerMessageLocale } from '../../utils/serverMessageLocale.js'
 import { getAdminLocale } from '../utils/locale.js'
+import { isCurrentBearerRequest, isCredentialAuthRequest } from '../../utils/tokenSnapshot.js'
 
 /**
  * API 基址**用共享的那一份**（src/config/index.js）。
@@ -48,7 +49,9 @@ api.interceptors.response.use(
   },
   (error) => {
     console.error('API请求失败:', error)
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 &&
+        isCurrentBearerRequest(error, 'admin_token') &&
+        !isCredentialAuthRequest(error)) {
       // 处理未授权错误（与 admin store 的 apiRequest 行为对齐）
       localStorage.removeItem('admin_token')
       localStorage.removeItem('admin_info')

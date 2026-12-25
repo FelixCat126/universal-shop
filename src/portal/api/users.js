@@ -18,6 +18,7 @@ import axios from 'axios'
 import { useUserStore } from '../stores/user.js'
 import { installServerMessageLocale } from '../../utils/serverMessageLocale.js'
 import { getPortalServerLocale } from '../utils/serverLocale.js'
+import { isCurrentBearerRequest, isCredentialAuthRequest } from '../../utils/tokenSnapshot.js'
 
 const API_BASE_URL = '/api/users'
 
@@ -47,7 +48,9 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 &&
+        isCurrentBearerRequest(error, 'token') &&
+        !isCredentialAuthRequest(error)) {
       // Token过期或无效：同步清除 store 内存态与本地存储，并跳转登录页（带应用 base）
       const userStore = useUserStore()
       userStore.clearAuth()
@@ -86,5 +89,7 @@ export const userAPI = {
   // 第 46 轮：删掉无人调用的 verifyReferralCode
   // （推荐码在注册/下单时直接提交，由服务端校验；前端不做预校验）
 }
+
+export { api as usersHttpClient }
 
 export default userAPI

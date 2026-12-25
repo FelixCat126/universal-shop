@@ -6,7 +6,8 @@ import {
   getPasswordResetStatus,
   createPasswordResetLink,
   peekPasswordResetLink,
-  consumePasswordResetLink
+  consumePasswordResetLink,
+  revokePasswordResetLinks
 } from '../services/passwordResetService.js'
 import { verifyCaptcha } from '../utils/captcha.js'
 import { assertPasswordPolicy } from '../utils/passwordPolicy.js'
@@ -98,25 +99,21 @@ class PasswordResetController {
       if (!user || !user.is_active) {
         return res.status(400).json({ success: false, code: 'ACCOUNT_UNAVAILABLE', message: '账号不可用' })
       }
-      user.password = String(newPassword)
-      user.must_reset_password = false
-      await user.save()
-
-      /**
-       * token_version **原子**自增：读-改-写会丢更新
-       * （两个并发重置都读到 tv=5、都写 tv=6 → 旧会话只失效了一轮，
-       *  中间窗口里签发的 tv=6 的 JWT 仍然有效）。
-       *
-       * 其余六处改密/登出路径都已经用 literal，这里跟上。
-       * 放在 user.save() 之后：save 只写改动过的字段，不会覆盖 token_version。
-       */
-      await User.update(
-        { token_version: sequelize.literal('token_version + 1') },
-        { where: { id: user.id } }
-      )
+      await sequelize.transaction(async (t) => {
+        user.password = String(newPassword)
+        user.must_reset_password = false
+        await user.save({ transaction: t })
+        await User.update(
+          { token_version: sequelize.literal('token_version + 1') },
+          { where: { id: user.id }, transaction: t }
+        )
+      })
 
       const { invalidateAuthCache } = await import('../middlewares/authMiddleware.js')
-      await invalidateAuthCache(user.id)
+      await Promise.all([
+        invalidateAuthCache(user.id),
+        revokePasswordResetLinks(user.id)
+      ])
 
       return res.json({ success: true, message: '密码重置成功，请使用新密码登录' })
     } catch (error) {
@@ -238,19 +235,21 @@ class PasswordResetController {
        * （自己先哈希再 save → 被哈希两次 → 之后 compare 原密码必然 false。
        *   本文件的 resetPassword 走的也是"赋明文 + save"这条路。）
        */
-      user.password = String(password)
-      // 用户自己设的密码 → 不再强制改密
-      user.must_reset_password = false
-      await user.save()
-
-      // 旧会话全部失效（改密的标准做法）
-      await User.update(
-        { token_version: sequelize.literal('token_version + 1') },
-        { where: { id: user.id } }
-      )
+      await sequelize.transaction(async (t) => {
+        user.password = String(password)
+        user.must_reset_password = false
+        await user.save({ transaction: t })
+        await User.update(
+          { token_version: sequelize.literal('token_version + 1') },
+          { where: { id: user.id }, transaction: t }
+        )
+      })
 
       const { invalidateAuthCache } = await import('../middlewares/authMiddleware.js')
-      await invalidateAuthCache(user.id)
+      await Promise.all([
+        invalidateAuthCache(user.id),
+        revokePasswordResetLinks(user.id)
+      ])
 
       logger.info('通过改密链接重置密码', { userId: user.id })
 

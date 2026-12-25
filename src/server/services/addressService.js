@@ -42,6 +42,22 @@ export async function createUserAddress(params, transaction) {
     throw new Error('收货人姓名、电话和详细地址为必填项')
   }
 
+  // 内部调用方兜底长度上限（与 addressController / createOrderSchema 对齐）
+  const addressLimits = [
+    [contact_name, 100, '收货人姓名'],
+    [contact_phone, 20, '联系电话'],
+    [province, 50, '省份'],
+    [city, 50, '城市'],
+    [district, 50, '区县'],
+    [detail_address, 300, '详细地址'],
+    [postal_code, 10, '邮政编码']
+  ]
+  for (const [value, max, label] of addressLimits) {
+    if (value != null && String(value).length > max) {
+      throw Object.assign(new Error(`${label}不能超过${max}个字符`), { status: 400 })
+    }
+  }
+
   // 国家区号校验
   const supportedCountries = ['+86', '+66', '+60']
   if (!supportedCountries.includes(contact_country_code)) {

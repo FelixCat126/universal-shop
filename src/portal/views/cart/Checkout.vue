@@ -1791,7 +1791,7 @@ const submitOrder = async () => {
       await cartStore.loadCart()
       const payload = response.data.data || {}
 
-      if (orderForm.payment_method === 'online') {
+      if (orderForm.payment_method === 'online' && payload.order?.status === 'pending') {
         const ord = payload.order
         if (!ord?.id) {
           showMessage(t('order.submitFailed'), 'error')
@@ -1882,8 +1882,17 @@ const submitOrder = async () => {
     }
 
   } catch (error) {
-    // 网络/服务器错误同样保持幂等键不变，重试才会被后端去重
+    // 网络/服务器错误保持幂等键不变，重试才会被后端去重
     console.error('提交订单失败:', error)
+    /**
+     * 同幂等键但内容已改（如超时后改了地址/支付方式再提交）→ 后端拒绝复用旧 key（409）。
+     * 轮换新 key 并明确告知用户再点一次，既不拿旧单冒充新单，也不会把用户卡死在同一个 key 上。
+     */
+    if (error.response?.status === 409 && error.response?.data?.code === 'IDEMPOTENCY_KEY_REUSED') {
+      clientOrderKey.value = generateClientOrderKey()
+      showMessage(t('order.idempotencyContentChanged'), 'error')
+      return
+    }
     /**
      * 游客手机号已注册 → 服务端拒绝自动注册（第 8 轮：预检已删，拦截挪到这里）
      */

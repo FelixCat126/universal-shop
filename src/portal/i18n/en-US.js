@@ -376,6 +376,7 @@ export default {
     submitSuccessNo: 'Order submitted! Order no. {orderNo} (visible after login)',
     submitFailed: 'Order submission failed',
     submitFailedRetry: 'Order submission failed, please try again',
+    idempotencyContentChanged: 'Order details differ from your previous unconfirmed order. We refreshed the request ID; please tap Place order again.',
     total: 'Order Total',
     items: 'Order Items',
     linePointsRow: '{points} pts for this line',

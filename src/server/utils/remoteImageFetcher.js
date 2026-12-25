@@ -185,41 +185,61 @@ export async function fetchRemoteImage (rawUrl, options = {}) {
           timeout: timeoutMs
         },
         (res) => {
-          // 重定向：手动跟随，每一跳重新校验
-          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-            res.resume() // 丢弃响应体
-            resolve({ redirect: new URL(res.headers.location, currentUrl).toString() })
-            return
-          }
-          if (res.statusCode !== 200) {
-            res.resume()
-            reject(new Error(`图片下载失败（HTTP ${res.statusCode}）`))
-            return
-          }
-          const contentType = String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase()
-          const declared = Number(res.headers['content-length'] || 0)
-          if (declared && declared > maxBytes) {
-            res.resume()
-            reject(new Error(`图片太大（${Math.round(declared / 1024 / 1024)}MB，上限 ${Math.round(maxBytes / 1024 / 1024)}MB）`))
-            return
-          }
-          const chunks = []
-          let size = 0
-          res.on('data', (chunk) => {
-            size += chunk.length
-            if (size > maxBytes) {
-              res.destroy()
-              reject(new Error(`图片太大（上限 ${Math.round(maxBytes / 1024 / 1024)}MB）`))
+          try {
+            // 重定向：手动跟随，每一跳重新校验
+            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+              res.resume() // 丢弃响应体
+              // new URL 在事件回调里抛错不会进 Promise reject，会变成 uncaughtException 直接杀进程！
+              let target = null
+              try {
+                target = new URL(res.headers.location, currentUrl).toString()
+              } catch {
+                reject(new Error('重定向目标地址不合法'))
+                return
+              }
+              resolve({ redirect: target })
               return
             }
-            chunks.push(chunk)
-          })
-          res.on('end', () => {
-            resolve({ buffer: Buffer.concat(chunks), contentType })
-          })
-          res.on('error', reject)
+            if (res.statusCode !== 200) {
+              res.resume()
+              reject(new Error(`图片下载失败（HTTP ${res.statusCode}）`))
+              return
+            }
+            const contentType = String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase()
+            const declared = Number(res.headers['content-length'] || 0)
+            if (declared && declared > maxBytes) {
+              res.resume()
+              reject(new Error(`图片太大（${Math.round(declared / 1024 / 1024)}MB，上限 ${Math.round(maxBytes / 1024 / 1024)}MB）`))
+              return
+            }
+            const chunks = []
+            let size = 0
+            res.on('data', (chunk) => {
+              size += chunk.length
+              if (size > maxBytes) {
+                res.destroy()
+                reject(new Error(`图片太大（上限 ${Math.round(maxBytes / 1024 / 1024)}MB）`))
+                return
+              }
+              chunks.push(chunk)
+            })
+            res.on('end', () => {
+              resolve({ buffer: Buffer.concat(chunks), contentType })
+            })
+            res.on('error', reject)
+          } catch (err) {
+            reject(err)
+          }
         }
       )
+      // 总截止时间（独立于 socket 空闲超时）：防止对方每 9 秒滴 1 字节让 10s 空闲超时永不触发
+      const deadline = setTimeout(() => {
+        req.destroy(new Error('图片下载超过总时间上限'))
+      }, timeoutMs)
+      if (typeof deadline.unref === 'function') deadline.unref()
+      const clearDeadline = () => clearTimeout(deadline)
+      req.on('close', clearDeadline)
+      req.once('error', clearDeadline)
       req.on('timeout', () => {
         req.destroy(new Error('图片下载超时'))
       })

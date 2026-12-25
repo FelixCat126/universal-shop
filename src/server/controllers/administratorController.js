@@ -1,5 +1,6 @@
 import { Op } from 'sequelize'
 import jwt from 'jsonwebtoken'
+import sequelize from '../config/database.js'
 import Administrator from '../models/Administrator.js'
 import OperationLog from '../models/OperationLog.js'
 import AuditLog from '../models/AuditLog.js'
@@ -550,17 +551,24 @@ class AdministratorController {
         })
       }
 
-      // 验证权限
-      if (admin.role === 'super_admin' && currentAdmin.role !== 'super_admin') {
+      // 验证权限：只有 super_admin 能用此接口改管理员密码；admin 必须走校验旧密码的 /me/password。
+      if (currentAdmin.role !== 'super_admin') {
         return res.status(403).json({
           success: false,
-          message: '只有超级管理员才能重置超级管理员密码'
+          message: '只有超级管理员才能重置管理员密码；修改本人密码请使用个人改密入口'
         })
       }
 
       admin.password = password
-      admin.token_version = (Number(admin.token_version) || 0) + 1
+      // 超管重置他人给定的口令 → 下次登录必须改密（超管本人主动改口令则保留原标志）
+      if (Number(admin.id) !== Number(currentAdmin.id)) {
+        admin.must_reset_password = true
+      }
       await admin.save()
+      await Administrator.update(
+        { token_version: sequelize.literal('token_version + 1') },
+        { where: { id: admin.id } }
+      )
       // 改密后立即失效鉴权缓存与旧 JWT（约定：凭据类变更即刻收敛）
       invalidateAdminAuthCache(admin.id)
 

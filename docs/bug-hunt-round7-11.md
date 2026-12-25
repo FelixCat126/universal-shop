@@ -10313,3 +10313,169 @@ trace 显示没有地址 POST，根因是 `/checkout` URL 先于地址控件渲�
   **28/28 无 JS 错误、无失败请求**；使用 5 分钟短期令牌，不创建业务数据
 - 390px 生产移动 smoke：门户 5 页、管理端 3 页、合作方登录页共 **9/9**，
   `scrollWidth=390`，无横向溢出、JS 错误或失败请求
+
+### 84.51 深度扫面：生产 PM2 cluster 偷跑 Node 18、并发池自死锁收口、权限与前端竞态修复
+
+方法：三路独立只读审计（事务/并发/锁、安全攻防、前端运行时竞态）+ 生产服务器运行时实证核查。
+本节按「扫面结论」完整记录：已修项、查过没问题的面、以及发现但尚未修的遗留与需拍板项。
+
+#### 一、生产运行时与部署链（最高优先级发现）
+
+1. **线上“Node 22”是假象，实际跑在已 EOL 的 Node 18.20.8（生产实测）**
+   - 只读 SSH 实测生产：`pm2 jlist` 显示 `exec_mode: "cluster_mode"`、
+     `exec_interpreter: "/usr/local/bin/node"`，但应用进程 `/proc/<pid>/exe` 是 **`/usr/bin/node`**（v18.20.8），
+     `kill_timeout` 15000、`listen_timeout` 默认 3000。
+   - 根因：`package.sh` 生成的 ecosystem 只写了 `interpreter`、`instances: 1`，**没写 `exec_mode`**，
+     PM2 默认 `cluster_mode`；cluster 的 worker 由 PM2 守护进程（系统 Node 18）`cluster.fork()` 派生，
+     **完全忽略 `interpreter`**。而 `deploy-on-server.sh` 之前只比对 script/cwd 后 `pm2 reload`，
+     reload 也不会改已存在实例的 `exec_mode`/`interpreter`/`script`/`cwd`。
+     旧 `check-runtime-compat.mjs` 只看 `pm2 describe` 的 `exec interpreter path`，于是一直认为线上是 Node 22。
+   - 附带实测伤害：cluster 模式 reload 等 `listen_timeout=3000` 就停旧进程（生产日志证实旧进程在 schema 就绪前被外部终止，
+     优雅停机日志一次都没打出）；`kill_timeout=15000` 与应用 15s 优雅停机上限相等，来不及收尾就被 SIGKILL。
+   - 修复：
+     - `package.sh`：显式 `exec_mode: 'fork'`、`instances: 1`、`kill_timeout: 20000`、`listen_timeout: 20000`；
+       PM2 `out_file`/`error_file` 改为 `./logs/pm2-out.log` / `./logs/pm2-error.log`（不再与 Winston `combined.log`/`error.log` 同名，不设 `log_file`）。
+     - `scripts/deploy-on-server.sh`：新增 `runtime_node_matches`（严格比对 `/api/health` 的 `node` 字段等于
+       `${DEPLOY_NODE_BIN} -p 'process.version'`），`probe_health` 第 3 参 `strict_runtime`（前向与回滚后宽限窗口用 `'1'`，
+       回滚探测旧版本兼容用 `'0'`）；PM2 切换比对 `pm_exec_path | pm_cwd | exec_mode | exec_interpreter` 四元组，
+       任一项不符即 `pm2 delete` + `pm2 start ecosystem.config.cjs --fork --interpreter "${DEPLOY_NODE_BIN}"`；
+       `rollback_to_previous` 同样 `delete + start --fork --interpreter`。
+     - `src/server/app.js`：`/readyz` 与 `/api/health` 200 响应带 `node: process.version`；`shutdown` 加幂等保护、
+       `closeIdleConnections?.()`，15s 兜底 timer **去掉 `.unref()`** 并调 `closeAllConnections?.()`。
+     - `scripts/check-runtime-compat.mjs`：硬拦 `ecosystem.config.cjs` 非 `fork`、`interpreter` 缺失/低于要求、`kill_timeout ≤ 15000`；
+       对线上旧 PM2 实例读取 `exec_mode` 与 `/proc/<pid>/exe`（或 `ps`）真实二进制版本**如实告警但不阻断**
+       （部署前硬拦旧状态会把唯一修得好它的部署拦死）；`deploy/RUNTIME.md` 删除“看 `exec_interpreter` 即真实运行时”的旧错误验收口径。
+     - `start-https-production.js` 原来是第二套独立 Express（无 helmet、50MB body、任意源 CORS、缺路由）：
+       改为直接调用标准入口 `startServer()`。
+2. **HTTP 缓存与 SW / 安全头**
+   - `/api` 缓存头：带 `Authorization` 或 `session-id` 的请求改 `no-store`，不再标 `public, s-maxage=60`（防共享缓存串用户响应）。
+   - `/portal/sw.js` 返回 `no-cache, no-store`；`sw.js` `activate` 只删 `universal-shop-portal-` 前缀的旧缓存（不再删同源其它应用的 Cache Storage）。
+   - `deploy/nginx/conf.d/eshop.conf`：删除重复的 3 行 `X-Frame-Options`/`X-Content-Type-Options`/`X-XSS-Protection`
+     （helmet 已统一发，消除公网双份互相矛盾的 `X-XSS-Protection`）。**线上配置已备份到 `/root/backups/` 并 reload 生效验证**。
+
+#### 二、并发、事务与缓存故障隔离
+
+- **H1 地址事务另借连接自死锁**：`addressController` 的 `updateAddress`/`setDefaultAddress`/`deleteAddress` 三处
+  `Address.findOne` 补传 `transaction`（此前在锁 User 行的事务里另借池连接），`rollback()` 补 `.catch(() => {})`。
+- **M1 售后锁序**：`afterSaleController.review` 改为先无锁读 `AfterSale` 取 `order_id` → 锁 `Order` → 再锁 `AfterSale`；
+  `assertPointsCanBeRevoked` 去掉提前锁 `UserPointBalance`，恢复全局 `Order → Product → UserCoupon → UserPointBalance` 顺序。
+- **M3 商品删除锁序**：单删与批量删商品统一 `withDeadlockRetry` + 单事务，先 `Product` 后 `Cart`。
+- **M5 Sequelize `afterCommit` 在 `finally` 执行的坑**：`pointsService` 用 `runAfterRealCommit` 包装 `transaction.commit`，
+  只在原始 commit Promise **resolve 后**才发积分通知；底层 COMMIT 网络失败（抛错）时不发通知（CF-4 模拟 COMMIT 失败验证）。
+- **缓存/Redis 异常不再传染业务**：`MemoryStore.increment` 修窗口过期 `expiresAt`（CF-1）；
+  `responseCache` 读失败按 miss、清缓存 try/catch 永不 reject（CF-5c）；`authMiddleware` 缓存删除失败用 30s `pendingInvalidation`
+  强制回源 DB 校验，缓存读失败回源不 401（CF-5a）；`passwordChangeGuard.invalidateResetFlagCache` try/catch（CF-5b）；
+  `systemConfigRoutes` 去掉 5 个写前 `clearResponseCache` async 中间件（SC-4 验证，CF-6 验证缓存清理异常不产生 unhandledRejection）。
+
+#### 三、安全、一次性凭证与权限收口（SG-1~SG-13 全部反向验证）
+
+- **游客复用手机号账号的四大危害封堵**（未加短信核验前能堵住的部分）：未登录游客单拒绝 `user_coupon_id`（盗券）与 `address_id`（读地址 PII），
+  `clear_cart` 只对非游客单执行，默认地址仅新建游客本人时保存（SG-1/2/3）。
+- **强制改密守卫绕过**：`passwordChangeGuard` 正则加 `/i`、路径折叠重复 `/`，大小写与双斜杠均不可绕过（SG-4）。
+- **一次性凭证 TOCTOU**：`sharedState` 新增 `consumeIfFieldEquals`（Redis Lua `GET`+字段比对+`DEL` 原子执行；MemoryStore 同步等价）；
+  OTP 连续错 5 次作废（`otpAttempts` store）、并发 10 次正确码只成功 1 次（SG-5/6）；改密链接改为每用户唯一槽位 `link-current:${userId}`，
+  发新链作废旧链，自助改密/管理员重置/OTP 重置/链接重置均调 `revokePasswordResetLinks` 并在同一事务内原子递增 `token_version`，
+  缓存失效移到提交后且不抛错（SG-7）。
+- **登录防爆破维度补全**：`loginGuard` 新增跨 IP 纯账号失败计数 `acct::<identity>`（默认阈值 10，账号与 IP 计数取最大值）、
+  IPv6 归一到 `/56` 子网，登录成功清对应精确键与账号键（SG-12）。
+- **密钥与远程图片崩溃面**：`jwtSecret` 拉黑 `env.example` 中 3 个示例密钥值，生产使用直接拒绝启动（SG-11）；
+  `remoteImageFetcher` 响应回调包 try/catch、畸形重定向 `Location` 单独捕获 reject（不再 uncaughtException 崩进程）、
+  增加独立于 socket 空闲超时的总截止 timer（SG-10）。
+- **权限收口（后端 `adminRoutes.js` / `administratorController.js` / `partnerPortalController.js`）**：
+  - `PUT /orders/:id/status` 与 `/orders/bulk/status`：`paid`/`cancelled` 需 admin/super_admin，其余发货履约状态 operator 仍可做（SG-8）。
+  - `/users/:id/status` 加 `requireUserAdmin`；`/points/users/:userId/adjust` 加 `requireAdminOnly`+`writeLimiter`；
+    券模板写接口、`/coupons/grant`、`/coupons/instances/:id/void` 加 `requireAdminOnly`（GET 对 operator 保留）（SG-8）。
+  - 管理员重置密码 `resetPassword` 仅 `super_admin`；重置他人时置 `must_reset_password=true`，`token_version` 原子自增（SG-9）。
+  - 新增 `POST /api/admin/logout` 与 `POST /api/partner/logout`（写限速 + 原子递增 `token_version`），三端 `logout` 先 best-effort 调服务端吊销再清本地（SG-13、FE-6）；
+    两条路由已登记 `routeSchemas.js`、`openapi.json`、`src/types/api.d.ts` 并通过 `apiContract` / `openapiWriteResponseShape`（独立账号专用 token 实测）。
+  - `productCsvController` multer 补 `limits: { fields: 20, parts: 25, fieldSize: 64KB }`。
+  - **前端按同一把尺子隐藏按钮**：`Points`（调整）、`CouponTemplates`（工具栏新增/发券、行内发券/编辑/删除、启停 `el-switch`、实例作废按钮——后两处为自查补漏）、
+    `Users`（禁启/重置密码/改密链接/注销菜单项）、`Operators`（重置密码仅超管）、`Orders`（`paid`/`cancelled` 从 `allowedNextStatuses`/`bulkStatusOptions` 过滤）。
+    `AfterSales.vue` 核查原已有 `canReview` 门控。`UI-1~UI-6`（`admin.OperatorUiGating.test.js`）全带正对照，
+    **5 组撤修复反向验证全部变红后恢复 sha256 一致**；`coverage.componentTests` 的 `KNOWN_UNCOVERED` 因新测试 import 这 3 个组件而真实触发，已把这 3 个组件移出白名单（收紧覆盖率，同时实证该门禁不是永远绿）。
+
+#### 四、清扫、地址与台账快照毒丸（TS-1~TS-6）
+
+- 根因：`payment_reconciliation_records.delivery_address` / `notes` 是 `VARCHAR(500)`，历史长地址写入对账快照时报 `value too long`，
+  导致超时清扫整批失败（库存无法回补的“毒丸”）。
+- 修复：模型改 `DataTypes.TEXT`，新增**可逆**迁移 `025_payment_reconciliation_snapshot_text.js`（`down` 改回 `VARCHAR(500)`，不触发不可逆闸门）；
+  同时在源头加长度上限——零售 `detail_address ≤300`、`contact_name ≤100`、`phone ≤20` 等，合作方拼接地址 `detail ≤300`（TS-3/4 返回 400，不超 500 拼接总额）。
+- `orderTimeoutService` 加 `sweepInProgress` 防重入，零售与合作方候选按 `created_at, id` 稳定排序（TS-5）。
+- `guestAccountCleanup`：死锁重试 + 锁 User 行 FOR UPDATE + 复查 `must_reset_password` 与全部订单（`paranoid:false`）；
+  跳过用过券（`used`>0）或正积分余额（`balance`>0）的账号，同事务删 Cart/Address/UserCoupon/Notification/PointTransaction/UserPointBalance/User（TS-6、CF-7）；
+  timer 加 `running` 保护。
+- `exportJobService.cleanupExpiredExportFiles` 在 `readdir` 前 `fs.mkdir(EXPORT_DIR, { recursive: true })`（目录不存在不再报错）。
+
+#### 五、幂等内容一致性（IC-1~IC-4）
+
+- `orderController` 新增 `sameRetailOrderContent` 比对 `payment_method`、trim 后 `delivery_address`、`notes` 及非组合包 `product_id → quantity`：
+  同幂等键但内容不同返回 **409 `IDEMPOTENCY_KEY_REUSED`**，前端 `Checkout.vue` 捕获后轮换 `clientOrderKey` 并三语提示（FE-7）。
+- **反向验证抓出并修回的真实回归**：移动幂等预检时曾连带放到库存预检之后，自补 IC-3（库存买光后重试）与 IC-4（券核销后重试）
+  确认两者先以“库存不足”“券已使用”变红，再把预检移回券/库存预检之前、放在游客 userId 解析之后，并用与落库一致的地址公式组装期望值。
+- 在线支付弹窗条件收紧为 `payment_method === 'online' && payload.order?.status === 'pending'`（去重返回非待支付单不再弹收款码，FE-8）。
+
+#### 六、前端竞态（FE-1~FE-8）
+
+- `useToast.hideToast` 延时回调按 `id` 重新定位（修删除靠前 toast 后残留透明节点挡点击，FE-1）。
+- `cart.js`：`loadCart` 加 `loadCartSeq` 丢弃旧响应（FE-3）；`updateQuantity`/`removeFromCart` await 后按 `itemId` 重新定位下标（FE-2）。
+- `Profile.vue` 地址编辑加 `addressEditLookupSeq`，`is_default` 用 `Boolean(address[key])` 不再把 `false` 变成 `''`。
+- 401 会话保护（新建 `src/utils/tokenSnapshot.js`）：admin axios 两通道（`index.js`、`products.js`）、portal `users.js`（补导出 `usersHttpClient`）、
+  admin store `apiRequest`、partner store 都核对“请求时 token 是否仍是当前 localStorage token”，且登录/改密类凭证请求不触发登出跳转；
+  旧 token 迟到的 401 不再踢掉新会话（FE-4/5）。管理端 `validateToken` 网络异常不再误登出（FE-5）。
+
+#### 七、验证与反向验证汇总
+
+- 所有上述后端修复均在新测试上**先撤修复变红、恢复变绿**（含 SG-10 用 `uncaughtExceptionMonitor` + 1.5s 哨兵证明撤修复时 4.3s 快速红，而非干等 30s 超时）。
+- `test:full`（最终应用与前端代码）：integration **105/105**（13 文件）、API **1780/1780**（253 文件）、Vue **492/492**（81 文件）、
+  `build:all` 通过、E2E **299 通过 + 1 显式跳过、unexpected=0、flaky=0、manifest=300**（8 片全绿，E2E 3.29m，**总墙钟 5.74m**）。
+- 非运行时收尾（`check-runtime-compat.mjs`、`RUNTIME.md`、DG-6/7）在 `test:full` 后落盘：
+  DG-6/7 对 `HEAD` 旧版脚本**双双变红**，换新脚本变绿（sha256 核对恢复）；随后最终工作树实跑完整 `npm run test:regression`：
+  integration **105/105**、API **1782/1782**（含 DG-6/7，253 文件）、Vue **492/492**，总墙钟 **2.35m**，全绿退出码 0（部署门禁还会再跑一次 `test:regression` 与 `docs:test-counts:check`）。
+- 本地扫面工具 `scripts/audit/frontend-runtime-scan.mjs`（该目录在 `.gitignore` 中，属本地不入库工具，用于本机连远端扫面）顺手修两处口径/卫生问题：
+  拿不到令牌时日志写“跳过”却仍访问受保护页（现真正 `return` 跳过并统计 `本次实际扫描 N 个页面`）；
+  清掉原有的两个未使用变量（`fs`、`APP`），所有 63 个入库变更/新增 js/vue 文件 eslint 零错误。
+- 全绿后覆盖率门禁 `coverage.componentTests` 已把 `CouponTemplates`/`Operators`/`Points` 移出 `KNOWN_UNCOVERED`，缺口白名单缩小 3 项。
+
+#### 八、查过确认没问题的面（不是没看，是逐项查过没问题）
+
+- **安全审计确认无问题**：SSRF 内网 IP/DNS rebinding 过滤与逐跳重定向校验、上传魔数嗅探与随机文件名、导出文件路径穿越与归属隔离、
+  CSV/XLSX 公式注入转义、JWT `algorithm` 白名单 HS256 与 admin/partner/user 三密钥隔离、`express` 用户/合作方资源 IDOR 隔离、
+  无 Mass Assignment 批量赋值漏洞、captcha nonce 原子消费、`RATE_LIMIT_DISABLED` 生产忽略、`trust proxy` 默认仅 loopback。
+- **前端基建确认无问题**：三语语言包 key 零缺失、SW 不缓存 API/HTML 不串账号、Observer/定时器清理基本齐全；
+  后端订单与用户幂等唯一索引在各分片独立 schema 下正确建立。
+- **权限保留项**：operator 仍可查看积分/券模板/实例/订单/售后（只读客服与履约需要），仍可执行 `shipping`/`shipped`/`delivered` 等履约状态流转；
+  `requireOrderAssetStatusAdmin` 在 operator 传非法 `status` 类型时不会放行绕过状态机。
+- **生产安全网（部署前只读复核）**：三个 systemd timer（每日备份、定期恢复演练、巡检）均为 `Result=success`；
+  恢复演练最近 30 张表行数一致；`database/` 为指向共享目录的软链，切 release/清理旧 release 不会删备份；
+  PG 跑在 docker `universal-shop-pg`（PG 16），pg_dump/restore 均走 `pg-lib.sh` 的 docker exec；
+  `.env`/SECRETS/备份脚本权限 600；公网只开 22/80/443，3000/5432/6379 等均绑回环。
+- **其它项目运行时边界**：robot-cockpit 与 aether-gateway 有意保持 `/usr/bin/node`（Node 18），本批不动它们。
+
+#### 九、本次发现但尚未修的遗留项与需拍板项（诚实清单）
+
+1. **后端中低优先并发/运维边角（本次未改）**
+   - `orderController.bulkUpdateOrderStatus`：批量取消跨多张订单时分两段加锁（先 `Product` 后 `Balance`，跨订单顺序仍可能与单笔路径交叉，原审计 M2）。
+   - `userCsvService` 按 CSV 文件行序锁多用户（非按 id 排序），内层 catch 吞 `40P01` 死锁导致该行报错口径不直观（原审计 M4）。
+   - `bundleAdminController.findMissingProductIds` 查询未传 `transaction`（只读校验与落库之间非强一致，影响低）。
+   - `statsCache` 在事务提交前 hook 清缓存（极端并发下可能缓存未提交旧值一瞬，TTL 到期自愈）。
+   - `productCsv` 部分导出 CSV 接口未挂专用 `exportLimiter`（仍有 `globalLimiter` 兜底）。
+   - `EXPORT_DIR` 默认在 `/tmp` 下（有 48h TTL 清理，但机器 `/tmp` 定期清理策略可能提前删文件；后续可改到 `database/` 旁的持久共享目录）。
+2. **前端已知竞态/交互边角（本次未改，均有明确位置）**
+   - 多标签 `storage` 事件会话同步（#6）与游客购物车跨标签合并（#9）。
+   - 管理端多个弹窗“迟到保存完成后关闭新打开的表单”及 `@closed="resetForm"` 200ms 竞态（约 12 处同构模式）：
+     `Partners`、`ProductCategories`、`Promotions`、`CouponTemplates`（`submitGrant`/`submitVoid`）、`Bundles`、`AfterSales`、
+     `Points`、`PaymentReconciliation`，以及 Partner `Addresses` 无 saving 锁会双击重复创建地址、门户 `OrderDetail` 售后弹窗（#28~30）。
+   - `Home.vue` 清除搜索与 watcher 自触发 abort/400ms 延迟（#19）、分页失败页码不回滚（#20）。
+   - `Profile.vue` 订单 `busy` 丢弃新筛选导致空列表（#21）、积分 append 无 seq（#22）、`refreshUserInfo` 覆盖新账号与表单（#23）。
+   - `Notifications` 翻页 seq 与全读后顶栏角标滞后最长 60s（#24）。
+   - `ThailandAddressSelector` 双请求与旧省响应覆盖新省（#17）及 Partner `Addresses` `regionModel` 未先重置（#18）。
+   - 语言包异步加载 seq 竞态（#34）、用户手动切换的币种被当默认值自动丢弃（#35）、注册已注册手机号在非中文下显示通用失败（#36）、USDT 浮点长小数（#37）。
+   - `vite:preloadError`：悬停预取失败触发整页刷新，或节流吞掉错误导致空白页（`src/portal/main.js`、`src/admin/main.js`、`src/partner/router.js`，#3）。
+3. **需产品/业务拍板的安全与运营边界**
+   - **operator 仍可改商品价格与库存**：operator 按原始角色表拥有 `products` 写权限（`PUT /api/products/:id` 改价改库存、`promotions`/`bundles`/`product-categories` 写接口）。
+     本次未动这个既有权限域；是否需要把改价/改库存也收口到 admin，需用户拍板。
+   - **滑块验证码几何强度有限**：固定形状且缺口 `y` 明文下发，机器可自动求解。本次通过 `loginGuard` 多维失败计数（IP 段 + 跨 IP 账号）缓解爆破，未重做验证码图形算法。
+   - **无短信核验下的游客 COD 手机号关联**：仅凭手机号下 COD 游客单仍会把新订单挂到同手机号账号名下（本次已堵住清购物车、默认地址投毒、盗券、地址 PII 读取四大实际危害，
+     但彻底身份核验依赖短信通道，而短信通道目前未配置）。
+   - **空壳游客清理的资产保护边界**：用过的券实例或剩余正积分会让账号被清理器有意跳过（保护用户资产），因此部分空壳账号会长期保留。
+   - `payment_reconciliation` 仅做人工对账台账（无支付网关、无短信，业务短信关闭与 `forgot-password` 503 为既定预期），不做自动退款或自动恢复订单。

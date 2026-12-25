@@ -2794,6 +2794,8 @@ export const ROUTE_SCHEMAS = {
   'POST /api/users/register': { request: ref('UserRegisterRequest'), response: { type: 'object', description: '注册成功', properties: { success: { type: 'boolean' }, message: { type: 'string' }, code: { type: 'string' }, data: { type: 'object', description: '新用户与令牌' } }, required: ['success', 'message'] }, successStatus: 201 },
   'POST /api/users/login': { request: ref('UserLoginRequest'), response: ref('AuthTokenEnvelope') },
   'POST /api/users/logout': { response: ref('SuccessEnvelope') },
+  'POST /api/admin/logout': { response: ref('SuccessEnvelope') },
+  'POST /api/partner/logout': { response: ref('SuccessEnvelope') },
   'GET /api/users/profile': { response: env('User') },
   'PUT /api/users/profile': { request: ref('UserProfileRequest'), response: env('User') },
   'GET /api/users/profile/metrics': { response: ref('ProfileMetricsEnvelope') },
@@ -3019,6 +3021,7 @@ export const ROUTE_SCHEMAS = {
       properties: {
         success: { type: 'boolean' },
         ready: { type: 'boolean', description: '数据库是否就绪' },
+        node: { type: 'string', description: '运行中 Node 版本（部署健康门禁据此核对解释器）' },
         message: { type: 'string' },
         timestamp: { type: 'string', format: 'date-time' },
         // 运行时是 Number(PORT)，不是字符串

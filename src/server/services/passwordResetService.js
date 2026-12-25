@@ -3,7 +3,13 @@ import { createSharedStore } from '../utils/sharedState.js'
 import { sendSms, SMS_EVENTS } from './smsService.js'
 
 const store = createSharedStore('password-reset-otp')
+const otpAttempts = createSharedStore('password-reset-otp-fail')
 const OTP_TTL_MS = 10 * 60 * 1000
+const MAX_OTP_ATTEMPTS = 5
+
+export function _resetPasswordResetStoresForTests () {
+  return Promise.all([store.clear(), otpAttempts.clear()]).catch(() => {})
+}
 
 function hashOtp (otp) {
   return crypto.createHash('sha256').update(String(otp)).digest('hex')
@@ -72,16 +78,30 @@ export async function createPasswordResetOtp (user, countryCode, phone) {
     userId: user.id,
     expiresAt: Date.now() + OTP_TTL_MS
   }, OTP_TTL_MS)
+  await otpAttempts.delete(key).catch(() => {})
 
   return { devOtp: sent ? null : otp }
 }
 
 export async function consumePasswordResetOtp (countryCode, phone, otp) {
   const key = `${countryCode}:${phone}`
-  const row = await store.get(key)
-  if (!row || !row.otpHash || row.otpHash !== hashOtp(otp)) return null
-  await store.delete(key)
-  return row
+  const row = await store.get(key).catch(() => null)
+  if (!row || !row.otpHash) return null
+  if (row.otpHash !== hashOtp(otp)) {
+    // 猜错计次：连续 5 次错误直接作废该 OTP（防分布式 IP 爆破 6 位验证码）
+    try {
+      const attempts = await otpAttempts.increment(key, OTP_TTL_MS)
+      if (attempts >= MAX_OTP_ATTEMPTS) {
+        await store.delete(key)
+        await otpAttempts.delete(key)
+      }
+    } catch { /* 计次存储故障不影响本次拒绝 */ }
+    return null
+  }
+  // 原子「hash 匹配才删除并返回」：并发 10 次消费同一正确码只有 1 次能拿到 row
+  const consumed = await store.consumeIfFieldEquals(key, 'otpHash', row.otpHash).catch(() => null)
+  if (consumed) await otpAttempts.delete(key).catch(() => {})
+  return consumed
 }
 
 export function getPasswordResetStatus () {
@@ -139,19 +159,21 @@ export function parseResetLinkToken (token) {
   return { userId, secret }
 }
 
-function linkKey (userId, secret) {
-  return `link:${userId}:${hashLinkToken(secret)}`
-}
-
 /**
  * 生成一次性改密令牌（明文）。
  * @returns {string} 明文令牌（只在这里出现一次）
  */
+function currentLinkKey (userId) {
+  return `link-current:${userId}`
+}
+
 export async function createPasswordResetLink (user) {
   const secret = crypto.randomBytes(32).toString('base64url')
+  // 每个用户只保留一个当前有效链接槽位：生成新链接自动作废旧链接，
+  // 避免 IM 转发/截图泄露过的旧链接在 24h 内继续有效。
   await store.set(
-    linkKey(user.id, secret),
-    { userId: user.id, expiresAt: Date.now() + RESET_LINK_TTL_MS },
+    currentLinkKey(user.id),
+    { userId: user.id, tokenHash: hashLinkToken(secret) },
     RESET_LINK_TTL_MS
   )
   return `${user.id}.${secret}`
@@ -164,20 +186,24 @@ export async function createPasswordResetLink (user) {
 export async function peekPasswordResetLink (token) {
   const parsed = parseResetLinkToken(token)
   if (!parsed) return null
-  const row = await store.get(linkKey(parsed.userId, parsed.secret))
-  return row || null
+  const row = await store.get(currentLinkKey(parsed.userId)).catch(() => null)
+  if (!row || row.tokenHash !== hashLinkToken(parsed.secret)) return null
+  return row
 }
 
 /**
- * 消费一次性改密令牌：**取到即删**（用过即失效）。
+ * 消费一次性改密令牌：原子比较 tokenHash 后删除，用过/并发重放都立即失效。
  * @returns {Promise<{userId:number}|null>}
  */
 export async function consumePasswordResetLink (token) {
   const parsed = parseResetLinkToken(token)
   if (!parsed) return null
-  const key = linkKey(parsed.userId, parsed.secret)
-  const row = await store.get(key)
-  if (!row) return null
-  await store.delete(key)
-  return row
+  return store.consumeIfFieldEquals(currentLinkKey(parsed.userId), 'tokenHash', hashLinkToken(parsed.secret))
+    .catch(() => null)
+}
+
+/** 任何密码变更（自助改密、管理员重置、OTP/链接重置）后调用，吊销该用户未使用的改密链接 */
+export async function revokePasswordResetLinks (userId) {
+  if (!userId) return
+  await store.delete(currentLinkKey(userId)).catch(() => {})
 }

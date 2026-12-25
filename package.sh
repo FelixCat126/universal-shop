@@ -322,25 +322,40 @@ module.exports = {
      *   （ecosystem.config.cjs 是运行时读的 .cjs，可以在文件里读 env）
      */
     interpreter: process.env.DEPLOY_NODE_BIN || '/usr/local/bin/node',
+    /**
+     * exec_mode 必须显式写 'fork'！
+     *
+     * 血泪教训（2026-12 生产实测）：只写 instances: 1 不写 exec_mode，PM2 会默认用
+     * cluster_mode；cluster_mode 下 worker 由 PM2 守护进程（本身跑 Node 18）用
+     * cluster.fork() 派生，**完全忽略 interpreter**，而且 `pm2 reload` 只等默认
+     * listen_timeout=3000ms 就 SIGINT/SIGKILL 旧进程（应用在 15s 内根本没跑完优雅停机，
+     * 新进程 schema 阶段还没就绪就接流量）。生产 `/api/admin/metrics` 实测跑的是 v18.20.8。
+     */
+    exec_mode: 'fork',
     instances: 1,
     autorestart: true,
     watch: false,
     max_memory_restart: '1G',
     /**
-     * 优雅停机的等待上限（毫秒）。
-     *
-     * PM2 默认只等 **1.6 秒**就 SIGKILL —— 服务的优雅停机逻辑（等在途请求做完）
-     * 根本没机会跑完，等于白做。必须 ≥ 服务端的停机超时（app.js 的
-     * GRACEFUL_SHUTDOWN_TIMEOUT_MS = 15000），否则 PM2 会先一步把进程砍掉。
+     * kill_timeout 必须**严格大于**应用自身的优雅停机超时（15s）：
+     * 应用 15s 自行兜底退出，PM2 20s 才 SIGKILL，不能两个计时器同时到点互抢。
+     * listen_timeout 也放宽到 20s，避免慢启动被 PM2 误判。
      */
-    kill_timeout: 15000,
+    kill_timeout: 20000,
+    listen_timeout: 20000,
     env: {
       NODE_ENV: 'production',
       PORT: 3000
     },
-    error_file: './logs/err.log',
-    out_file: './logs/out.log',
-    log_file: './logs/combined.log',
+    /**
+     * PM2 日志与 Winston 日志文件分开（不要写 log_file: './logs/combined.log'）：
+     * Winston 自己已经写 combined.log / error.log 并输出 stdout；若 PM2 再把 stdout
+     * 合并写回 combined.log，同一份请求日志会被写两遍且两个句柄争抢 copytruncate。
+     * pm2-out.log / pm2-error.log 仍然落在 logs/ 下，已被 logrotate 的 *.log 规则覆盖。
+     */
+    error_file: './logs/pm2-error.log',
+    out_file: './logs/pm2-out.log',
+    merge_logs: true,
     time: true
   }]
 }

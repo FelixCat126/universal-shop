@@ -46,7 +46,9 @@ export function _clearResetFlagCacheForTests () {
 
 /** 改密成功后调用：立刻让标记失效 */
 export async function invalidateResetFlagCache (userId) {
-  await resetFlagCache.delete(String(userId))
+  try {
+    await resetFlagCache.delete(String(userId))
+  } catch { /* 缓存故障不阻断改密主流程 */ }
 }
 
 /**
@@ -57,22 +59,16 @@ export async function invalidateResetFlagCache (userId) {
  * 默认拦 = 新功能上线即报错；默认放行 = 新功能默默绕过保护）。
  */
 const GUARDED = [
-  // ⚠️ **两套前缀都要匹配**。
-  //
-  // userRoutes 这个 router 被挂了**两处**（app.js）：
-  //   app.use('/api/users', userRoutes)
-  //   app.use('/api/auth',  userRoutes)   ← 有意的兼容别名（OpenAPI 里也声明了）
-  // 守卫按 req.originalUrl 精确匹配路径，之前只写 /api/users/... →
-  // 走 /api/auth/profile 就**绕过了强制改密**（能改邮箱/昵称）。
-  //
-  // 新增别名挂载点时，务必同步这里 —— 否则等于开了一个绕过口。
-  { method: 'PUT', pattern: /^\/api\/(users|auth)\/profile$/ },
-  { method: 'POST', pattern: /^\/api\/(users|auth)\/me\/delete$/ }
+  // ⚠️ **两套前缀都要匹配**，且 **/i** 大小写不敏感：
+  // Express 默认 case sensitive routing = false，正则若区分大小写，
+  // `PUT /api/users/PROFILE` 就会绕过守卫进入 updateProfile。
+  { method: 'PUT', pattern: /^\/api\/(users|auth)\/profile$/i },
+  { method: 'POST', pattern: /^\/api\/(users|auth)\/me\/delete$/i }
 ]
 
 /** 是否命中需要拦的路径 */
 function needsGuard (method, path) {
-  return GUARDED.some(g => g.method === method && g.pattern.test(path))
+  return GUARDED.some(g => g.method.toUpperCase() === String(method).toUpperCase() && g.pattern.test(path))
 }
 
 /**
@@ -91,7 +87,7 @@ export async function requirePasswordChange (req, res, next) {
      * req.baseUrl 才是挂载点 —— 两者拼起来才是完整路径。
      * originalUrl 最直接（原始请求路径，含查询串，要自己切掉）。
      */
-    const path = String(req.originalUrl || '').split('?')[0].replace(/\/+$/, '') || '/'
+    const path = (String(req.originalUrl || '').split('?')[0].replace(/\/+/g, '/').replace(/\/+$/, '')) || '/'
     if (!needsGuard(req.method, path)) return next()
 
     // 读缓存

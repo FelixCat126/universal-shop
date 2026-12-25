@@ -91,15 +91,18 @@ export const useCartStore = defineStore('cart', () => {
   }
 
   // 加载购物车
+  let loadCartSeq = 0
   const loadCart = async () => {
+    const seq = ++loadCartSeq
     try {
       isLoading.value = true
       const userStore = useUserStore()
-      
+
       if (userStore.isLoggedIn) {
         // 已登录用户：从服务器加载购物车
         const response = await api.get('/cart')
-        
+        if (seq !== loadCartSeq) return // 旧响应不得覆盖新一次加载
+
         if (response.data.success) {
           // 重新计算价格以确保使用最新的折扣价格
           items.value = response.data.data.map(normalizeLoadedItem)
@@ -108,6 +111,7 @@ export const useCartStore = defineStore('cart', () => {
           items.value = []
         }
       } else {
+        if (seq !== loadCartSeq) return
         // 游客用户：从localStorage加载购物车
         const guestCart = localStorage.getItem('guest_cart')
         if (guestCart) {
@@ -118,6 +122,7 @@ export const useCartStore = defineStore('cart', () => {
             // 保存更新后的价格
             saveGuestCart()
           } catch (e) {
+            if (seq !== loadCartSeq) return
             console.error('解析游客购物车失败:', e)
             items.value = []
             localStorage.removeItem('guest_cart')
@@ -127,10 +132,11 @@ export const useCartStore = defineStore('cart', () => {
         }
       }
     } catch (error) {
+      if (seq !== loadCartSeq) return
       console.error('Load cart error:', error)
       items.value = []
     } finally {
-      isLoading.value = false
+      if (seq === loadCartSeq) isLoading.value = false
     }
   }
 
@@ -343,7 +349,10 @@ export const useCartStore = defineStore('cart', () => {
         })
         
         if (response.data.success) {
-          items.value[itemIndex].quantity = newQuantity
+          // 跨 await 重新按 id 定位：等待 PUT 期间另一行可能已被删除，数组下标已位移
+          const latestIndex = items.value.findIndex(item => item.id === itemId)
+          if (latestIndex === -1) return { success: false, message: 'itemNotFound' }
+          items.value[latestIndex].quantity = newQuantity
           return { success: true, message: 'updateSuccess' }
         } else {
           return { success: false, message: response.data.message || 'updateFailed' }
@@ -400,7 +409,9 @@ export const useCartStore = defineStore('cart', () => {
         const response = await api.delete(`/cart/${itemId}`)
         
         if (response.data.success) {
-          items.value.splice(itemIndex, 1)
+          // 跨 await 重新按 id 定位，避免并发删除时 splice 旧下标删错行
+          const latestIndex = items.value.findIndex(item => item.id === itemId)
+          if (latestIndex !== -1) items.value.splice(latestIndex, 1)
           return { success: true, message: 'removeSuccess' }
         } else {
           return { success: false, message: 'removeFailed' }

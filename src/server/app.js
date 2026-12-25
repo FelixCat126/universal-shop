@@ -243,7 +243,9 @@ app.use('/api', (req, res, next) => {
   const isCacheable = isReadOnly && CACHEABLE_API_PREFIXES.some(
     (p) => fullPath === p || fullPath.startsWith(p + '/')
   )
-  if (isCacheable) {
+  // 带身份/会话头的请求内容因人而异（管理员可见下架商品），绝不能标 public 给 CDN/共享代理缓存。
+  const hasCredentials = Boolean(req.headers.authorization || req.headers['session-id'])
+  if (isCacheable && !hasCredentials) {
     /**
      * 公开只读：**只给共享缓存（CDN）**缓存 60s。
      *
@@ -544,6 +546,7 @@ app.get('/readyz', async (req, res) => {
     success: true,
     status: 'ok',
     ready: true,
+    node: process.version,
     message: '服务器运行正常 (HTTP模式)',
     timestamp: new Date().toISOString(),
     port: PORT
@@ -588,6 +591,7 @@ app.get('/api/health', async (req, res) => {
   res.json({
     success: true,
     ready: true,
+    node: process.version,
     message: '服务器运行正常 (HTTP模式)',
     timestamp: new Date().toISOString(),
     port: PORT
@@ -664,8 +668,13 @@ app.use('/portal/assets', express.static(path.join(portalDir, 'assets'), {
 app.use('/portal', express.static(portalDir, {
   maxAge: '1d',
   setHeaders: (res, filePath) => {
-    if (filePath.endsWith('.html')) {
-      setNoCacheHtml(res)
+    if (filePath.endsWith('.html') || filePath.endsWith('sw.js')) {
+      // Service Worker 脚本本身绝不能缓存 1 天，否则新版 SW 迟迟到不了浏览器
+      if (filePath.endsWith('sw.js')) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
+      } else {
+        setNoCacheHtml(res)
+      }
     }
     if (filePath.endsWith('.js')) {
       res.setHeader('Content-Type', 'application/javascript; charset=UTF-8')
@@ -865,7 +874,10 @@ export async function startServer() {
    * 现在：收到 SIGTERM/SIGINT → 停止接受新连接 → 等在途请求做完 → 退出。
    * 超时（默认 15s）就强制退出，保证 PM2 的 kill_timeout 内一定结束。
    */
+  let shutdownStarted = false
   const shutdown = (signal) => {
+    if (shutdownStarted) return
+    shutdownStarted = true
     console.log(`\n收到 ${signal}，开始优雅停机（最多等 ${GRACEFUL_SHUTDOWN_TIMEOUT_MS}ms）...`)
     // 先停后台任务：别在交接窗口里和新进程抢活干
     for (const timer of backgroundTimers) {
@@ -877,11 +889,14 @@ export async function startServer() {
       console.log('✅ 在途请求已处理完，进程退出')
       process.exit(0)
     })
-    // 兜底：超时强制退出
+    // Node 22 下主动释放空闲 keep-alive 连接，避免它们拖住 server.close 回调
+    if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections()
+    // 兜底：15s 必须早于 PM2 kill_timeout(20s) 触发，且不能 unref（否则句柄排空时提前静默退出）
     setTimeout(() => {
       console.warn('⚠️ 优雅停机超时，强制退出')
+      if (typeof server.closeAllConnections === 'function') server.closeAllConnections()
       process.exit(0)
-    }, GRACEFUL_SHUTDOWN_TIMEOUT_MS).unref()
+    }, GRACEFUL_SHUTDOWN_TIMEOUT_MS)
   }
   process.on('SIGTERM', () => shutdown('SIGTERM'))
   process.on('SIGINT', () => shutdown('SIGINT'))

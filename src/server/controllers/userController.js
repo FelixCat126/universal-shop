@@ -357,20 +357,20 @@ class UserController {
         })
       }
 
-      user.password = next
-      user.must_reset_password = false
-      await user.save()
-      // 改密标记立刻失效（守卫有 5s 缓存，不清的话用户改完密码仍被拦）
+      const sequelizeInstance = User.sequelize
+      await sequelizeInstance.transaction(async (t) => {
+        user.password = next
+        user.must_reset_password = false
+        await user.save({ transaction: t })
+        await User.update(
+          { token_version: sequelize.literal('token_version + 1') },
+          { where: { id: user.id }, transaction: t }
+        )
+      })
+      // 缓存与链接吊销全部不抛错，放在密码 + token_version 已原子提交之后
+      const { revokePasswordResetLinks } = await import('../services/passwordResetService.js')
       await invalidateResetFlagCache(userId)
-      /**
-       * token_version 原子自增：读-改-写在并发下会丢更新
-       * （并发改密 + 登出都读到 tv=0 → 都写 tv=1），
-       * 导致"改密后旧会话失效"这一安全属性在边界并发下不成立。
-       */
-      await User.update(
-        { token_version: sequelize.literal('token_version + 1') },
-        { where: { id: user.id } }
-      )
+      await revokePasswordResetLinks(userId)
       const { invalidateAuthCache } = await import('../middlewares/authMiddleware.js')
       await invalidateAuthCache(user.id)
 
@@ -574,6 +574,8 @@ class UserController {
 
       // 认证状态缓存要失效（否则旧 token 还能用一小会儿）
       await invalidateAuthCache(id)
+      const { revokePasswordResetLinks } = await import('../services/passwordResetService.js')
+      await revokePasswordResetLinks(id)
 
       // 审计写失败不影响主流程（logAdmin 返回 promise，同步抛错与异步拒绝都要兜住）
       try {

@@ -4,11 +4,20 @@ import crypto from 'node:crypto'
 const DEV_FALLBACK =
   'test-jwt-secret-key-for-testing-only-32-chars-long'
 
+/** env.example 与公开模板里的占位值：生产绝不能带着仓库公开密钥启动（否则任意伪造超管 token） */
+const PLACEHOLDER_SECRETS = new Set([
+  'your-secret-key-here',
+  'your-very-secure-jwt-secret-key-at-least-32-chars-long',
+  'your-very-secure-admin-jwt-secret-at-least-32-chars',
+  'your-very-secure-partner-jwt-secret-at-least-32-chars'
+])
+const isUsableSecret = (s) => Boolean(s) && !PLACEHOLDER_SECRETS.has(s) && s.length >= 32
+
 function resolveJwtSecret () {
   const raw = process.env.JWT_SECRET
   const s = raw == null ? '' : String(raw).trim()
 
-  if (s && s !== 'your-secret-key-here' && s.length >= 32) {
+  if (isUsableSecret(s)) {
     return s
   }
 
@@ -45,7 +54,7 @@ function deriveScopedSecret (base, envName) {
 
 function resolveScopedSecret (rawValue, fallback, envName) {
   const raw = rawValue == null ? '' : String(rawValue).trim()
-  if (raw && raw !== 'your-secret-key-here' && raw.length >= 32) return raw
+  if (isUsableSecret(raw)) return raw
   if (process.env.NODE_ENV !== 'production') {
     return `${fallback}-${envName.toLowerCase().replace(/_/g, '-')}`
   }

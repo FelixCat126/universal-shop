@@ -12,24 +12,51 @@ import { logger } from '../utils/logger.js'
  */
 
 const userStatusCache = createSharedStore('user-status')
+/** delete 缓存失败时的进程内待失效标记：TTL 窗口内强制回源 DB，不让旧 token_version 缓存继续放行旧 JWT */
+const pendingInvalidation = new Map()
+const PENDING_INVALIDATION_TTL_MS = 30_000
 
 export function _clearAuthCacheForTests () {
-  return userStatusCache.clear()
+  pendingInvalidation.clear()
+  return userStatusCache.clear().catch(() => {})
 }
 
 /** 当管理端禁用/启用用户、删用户、改密后调一次，使缓存中的状态立即失效 */
 export async function invalidateAuthCache (userId) {
-  await userStatusCache.delete(userId)
+  try {
+    await userStatusCache.delete(userId)
+    pendingInvalidation.delete(String(userId))
+  } catch {
+    // 缓存故障不能抛出（DB 已提交），登记进程内待失效标记让后续请求强制读 DB。
+    pendingInvalidation.set(String(userId), Date.now() + PENDING_INVALIDATION_TTL_MS)
+    logger.warn('用户状态缓存删除失败，已标记回源数据库')
+  }
 }
 
 async function loadUserStatus (userId) {
-  const cached = await userStatusCache.get(userId)
-  if (cached) return cached
+  const key = String(userId)
+  const forcedAt = pendingInvalidation.get(key)
+  if (forcedAt && forcedAt > Date.now()) {
+    // 跳过缓存直读 DB，并顺带尝试清理残留旧缓存
+    await userStatusCache.delete(userId).catch(() => {})
+  } else {
+    pendingInvalidation.delete(key)
+    let cached = null
+    try {
+      cached = await userStatusCache.get(userId)
+    } catch {
+      // Redis/共享缓存抖动时回源数据库，绝不能把缓存错误抛给外层 catch 变成 401
+    }
+    if (cached) return cached
+  }
   const user = await User.findByPk(userId, { attributes: ['id', 'is_active', 'token_version'] })
   const status = user
     ? { exists: true, isActive: user.is_active !== false, tokenVersion: Number(user.token_version) || 0 }
     : { exists: false, isActive: false, tokenVersion: 0 }
-  await userStatusCache.set(userId, status, 5_000)
+  try {
+    await userStatusCache.set(userId, status, 5_000)
+    if (!pendingInvalidation.has(key)) pendingInvalidation.delete(key)
+  } catch { /* 写缓存失败不影响本次鉴权结果 */ }
   return status
 }
 

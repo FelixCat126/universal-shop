@@ -77,14 +77,15 @@ export function cacheGet ({ ttlMs = 30_000, keyFn, skipFn } = {}) {
       if (skipFn && skipFn(req)) return next()
 
       const key = keyFn ? keyFn(req) : `${req.method} ${req.originalUrl}`
-      const hit = await cache.get(key)
+      // 缓存读故障按 miss 处理（回源数据库），不能让 Redis 抖动导致公开接口 500。
+      const hit = await cache.get(key).catch(() => null)
       if (hit) return sendCached(res, hit)
 
       const existing = pendingMisses.get(key)
       if (existing) {
         // follower 等 leader 的缓存写入结束再读；失败没有缓存时恢复原直透语义
         await existing.done
-        const followerHit = await cache.get(key)
+        const followerHit = await cache.get(key).catch(() => null)
         if (followerHit) return sendCached(res, followerHit)
         return next()
       }
@@ -149,15 +150,20 @@ export function cacheGet ({ ttlMs = 30_000, keyFn, skipFn } = {}) {
 }
 
 export async function clearResponseCache () {
-  // 代次 +1：此刻之后完成的写入会被识别为「旧数据」并被丢弃
-  cacheGeneration++
-  // 先等在途写入结束，再清 —— 否则刚清完又被写回来
-  if (pendingWrites.size > 0) {
-    // 加超时上限：在途写入异常卡住时不能把清缓存（以及写接口）一起拖死
-    await Promise.race([
-      Promise.allSettled([...pendingWrites]),
-      new Promise(resolve => setTimeout(resolve, PENDING_WAIT_TIMEOUT_MS))
-    ])
+  try {
+    // 代次 +1：此刻之后完成的写入会被识别为「旧数据」并被丢弃
+    cacheGeneration++
+    // 先等在途写入结束，再清 —— 否则刚清完又被写回来
+    if (pendingWrites.size > 0) {
+      // 加超时上限：在途写入异常卡住时不能把清缓存（以及写接口）一起拖死
+      await Promise.race([
+        Promise.allSettled([...pendingWrites]),
+        new Promise(resolve => setTimeout(resolve, PENDING_WAIT_TIMEOUT_MS))
+      ])
+    }
+    await cache.clear()
+  } catch {
+    // 缓存清理失败绝不 reject：调用方多在 DB 已提交后清缓存（甚至定时任务），
+    // reject 会把已成功的业务改判 500、跳过通知，或在无 catch 调用处引发 unhandledRejection。
   }
-  await cache.clear()
 }

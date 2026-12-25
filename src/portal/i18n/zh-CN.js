@@ -376,6 +376,7 @@ export default {
     submitSuccessNo: '订单提交成功！订单号 {orderNo}（可登录后查看）',
     submitFailed: '订单提交失败',
     submitFailedRetry: '订单提交失败，请重试',
+    idempotencyContentChanged: '订单信息已修改（与上次未确认订单不同），已更新提交标识，请再点击一次「提交订单」',
     total: '订单总计',
     items: '订单商品',
     linePointsRow: '本行 {points} 积分',

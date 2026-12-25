@@ -887,6 +887,8 @@ export async function cleanupExpiredExportFiles () {
    */
   let orphans = 0
   try {
+    // 从未跑过导出时目录尚未创建；不 mkdir 会每天报一次 ENOENT 噪音告警。
+    await fs.mkdir(EXPORT_DIR, { recursive: true })
     const names = await fs.readdir(EXPORT_DIR)
     const known = new Set(
       (await ExportJob.findAll({ attributes: ['file_path'] }))

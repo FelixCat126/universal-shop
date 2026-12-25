@@ -226,7 +226,12 @@
                   <el-dropdown-menu>
                     <el-dropdown-item command="detail">{{ t('users.viewDetails') }}</el-dropdown-item>
                     <el-dropdown-item command="orders">{{ t('users.viewOrders') }}</el-dropdown-item>
-                    <el-dropdown-item command="toggle" divided :disabled="scope.row.updating">
+                    <el-dropdown-item
+                      v-if="adminStore.isAdminOrAbove"
+                      command="toggle"
+                      divided
+                      :disabled="scope.row.updating"
+                    >
                       {{ scope.row.is_active ? t('users.ban') : t('users.unban') }}
                     </el-dropdown-item>
                     <!--

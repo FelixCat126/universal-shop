@@ -20,34 +20,42 @@
 - `/usr/local/bin/{node,npm,npx,corepack}` 指到 `/opt/node22/bin/`
 - 系统 Node 18 仍在 `/usr/bin/node`，**未覆盖**
 
-部署脚本通过 `/usr/local/bin` 命中 Node 22。PM2 的 universal-shop 也绑定
-`/usr/local/bin/node` —— 但**绑定方式第 85 轮改了**，以前其实**根本没绑**：
+部署脚本通过 `/usr/local/bin` 命中 Node 22。PM2 的 universal-shop 要真正跑在 Node 22，
+**只写 `interpreter` 不够**，还必须同时满足 `exec_mode: 'fork'`：
 
-- **以前（错）**：`ecosystem.config.cjs` 里没有 `interpreter` 字段 →
-  PM2 用**它自己那个 node** 启动应用。
-  而 `scripts/deploy-on-server.sh` 每次部署都 `pm2 reload ecosystem.config.cjs`，
-  reload 会**重新应用**这份配置 → 应用的运行时被悄悄换成 PM2 的 node。
-  PM2 装在系统 Node 18 下时：reload 后应用被重启到 Node 18
-  → `sharp@0.35.5`（要求 Node ≥20.9）**启动即崩**
-  → 健康检查红 → 自动回滚 → 旧版本同样崩 → **死循环**。
-  （`scripts/check-runtime-compat.mjs` 原来只看部署 shell 的 node，检不出这个错配。）
-- **现在**：`package.sh` 生成的 `ecosystem.config.cjs` 里**写死**
-  `interpreter: process.env.DEPLOY_NODE_BIN || '/usr/local/bin/node'`，
-  部署时通过 `DEPLOY_NODE_BIN` 透传（见 `deploy.env.example`）。
-  `scripts/check-runtime-compat.mjs` 现在同时核对
-  ① `pm2 describe universal-shop` 的 `exec_interpreter`（线上实际用的），
-  ② **发布产物里** `ecosystem.config.cjs` 的 `interpreter`（reload 后真正生效的）；
-  ②不可用 / 版本低于 `engines.node` 要求 → **直接中止部署**。
+- **第一个坑（没写 interpreter）**：`ecosystem.config.cjs` 里没有 `interpreter` 字段 →
+  PM2 用**它自己那个 node** 启动应用。PM2 装在系统 Node 18 下时，应用跑在 Node 18。
+- **第二个坑（写了 interpreter，却是 cluster 模式 —— 本轮线上实证）**：
+  旧 `ecosystem.config.cjs` 没写 `exec_mode`（`instances: 1` 时 PM2 默认按 `cluster_mode` 启动），
+  PM2 列表里 `exec_interpreter` 明明显示 `/usr/local/bin/node`（v22.23.5），
+  但 worker 由 PM2 守护进程（Node 18）通过 `cluster.fork()` 派生，**完全忽略 interpreter**，
+  `/proc/<pid>/exe` 实际是 `/usr/bin/node`（v18.20.8）—— 线上就这样在已 EOL 的 Node 18 上跑了很久。
+  同时 cluster 模式 reload 默认 `listen_timeout` 只有 3 秒（未到 schema 就绪就停旧进程），
+  且 `kill_timeout=15000` 不大于应用优雅停机上限 15 秒。
+- **现在（写死 fork + Node 22 + 超时护栏）**：`package.sh` 生成的 `ecosystem.config.cjs` 固定
+  `exec_mode: 'fork'`、`instances: 1`、`interpreter: process.env.DEPLOY_NODE_BIN || '/usr/local/bin/node'`、
+  `kill_timeout: 20000`、`listen_timeout: 20000`，PM2 日志用 `./logs/pm2-out.log` / `./logs/pm2-error.log`
+  （不与 Winston 的 `combined.log`/`error.log` 抢同一个文件，也不用 `log_file`）。
+- **`pm2 reload` 改不了 `exec_mode` / `interpreter` / `script` / `cwd`**：
+  `scripts/deploy-on-server.sh` 会比对这四项，任何一项与目标不符（例如旧实例是 `cluster_mode`）
+  就走 `pm2 delete universal-shop` + `pm2 start ecosystem.config.cjs --fork --interpreter "${DEPLOY_NODE_BIN}"`。
+- **验收运行时不能只看 `pm2 describe` 的 `exec_interpreter`**（cluster 模式下它是假象），要看三样：
+  1. `pm2 jlist` 里 `exec_mode === 'fork_mode'`；
+  2. `readlink -f /proc/$(pm2 pid universal-shop)/exe`（真实进程二进制，应指向 `/opt/node-v22.23.5/...`）；
+  3. `/api/health` 响应里的 `node` 字段（部署脚本前向健康门禁会严格比对这个值等于 `DEPLOY_NODE_BIN -p 'process.version'`，不一致判部署失败并自动回滚）。
+- `scripts/check-runtime-compat.mjs` 现在硬拦 `ecosystem.config.cjs` 非 `fork`、`interpreter` 缺失/低于要求、
+  `kill_timeout` ≤ 15000；对线上旧 PM2 实例则读取 `exec_mode` 与真实进程二进制版本**如实告警但不阻断**
+  （不能把唯一修得好线上 cluster/Node18 的这次部署在部署前拦死）。
 
-所以现在 `scripts/check-runtime-compat.mjs` 检查的运行时与实际服务进程一致。
-
-回滚只需：
+回滚只需（同样必须 delete + start，`pm2 restart --interpreter` 改不了已存在实例的解释器）：
 
 ```bash
-pm2 restart universal-shop --interpreter /usr/bin/node --update-env
+pm2 delete universal-shop
+cd <部署根>/current && pm2 start ecosystem.config.cjs --fork --interpreter /usr/bin/node
 pm2 save
-# 如依赖已装 sharp 0.35，还必须先把 package.json / package-lock.json
-# 回滚到 sharp 0.33.5 并重新安装，否则 Node 18 不支持 sharp 0.35。
+# 注意：sharp 0.35.x 不支持 Node 18！若 sharp 仍是 0.35.x，
+# 回滚运行时必须先切回支持 Node 18 的旧 release（sharp 0.33.x），
+# 否则 Node 18 下加载 sharp 会直接失败。正常运行时请保持 Node 22。
 ```
 
 ## 切换前已做的验证

@@ -18,6 +18,7 @@ router.put('/addresses/:id/default', validate({ params: idParamSchema }), Partne
 router.put('/addresses/:id', validate({ params: idParamSchema }), PartnerPortalController.updateAddress)
 router.delete('/addresses/:id', validate({ params: idParamSchema }), PartnerPortalController.deleteAddress)
 router.get('/me', PartnerPortalController.me)
+router.post('/logout', PartnerPortalController.logout)
 /**
  * 自助改密挂 writeLimiter：
  * 合作方令牌 8 小时有效，被窃取后可以在线爆破旧密码。

@@ -311,6 +311,8 @@ const CREDENTIAL_ALLOWLIST_NAMES = new Set(CREDENTIAL_ALLOWLIST.map(e => e.schem
 const WRITE_OPS_WITHOUT_BODY = [
   { name: 'POST /api/users/logout', reason: '登出没有请求体', reviewBy: '2027-03-31' },
   { name: 'POST /api/auth/logout', reason: '登出没有请求体', reviewBy: '2027-03-31' },
+  { name: 'POST /api/admin/logout', reason: '登出没有请求体', reviewBy: '2027-03-31' },
+  { name: 'POST /api/partner/logout', reason: '登出没有请求体', reviewBy: '2027-03-31' },
   { name: 'POST /api/products/:id/restore', reason: '恢复上架没有请求体', reviewBy: '2027-03-31' },
   { name: 'POST /api/orders/:id/cancel', reason: '取消订单没有请求体', reviewBy: '2027-03-31' },
   { name: 'PUT /api/notifications/:id/read', reason: '标记已读没有请求体', reviewBy: '2027-03-31' },

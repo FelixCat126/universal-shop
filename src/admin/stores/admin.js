@@ -147,12 +147,24 @@ export const useAdminStore = defineStore('admin', () => {
     }
   }
 
-  // 登出
-  const logout = () => {
+  // 登出：同步吊销服务端 JWT（best-effort），并清理本地凭据。
+  // expectedToken 用于 401 自动登出：只允许仍等于该凭证的会话被登出。
+  const logout = (expectedToken = null) => {
+    if (expectedToken !== null && token.value !== expectedToken) return
+    const activeToken = token.value || localStorage.getItem('admin_token')
+    if (activeToken && typeof window !== 'undefined') {
+      try {
+        fetch(config.buildApiUrl('/api/admin/logout'), {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${activeToken}` },
+          keepalive: true
+        }).catch(() => {})
+      } catch { /* 网络异常不影响本地登出 */ }
+    }
     token.value = ''
     adminInfo.value = null
     mustResetPassword.value = false
-    
+
     // 清除localStorage
     localStorage.removeItem('admin_token')
     localStorage.removeItem('admin_info')
@@ -168,7 +180,8 @@ export const useAdminStore = defineStore('admin', () => {
   const apiRequest = async (url, options = {}) => {
     // 构建完整的API URL - 使用配置管理器，保持向后兼容
     const fullUrl = config.buildApiUrl(url)
-    
+    const tokenAtRequest = token.value
+
     const headers = {
       'Content-Type': 'application/json',
       ...options.headers
@@ -186,11 +199,11 @@ export const useAdminStore = defineStore('admin', () => {
     // 服务端消息降级（第 8 轮）：fetch 这条路原来绕过了 axios 拦截器
     patchServerMessageLocale(response)
 
-    // 如果token过期，自动登出并跳转到登录页
-    if (response.status === 401) {
-      logout()
+    // 如果token过期，自动登出并跳转到登录页（仅限发起该请求时用的仍是当前 token）
+    if (response.status === 401 && tokenAtRequest && token.value === tokenAtRequest) {
+      logout(tokenAtRequest)
       // 在store中不能使用useRouter()，直接使用window.location跳转
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
         window.location.href = `${import.meta.env.BASE_URL || '/'}login`
       }
       // 错误文案走 i18n（第 86 轮）：原来写死中文 → 泰文/英文界面也甩中文
@@ -216,7 +229,7 @@ export const useAdminStore = defineStore('admin', () => {
       })
 
       if (response.status === 401) {
-        logout()
+        logout(token.value)
         return false
       }
 
@@ -224,9 +237,9 @@ export const useAdminStore = defineStore('admin', () => {
       demoteServerMessage(data, currentLocale())
       return data.success
     } catch (error) {
-      console.error('Token验证失败:', error)
-      logout()
-      return false
+      // 断网/离线刷新不是 token 无效：保留本地凭据，不把已登录管理员主动登出。
+      console.warn('Token 在线校验未完成（网络异常，保留会话）:', error?.message || error)
+      return Boolean(token.value)
     }
   }
 

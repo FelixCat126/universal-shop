@@ -29,12 +29,12 @@
       </el-card>
     </div>
 
-    <div class="admin-module-toolbar">
-      <el-button type="primary" @click="showAddDialog">
+    <div class="admin-module-toolbar" v-if="adminStore.isAdminOrAbove">
+      <el-button type="primary" data-testid="coupon-add-btn" @click="showAddDialog">
         <AppIcon name="plus" />
         {{ t('coupons.addTemplate') }}
       </el-button>
-      <el-button @click="openGrantDialog()">
+      <el-button data-testid="coupon-grant-btn" @click="openGrantDialog()">
         <AppIcon name="afterSales" />
         {{ t('coupons.grant') }}
       </el-button>
@@ -110,6 +110,8 @@
             <el-table-column :label="t('coupons.status')" width="110" align="center">
               <template #default="scope">
                 <el-switch
+                  v-if="adminStore.isAdminOrAbove"
+                  data-testid="coupon-status-switch"
                   :model-value="scope.row.status === 'active'"
                   :loading="scope.row.__statusLoading"
                   inline-prompt
@@ -117,24 +119,29 @@
                   :inactive-text="t('coupons.statusInactive')"
                   @change="(val) => handleStatusToggle(scope.row, val)"
                 />
+                <el-tag v-else :type="scope.row.status === 'active' ? 'success' : 'info'" size="small">
+                  {{ scope.row.status === 'active' ? t('coupons.statusActive') : t('coupons.statusInactive') }}
+                </el-tag>
               </template>
             </el-table-column>
 
             <el-table-column :label="t('coupons.actions')" width="290" fixed="right" class-name="col-actions">
               <template #default="scope">
                 <div class="action-buttons">
-                  <el-button size="small" :disabled="loading" @click="showInstances(scope.row)">
+                  <el-button size="small" :disabled="loading" data-testid="coupon-instances-btn" @click="showInstances(scope.row)">
                     {{ t('coupons.instances') }}
                   </el-button>
-                  <el-button size="small" :disabled="loading" @click="openGrantDialog(scope.row)">
-                    {{ t('coupons.grantShort') }}
-                  </el-button>
-                  <el-button size="small" :disabled="loading" @click="editTemplate(scope.row)">
-                    {{ t('coupons.edit') }}
-                  </el-button>
-                  <el-button size="small" type="danger" :disabled="loading" @click="deleteTemplate(scope.row)">
-                    {{ t('coupons.delete') }}
-                  </el-button>
+                  <template v-if="adminStore.isAdminOrAbove">
+                    <el-button size="small" :disabled="loading" data-testid="coupon-row-grant-btn" @click="openGrantDialog(scope.row)">
+                      {{ t('coupons.grantShort') }}
+                    </el-button>
+                    <el-button size="small" :disabled="loading" data-testid="coupon-edit-btn" @click="editTemplate(scope.row)">
+                      {{ t('coupons.edit') }}
+                    </el-button>
+                    <el-button size="small" type="danger" :disabled="loading" data-testid="coupon-delete-btn" @click="deleteTemplate(scope.row)">
+                      {{ t('coupons.delete') }}
+                    </el-button>
+                  </template>
                 </div>
               </template>
             </el-table-column>
@@ -459,10 +466,11 @@
         <el-table-column :label="t('coupons.actions')" width="100" align="center" fixed="right" class-name="col-actions">
           <template #default="scope">
             <el-button
-              v-if="scope.row.status === 'unused'"
+              v-if="scope.row.status === 'unused' && adminStore.isAdminOrAbove"
               size="small"
               type="danger"
               :disabled="loading"
+              data-testid="coupon-void-btn"
               @click="openVoidDialog(scope.row)"
             >
               {{ t('coupons.void') }}
@@ -504,7 +512,9 @@ import { productAPI } from '../api/products.js'
 import { usePersistentFilters } from '../composables/usePersistentFilters.js'
 import { useAutoSearch } from '../composables/useAutoSearch.js'
 import { useProductOptions } from '../composables/useProductOptions.js'
+import { useAdminStore } from '../stores/admin.js'
 
+const adminStore = useAdminStore()
 const { t } = useI18n()
 
 const loading = ref(false)

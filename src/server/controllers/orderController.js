@@ -474,6 +474,43 @@ async function buildCreateOrderResponseData (orderId, { userId, isGuestOrder, gu
   return responseData
 }
 
+/**
+ * 幂等命中时比对请求内容（对齐合作方 samePartnerOrderContent 思路）。
+ * 同 key 不同地址/商品数量/支付方式/备注 → 不是重试，而是用户改了表单再提交：
+ * 返回 409 IDEMPOTENCY_KEY_REUSED 让前端换 key 重提，而不是静默把旧单塞给用户。
+ */
+async function sameRetailOrderContent (existingOrder, { items, deliveryAddress, paymentMethod, notes }) {
+  if (String(existingOrder.payment_method || '') !== String(paymentMethod || '')) return false
+  if (String(existingOrder.delivery_address || '').trim() !== String(deliveryAddress || '').trim()) return false
+  if (String(existingOrder.notes || '').trim() !== String(notes || '').trim()) return false
+
+  // 组合包会被服务端展开成组件行（bundle_id + 配比），按 product_id 比对会误判；
+  // 非组合包按 product_id 汇总数量精确比对。组合包由地址/支付方式/备注与订单总额口径兜底。
+  const reqItems = Array.isArray(items) ? items : []
+  if (reqItems.some(it => it && it.bundle_id != null)) return true
+  const toMap = (rows, getPid, getQty) => {
+    const m = new Map()
+    for (const r of rows) {
+      const pid = Number(getPid(r))
+      m.set(pid, (m.get(pid) || 0) + Number(getQty(r))
+      )
+    }
+    return m
+  }
+  const dbItems = await OrderItem.findAll({
+    where: { order_id: existingOrder.id },
+    attributes: ['product_id', 'quantity'],
+    raw: true
+  })
+  const a = toMap(reqItems, it => it.product_id, it => parseInt(it.quantity, 10))
+  const b = toMap(dbItems, r => r.product_id, r => parseInt(r.quantity, 10))
+  if (a.size !== b.size) return false
+  for (const [k, v] of a) {
+    if (b.get(k) !== v) return false
+  }
+  return true
+}
+
 class OrderController {
   // 创建订单
   static async createOrder(req, res) {
@@ -485,6 +522,20 @@ class OrderController {
       return res.status(401).json({
         success: false,
         message: '请先登录后再使用积分换购'
+      })
+    }
+    // 未认证游客单绝不能使用账号资产（抵扣券/地址簿），否则复用手机号账号时会盗券或读地址 PII。
+    // 与上面的积分换购登录要求一致：券与地址簿属于已认证用户。
+    if (!req.user?.userId && req.body.user_coupon_id != null) {
+      return res.status(400).json({
+        success: false,
+        message: '请先登录后再使用抵扣券'
+      })
+    }
+    if (!req.user?.userId && req.body.address_id != null) {
+      return res.status(400).json({
+        success: false,
+        message: '请先登录后再使用地址簿地址'
       })
     }
     // 积分换购单与抵扣券互斥（P2）：前置拦截，不进计价流程
@@ -668,16 +719,43 @@ class OrderController {
       }
 
       /**
-       * 幂等预检：客户端带 client_order_key 时，同用户同 key 直接返回已存在订单，
-       * 不重复扣库存、不重复发积分（覆盖"已提交但响应丢失后的重试/双击"顺序场景）；
-       * 并发同 key 由 (user_id, client_order_key) 部分唯一索引兜底（见下方 Order.create 冲突分支）。
-       * 游客单同样适用：此时 userId 已是自动注册/复用账号的 id
+       * 幂等预检：必须在券核销状态查询（priceOrder）与库存预检**之前**执行！
+       * 首单已买光库存或已核销券时，原样重试也必须命中这里返回原单，而不是被预检 400 挡掉。
+       * 地址按下方落库的同一组装口径计算，避免格式差异导致误判。
        */
       if (clientOrderKey) {
         const existingOrder = await Order.findOne({
           where: { user_id: userId, client_order_key: clientOrderKey }
         })
         if (existingOrder) {
+          let expectedDelivery = delivery_address
+          if (isGuestOrder && province && city && detail_address) {
+            const parts = [province.trim(), city.trim()]
+            if (district && district.trim()) parts.push(district.trim())
+            parts.push(detail_address.trim())
+            if (postal_code && postal_code.trim()) parts.push(postal_code.trim())
+            expectedDelivery = parts.join(' ')
+          } else if (userId && address_id) {
+            const addrForCheck = await Address.findOne({ where: { id: address_id, user_id: userId } })
+            if (addrForCheck) {
+              const base = addrForCheck.full_address ||
+                `${addrForCheck.province} ${addrForCheck.city} ${addrForCheck.district} ${addrForCheck.detail_address}`.trim()
+              expectedDelivery = addrForCheck.postal_code ? `${base} ${addrForCheck.postal_code}` : base
+            }
+          }
+          const sameContent = await sameRetailOrderContent(existingOrder, {
+            items,
+            deliveryAddress: expectedDelivery,
+            paymentMethod,
+            notes: req.body.notes
+          })
+          if (!sameContent) {
+            return res.status(409).json({
+              success: false,
+              code: 'IDEMPOTENCY_KEY_REUSED',
+              message: '订单内容已修改，请刷新后重新提交'
+            })
+          }
           const responseData = await buildCreateOrderResponseData(existingOrder.id, { userId, isGuestOrder, guestUserCreated, deduplicated: true })
           AuditLog.logUser({
             user: req.user || (isGuestOrder ? { id: userId } : null),
@@ -1119,16 +1197,17 @@ class OrderController {
             })
           }
 
-          // 清空用户购物车（如果订单来自购物车）
-          if (req.body.clear_cart) {
+          // 清空用户购物车（仅登录用户；未认证游客复用手机号账号时不能清空对方服务端购物车）
+          if (req.body.clear_cart && !isGuestOrder) {
             await Cart.destroy({
               where: { user_id: userId },
               transaction
             })
           }
 
-          // 为游客用户创建默认地址（复用统一逻辑）
-          if (isGuestOrder) {
+          // 仅为**新建**的游客账号保存默认地址：
+          // 复用既有 must_reset_password 账号时若把陌生人地址设为默认，会导致用户下次收货寄错地址。
+          if (isGuestOrder && guestUserCreated) {
             // 将完整手机号切分为国家区号与本地号
             let contact_country_code = '+66'
             let phoneNumber = contact_phone
@@ -1202,6 +1281,19 @@ class OrderController {
           where: { user_id: userId, client_order_key: clientOrderKey }
         })
         if (existingOrder) {
+          const sameContent = await sameRetailOrderContent(existingOrder, {
+            items,
+            deliveryAddress: orderDeliveryAddress,
+            paymentMethod,
+            notes: req.body.notes
+          })
+          if (!sameContent) {
+            return res.status(409).json({
+              success: false,
+              code: 'IDEMPOTENCY_KEY_REUSED',
+              message: '订单内容已修改，请刷新后重新提交'
+            })
+          }
           const responseData = await buildCreateOrderResponseData(existingOrder.id, { userId, isGuestOrder, guestUserCreated, deduplicated: true })
           AuditLog.logUser({
             user: req.user || (isGuestOrder ? { id: userId } : null),

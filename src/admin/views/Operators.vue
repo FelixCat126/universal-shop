@@ -78,7 +78,14 @@
             <el-button size="small" type="warning" :disabled="loading" @click="openEdit(row)">
               {{ t('operators.edit') }}
             </el-button>
-            <el-button size="small" type="primary" :disabled="loading" @click="showResetPassword(row)">
+            <el-button
+              v-if="adminStore.isSuperAdmin"
+              size="small"
+              type="primary"
+              :disabled="loading"
+              data-testid="operator-reset-password-btn"
+              @click="showResetPassword(row)"
+            >
               {{ t('operators.resetPassword') }}
             </el-button>
             <el-button 

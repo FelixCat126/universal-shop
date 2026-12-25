@@ -298,6 +298,10 @@ beforeEach(async () => {
     await _resetLoginGuardForTests()
   } catch (_) { /* 早于 module 加载时忽略 */ }
   try {
+    const { _resetPasswordResetStoresForTests } = await import('../src/server/services/passwordResetService.js')
+    await _resetPasswordResetStoresForTests()
+  } catch (_) { /* 密码重置 store 未加载时忽略 */ }
+  try {
     // GET 响应缓存（URL 为键；换库后旧响应必须失效）
     const { clearResponseCache } = await import('../../src/server/utils/responseCache.js')
     await clearResponseCache()

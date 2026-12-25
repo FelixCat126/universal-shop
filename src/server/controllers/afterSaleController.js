@@ -38,8 +38,9 @@ async function assertPointsCanBeRevoked (order, transaction) {
   if (totalEarned <= 0) return
   const balanceRow = await UserPointBalance.findOne({
     where: { user_id: order.user_id },
-    transaction,
-    lock: transaction.LOCK.UPDATE
+    transaction
+    // 不在此提前 FOR UPDATE 锁余额行：下面 restoreOrderResources 会按
+    // Product → UserCoupon → UserPointBalance 全局顺序加锁并复核。
   })
   const balance = Number(balanceRow?.balance) || 0
   if (balance < totalEarned) {
@@ -181,14 +182,18 @@ class AfterSaleController {
       const result = await withDeadlockRetry(async () => {
         const transaction = await sequelize.transaction()
         try {
+          // 锁序必须与售后申请/删单一致：先 Order 后 AfterSale（不能先锁 AfterSale 再等 Order）
+          const preview = await AfterSale.findByPk(id, { transaction, attributes: ['id', 'order_id'] })
+          if (!preview) {
+            throw httpError(404, '售后申请不存在')
+          }
+          const order = await Order.findByPk(preview.order_id, { transaction, lock: transaction.LOCK.UPDATE })
+          if (!order) {
+            throw httpError(404, '关联订单不存在')
+          }
           const row = await AfterSale.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE })
           if (!row) {
             throw httpError(404, '售后申请不存在')
-          }
-
-          const order = await Order.findByPk(row.order_id, { transaction, lock: transaction.LOCK.UPDATE })
-          if (!order) {
-            throw httpError(404, '关联订单不存在')
           }
 
           if (status === 'approved') {

@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { installServerMessageLocale } from '../../utils/serverMessageLocale.js'
 import { getAdminLocale } from '../utils/locale.js'
+import { isCurrentBearerRequest, isCredentialAuthRequest } from '../../utils/tokenSnapshot.js'
 
 const api = axios.create({
   baseURL: '/api',
@@ -29,8 +30,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // token 过期/无效：清空管理员凭据并跳转登录页（与 admin store 的 apiRequest 行为对齐）
-    if (error.response?.status === 401) {
+    // token 过期/无效：只清理“仍属于当前 token”的会话，旧 token 迟到的 401 不得踢掉新账号
+    if (error.response?.status === 401 &&
+        isCurrentBearerRequest(error, 'admin_token') &&
+        !isCredentialAuthRequest(error)) {
       localStorage.removeItem('admin_token')
       localStorage.removeItem('admin_info')
       if (typeof window !== 'undefined') {

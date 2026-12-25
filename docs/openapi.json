@@ -1594,13 +1594,11 @@
           },
           "delivery_address": {
             "type": "string",
-            "maxLength": 500,
             "nullable": true,
             "description": "送货地址（快照）"
           },
           "notes": {
             "type": "string",
-            "maxLength": 500,
             "nullable": true,
             "description": "客户下单备注（快照）"
           },
@@ -8295,6 +8293,79 @@
                     "success",
                     "message"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或凭证失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-schema": "defined",
+        "x-generated-from": "express-route-table"
+      }
+    },
+    "/api/admin/logout": {
+      "post": {
+        "summary": "POST /api/admin/logout",
+        "tags": [
+          "管理端"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
                 }
               }
             }
@@ -18682,6 +18753,10 @@
                       "type": "boolean",
                       "description": "数据库是否就绪"
                     },
+                    "node": {
+                      "type": "string",
+                      "description": "运行中 Node 版本（部署健康门禁据此核对解释器）"
+                    },
                     "message": {
                       "type": "string"
                     },
@@ -20912,6 +20987,79 @@
                     "success",
                     "message"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或凭证失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁（限流）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "x-schema": "defined",
+        "x-generated-from": "express-route-table"
+      }
+    },
+    "/api/partner/logout": {
+      "post": {
+        "summary": "POST /api/partner/logout",
+        "tags": [
+          "合作方"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
                 }
               }
             }

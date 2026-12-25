@@ -1149,6 +1149,7 @@ const showAddressModal = ref(false)
 const editingAddress = ref(null)
 // 每次打开弹窗都换新序号，使上一次保存的迟到响应失效
 let addressModalSession = 0
+let addressEditLookupSeq = 0
 
 // 订单与时间筛选、滚动分页
 const formatMoneyThb = (n) => {
@@ -2062,6 +2063,7 @@ const closeAddressModal = () => {
 }
 
 const handleAddAddress = () => {
+  addressEditLookupSeq += 1
   editingAddress.value = null
   resetAddressForm()
   openAddressModal()
@@ -2075,10 +2077,11 @@ const handleAddressCountryChange = () => {
 
 const editAddress = async (address) => {
   if (!address) return
+  const lookupSeq = ++addressEditLookupSeq
   editingAddress.value = { ...address }
-  // 填充表单数据
+  // 填充表单数据：布尔值 false 不能用 `|| ''`（会把 is_default 变成空串导致 BOOLEAN 报错）
   Object.keys(addressForm.value).forEach(key => {
-    addressForm.value[key] = address[key] || ''
+    addressForm.value[key] = key === 'is_default' ? Boolean(address[key]) : (address[key] ?? '')
   })
   
   // 根据省市区名称查找对应的ID
@@ -2126,6 +2129,8 @@ const editAddress = async (address) => {
       }
     }
     
+    // 异步地区反解期间用户可能已打开新地址或编辑了另一地址：旧序列不得覆盖新弹窗
+    if (lookupSeq !== addressEditLookupSeq) return
     // 设置地址选择器的值
     addressRegion.value = {
       province: provinceId,
@@ -2134,6 +2139,7 @@ const editAddress = async (address) => {
       postalCode: address.postal_code || ''
     }
   } catch (error) {
+    if (lookupSeq !== addressEditLookupSeq) return
     console.error('查找地址ID失败:', error)
     // 如果查找失败，至少设置邮编
     addressRegion.value = {
@@ -2143,7 +2149,8 @@ const editAddress = async (address) => {
       postalCode: address.postal_code || ''
     }
   }
-  
+
+  if (lookupSeq !== addressEditLookupSeq) return
   openAddressModal()
 }
 

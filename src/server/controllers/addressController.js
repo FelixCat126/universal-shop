@@ -28,6 +28,31 @@ async function lockUserAddressScope (transaction, userId) {
   await User.findByPk(userId, { transaction, lock: transaction.LOCK.UPDATE })
 }
 
+/**
+ * 地址字段长度上限（对齐 Address 模型列宽与 createOrderSchema 的 detail_address=300）。
+ *
+ * 为什么 detail_address 限制 300：下单传 address_id 时，控制器用 full_address + 邮编
+ * 重拼订单 delivery_address，绕过 createOrderSchema 的 max(500)。省市区各 50 + 详细 300
+ * 拼出来最多约 464 字符，确保后续超时清扫写对账台账时长度始终在合理范围内。
+ */
+function validateRetailAddressLengths ({ contact_name, contact_phone, province, city, district, detail_address, postal_code }) {
+  const limits = [
+    ['contact_name', contact_name, 100, '收货人姓名'],
+    ['contact_phone', contact_phone, 20, '联系电话'],
+    ['province', province, 50, '省份'],
+    ['city', city, 50, '城市'],
+    ['district', district, 50, '区县'],
+    ['detail_address', detail_address, 300, '详细地址'],
+    ['postal_code', postal_code, 10, '邮政编码']
+  ]
+  for (const [, value, max, label] of limits) {
+    if (value != null && String(value).length > max) {
+      return `${label}不能超过${max}个字符`
+    }
+  }
+  return null
+}
+
 class AddressController {
   // 获取用户地址列表
   static async getUserAddresses(req, res) {
@@ -108,6 +133,13 @@ class AddressController {
       })
     }
 
+    const lengthError = validateRetailAddressLengths({
+      contact_name, contact_phone, province, city, district, detail_address, postal_code
+    })
+    if (lengthError) {
+      return res.status(400).json({ success: false, message: lengthError })
+    }
+
     // 验证国家区号
     const supportedCountries = ['+86', '+66', '+60']
     if (!supportedCountries.includes(contact_country_code)) {
@@ -182,7 +214,7 @@ class AddressController {
       })
 
     } catch (error) {
-      await transaction.rollback()
+      await transaction.rollback().catch(() => {})
       return respondDbError(res, error, {
         logLabel: '创建地址失败',
         fallbackMessage: '创建地址失败',
@@ -261,6 +293,13 @@ class AddressController {
         })
       }
 
+      const fieldLengthError = validateRetailAddressLengths({
+        contact_name, contact_phone, province, city, district, detail_address, postal_code
+      })
+      if (fieldLengthError) {
+        return res.status(400).json({ success: false, message: fieldLengthError })
+      }
+
       // 地址类型白名单（模型定义：home-家庭, office-公司, other-其他）
       /**
        * 地址类型（第 45 轮统一口径）：规范值 home/office/other，
@@ -317,9 +356,10 @@ class AddressController {
         })
       }
 
-      // 查找地址
+      // 查找地址（必须带 transaction：锁了用户行后若另借池连接，并发时会造成连接池自死锁）
       const address = await Address.findOne({
-        where: { id, user_id: userId }
+        where: { id, user_id: userId },
+        transaction
       })
 
       if (!address) {
@@ -334,8 +374,10 @@ class AddressController {
       const regionPart = addressParts.join(' ')
       const full_address = regionPart ? `${regionPart} ${detail_address}` : detail_address
 
-      // 未传 is_default 时保留当前默认标志；传了才按传值（避免 PUT 不带该字段时静默清掉默认地址）
-      const nextIsDefault = is_default === undefined ? address.is_default : is_default
+      // 未传 is_default 时保留当前默认标志；传了统一归一为布尔值（'' / 'false' 都不能直接交给 PG BOOLEAN）
+      const nextIsDefault = is_default === undefined
+        ? address.is_default
+        : (is_default === true || is_default === 'true')
 
       // 如果设置为默认地址，先取消其他默认地址
       if (nextIsDefault && !address.is_default) {
@@ -372,7 +414,7 @@ class AddressController {
       })
 
     } catch (error) {
-      await transaction.rollback()
+      await transaction.rollback().catch(() => {})
       return respondDbError(res, error, {
         logLabel: '更新地址失败',
         fallbackMessage: '更新地址失败',
@@ -384,7 +426,7 @@ class AddressController {
       // 负载高时会把连接池耗尽（表现为后续请求大面积超时 / 500）。
       // transaction.finished 记录事务是否已结束，这里统一兜底回滚。
       if (!transaction.finished) {
-        await transaction.rollback().catch(() => {})
+        await transaction.rollback().catch(() => {}).catch(() => {})
       }
     }
   }
@@ -412,9 +454,10 @@ class AddressController {
       // 锁用户行：把本用户的地址写操作串行化（见 lockUserAddressScope）
       await lockUserAddressScope(transaction, userId)
 
-      // 查找地址
+      // 查找地址（必须带 transaction：锁了用户行后若另借池连接，并发时会造成连接池自死锁）
       const address = await Address.findOne({
-        where: { id, user_id: userId }
+        where: { id, user_id: userId },
+        transaction
       })
 
       if (!address) {
@@ -448,7 +491,7 @@ class AddressController {
       })
 
     } catch (error) {
-      await transaction.rollback()
+      await transaction.rollback().catch(() => {})
       logger.error('设置默认地址失败', { err: error?.message, stack: error?.stack })
       res.status(500).json({
         success: false,
@@ -461,7 +504,7 @@ class AddressController {
       // 负载高时会把连接池耗尽（表现为后续请求大面积超时 / 500）。
       // transaction.finished 记录事务是否已结束，这里统一兜底回滚。
       if (!transaction.finished) {
-        await transaction.rollback().catch(() => {})
+        await transaction.rollback().catch(() => {}).catch(() => {})
       }
     }
   }
@@ -488,9 +531,10 @@ class AddressController {
       // 锁用户行：把本用户的地址写操作串行化（见 lockUserAddressScope）
       await lockUserAddressScope(transaction, userId)
 
-      // 查找地址
+      // 查找地址（必须带 transaction：锁了用户行后若另借池连接，并发时会造成连接池自死锁）
       const address = await Address.findOne({
-        where: { id, user_id: userId }
+        where: { id, user_id: userId },
+        transaction
       })
 
       if (!address) {
@@ -526,7 +570,7 @@ class AddressController {
       })
 
     } catch (error) {
-      await transaction.rollback()
+      await transaction.rollback().catch(() => {})
       logger.error('删除地址失败', { err: error?.message, stack: error?.stack })
       res.status(500).json({
         success: false,
@@ -539,7 +583,7 @@ class AddressController {
       // 负载高时会把连接池耗尽（表现为后续请求大面积超时 / 500）。
       // transaction.finished 记录事务是否已结束，这里统一兜底回滚。
       if (!transaction.finished) {
-        await transaction.rollback().catch(() => {})
+        await transaction.rollback().catch(() => {}).catch(() => {})
       }
     }
   }

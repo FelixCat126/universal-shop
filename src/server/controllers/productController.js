@@ -1099,13 +1099,13 @@ class ProductController {
       }
 
       if (action === 'delete') {
-        /**
-         * 批量删商品也要清购物车 —— 单条删除路径（deleteProduct）清了，
-         * 批量路径之前没清 → 顾客购物车里留着已删商品的行，
-         * 结算时前端显示"商品不可用"，改数量还会 500。
-         */
-        await Cart.destroy({ where: { product_id: { [Op.in]: idList } } })
-        const affected = await Product.destroy({ where: { id: { [Op.in]: idList } } })
+        // 同一事务 + Product → Cart 顺序（与单条下架/下单加购锁序一致），失败整体回滚不残留半删状态
+        const { withDeadlockRetry } = await import('../utils/dbRetry.js')
+        const affected = await withDeadlockRetry(() => sequelize.transaction(async (t) => {
+          const n = await Product.destroy({ where: { id: { [Op.in]: idList } }, transaction: t })
+          await Cart.destroy({ where: { product_id: { [Op.in]: idList } }, transaction: t })
+          return n
+        }))
         await clearResponseCache()
         return res.json({
           success: true,
@@ -1151,10 +1151,12 @@ class ProductController {
         })
       }
 
-      await sequelize.transaction(async (t) => {
-        await Cart.destroy({ where: { product_id: productId }, transaction: t })
+      const { withDeadlockRetry } = await import('../utils/dbRetry.js')
+      await withDeadlockRetry(() => sequelize.transaction(async (t) => {
+        // 先锁/删 Product 再清 Cart，与下单扣库存 → 清购物车顺序一致，消除 Cart ↔ Product AB-BA
         await product.destroy({ transaction: t })
-      })
+        await Cart.destroy({ where: { product_id: productId }, transaction: t })
+      }))
 
       // 下架后清 GET 响应缓存（公开列表/详情/组合包 available_stock 立即失效）
       await clearResponseCache()

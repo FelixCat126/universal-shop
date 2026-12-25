@@ -222,12 +222,27 @@ print_recovery_hints () {
 }
 
 # 健康探针与结局记录（放在一起：都是**可干跑验证**的纯逻辑）
+# 前向部署的运行时硬核对：响应里报的 process.version 必须等于期望 Node 二进制自身的版本。
+# 防止 PM2 cluster 模式忽略 interpreter，让服务跑在系统 Node 18 上却返回 ready:true（生产实测发生过）。
+runtime_node_matches () {
+  local body="${1:-}"
+  local node_bin="${DEPLOY_NODE_BIN:-/usr/local/bin/node}"
+  if [[ ! -x "$node_bin" ]]; then
+    # 期望解释器不存在本身就是运行环境错误，不能放行。
+    return 1
+  fi
+  local expected
+  expected="$("$node_bin" -p 'process.version' 2>/dev/null || true)"
+  if [[ -z "$expected" ]]; then return 1; fi
+  printf '%s' "$body" | grep -Eq "\"node\":[[:space:]]*\"${expected}\""
+}
+
 probe_health () {
   # 探一次健康（带**总时长上限**，而不是"次数×间隔"）。
-  # 用法：probe_health <超时秒数> [标签前缀]
+  # 用法：probe_health <超时秒数> [标签前缀] [严格核对Node版本 0/1]
   # 退出码：0 = 健康；1 = 超时内始终不健康
   # 结果写进全局 HEALTH_CODE / HEALTH_BODY / HEALTH_PROBE
-  local timeout_s="${1:-180}" label="${2:-}"
+  local timeout_s="${1:-180}" label="${2:-}" strict_runtime="${3:-0}"
   local start now elapsed attempts=0
   [[ "$timeout_s" =~ ^[0-9]+$ ]] || timeout_s=180
   start="$(date +%s)"
@@ -251,8 +266,12 @@ probe_health () {
     # 200 且 ready:true 才算健康：数据库未就绪时返回 503，
     # 这里再核一次 ready，避免"200 但还没就绪"被当成成功。
     if [[ "$HEALTH_CODE" == "200" ]] && printf '%s' "$HEALTH_BODY" | grep -q '"ready":true'; then
-      echo "✅ ${label}健康检查通过（${HEALTH_PROBE} 200 OK，ready:true，第 ${attempts} 次探测，用时 $(( $(date +%s) - start ))s）"
-      return 0
+      if [[ "$strict_runtime" == "1" ]] && ! runtime_node_matches "$HEALTH_BODY"; then
+        echo "   ⚠️ ${label}HTTP 200 但运行中 Node 版本与期望解释器不一致（body=$(printf '%s' "$HEALTH_BODY" | head -c 200)）—— 继续等待正确运行时"
+      else
+        echo "✅ ${label}健康检查通过（${HEALTH_PROBE} 200 OK，ready:true，第 ${attempts} 次探测，用时 $(( $(date +%s) - start ))s）"
+        return 0
+      fi
     fi
     now="$(date +%s)"
     elapsed=$((now - start))
@@ -922,45 +941,45 @@ ln -sfn "releases/${RELEASE_ID}" "$CURRENT_LINK"
 echo "   🔗 current → releases/${RELEASE_ID}"
 
 if command -v pm2 >/dev/null 2>&1; then
+  export DEPLOY_NODE_BIN="${DEPLOY_NODE_BIN:-/usr/local/bin/node}"
   if pm2 describe universal-shop >/dev/null 2>&1; then
-    # 带配置文件 reload：PM2 才会**重新应用**配置（如 kill_timeout、cwd）。
-    # `pm2 reload universal-shop` 用的是 PM2 内存里的旧配置，
-    # 改了 ecosystem.config.cjs 不会生效（kill_timeout 之类）。
-    # ⚠️ 配置文件必须是 .cjs：项目 package.json 是 "type": "module"，
-    # .js 会被 Node 当 ESM，PM2 用 require() 加载会 ERR_REQUIRE_ESM →
-    # reload 失败 → 老进程已停、新进程没起 → 服务 502。
     if [[ -f ecosystem.config.cjs ]]; then
-      # ⚠️ PM2 的 reload **不会**改已存在 app 的 script/cwd（第 86 轮在生产上踩过）：
-      #   首次从扁平结构迁到 releases/current 时，PM2 里记的还是
-      #   `<DEPLOY_PATH>/src/server/index.js`，reload 之后**仍然跑旧代码** ——
-      #   于是 /readyz 404/302、健康门禁永远不过。路径不一致时必须 delete + start。
-      # script path 与 **cwd 一起比**（第 86 轮）：只比 path 的话，path 恰好一致而 cwd 还是旧目录时，
-      # reload 不会改 cwd（PM2 的老毛病），日志与相对路径会落错地方。容忍 PM2 记录 realpath 的版本。
-      PM2_STATE="$(pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s);const p=a.find(x=>x.name==="universal-shop");const e=(p&&p.pm2_env)||{};console.log((e.pm_exec_path||"")+"|"+(e.pm_cwd||""))}catch(err){console.log("|")}})')"
-      PM2_SCRIPT_PATH="${PM2_STATE%%|*}"
-      PM2_CWD="${PM2_STATE#*|}"
+      # PM2 reload 不会更新已存在进程的 script / cwd / exec_mode / interpreter。
+      # 其中 exec_mode / exec_interpreter 不一致曾导致生产长期跑 Node 18（cluster 模式忽略 interpreter），
+      # 必须把这四项一起比对，任何一项不一致都走 delete + start。
+      PM2_STATE="$(pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s);const p=a.find(x=>x.name==="universal-shop");const e=(p&&p.pm2_env)||{};console.log((e.pm_exec_path||"")+"|"+(e.pm_cwd||"")+"|"+(e.exec_mode||"")+"|"+(e.exec_interpreter||""))}catch(err){console.log("|||")}})')"
+      IFS='|' read -r PM2_SCRIPT_PATH PM2_CWD PM2_EXEC_MODE PM2_INTERP <<< "$PM2_STATE"
       PM2_PATH_OK=0
       PM2_CWD_OK=0
+      PM2_MODE_OK=0
+      PM2_INTERP_OK=0
       case "$PM2_SCRIPT_PATH" in
         "${DEPLOY_PATH}/current/src/server/index.js"|"${DEPLOY_PATH}/releases/"*/src/server/index.js) PM2_PATH_OK=1 ;;
       esac
       case "$PM2_CWD" in
         "${DEPLOY_PATH}/current"|"${DEPLOY_PATH}/releases/"*) PM2_CWD_OK=1 ;;
       esac
-      if [[ -n "$PM2_SCRIPT_PATH" && ( "$PM2_PATH_OK" != "1" || "$PM2_CWD_OK" != "1" ) ]]; then
-        echo "   🔁 PM2 里记的还是旧路径（script=${PM2_SCRIPT_PATH} cwd=${PM2_CWD}）→ delete + start 才能换 script/cwd"
+      if [[ "$PM2_EXEC_MODE" == "fork_mode" || "$PM2_EXEC_MODE" == "fork" ]]; then
+        PM2_MODE_OK=1
+      fi
+      if [[ "$PM2_INTERP" == "$DEPLOY_NODE_BIN" ]]; then
+        PM2_INTERP_OK=1
+      fi
+      if [[ -z "$PM2_SCRIPT_PATH" || "$PM2_PATH_OK" != "1" || "$PM2_CWD_OK" != "1" || "$PM2_MODE_OK" != "1" || "$PM2_INTERP_OK" != "1" ]]; then
+        echo "   🔁 PM2 运行参数与目标配置不一致（script=${PM2_SCRIPT_PATH} cwd=${PM2_CWD} mode=${PM2_EXEC_MODE} interp=${PM2_INTERP}，期望 mode=fork interp=${DEPLOY_NODE_BIN}）→ delete + start"
         pm2 delete universal-shop >/dev/null 2>&1 || true
-        pm2 start ecosystem.config.cjs
+        pm2 start ecosystem.config.cjs --fork --interpreter "${DEPLOY_NODE_BIN}"
       else
-        pm2 reload ecosystem.config.cjs --update-env
+        DEPLOY_NODE_BIN="$DEPLOY_NODE_BIN" pm2 reload ecosystem.config.cjs --update-env
       fi
     else
-      pm2 reload universal-shop --update-env
+      pm2 delete universal-shop >/dev/null 2>&1 || true
+      pm2 start src/server/index.js --name universal-shop --fork --interpreter "${DEPLOY_NODE_BIN}"
     fi
   elif [[ -f ecosystem.config.cjs ]]; then
-    pm2 start ecosystem.config.cjs
+    pm2 start ecosystem.config.cjs --fork --interpreter "${DEPLOY_NODE_BIN}"
   else
-    pm2 start src/server/index.js --name universal-shop
+    pm2 start src/server/index.js --name universal-shop --fork --interpreter "${DEPLOY_NODE_BIN}"
   fi
   pm2 save 2>/dev/null || true
   # 记下"此刻的重启次数"当基线（第 71 轮）：
@@ -993,7 +1012,7 @@ HEALTH_BODY=""
 HEALTH_PROBE=""
 
 if command -v curl >/dev/null 2>&1; then
-  if probe_health "$HEALTH_TIMEOUT" ""; then
+  if probe_health "$HEALTH_TIMEOUT" "" "1"; then
     HEALTH_OK="1"
   else
     # 回滚前**再等一次更长窗口**（第 86 轮 M11）：
@@ -1001,7 +1020,7 @@ if command -v curl >/dev/null 2>&1; then
     # 大库/慢盘时启动慢是常态 —— 这时候回滚 = 把**好版本**回滚掉
     # （而回滚目标更老、往往启动更慢）。
     echo "⚠️  健康检查未通过 —— 进入**宽限窗口**（再等 ${ROLLBACK_GRACE}s），别急着回滚" >&2
-    if probe_health "$ROLLBACK_GRACE" "宽限窗口 "; then
+    if probe_health "$ROLLBACK_GRACE" "宽限窗口 " "1"; then
       HEALTH_OK="1"
       echo "✅ 宽限窗口内恢复健康 —— **不触发回滚**" >&2
     fi
@@ -1046,12 +1065,16 @@ rollback_to_previous () {
     (
       cd "$PREV_RELEASE" || exit 1
       export NODE_ENV=production
+      export DEPLOY_NODE_BIN="${DEPLOY_NODE_BIN:-/usr/local/bin/node}"
+      # 回滚也强制 --fork + Node 22 解释器（旧 release 的 ecosystem 可能是 cluster 配置），
+      # 且旧 PM2 条目不能靠 reload 更换 exec_mode/interpreter，统一 delete + start。
+      pm2 delete universal-shop >/dev/null 2>&1 || true
       if [[ -f ecosystem.config.cjs ]]; then
-        pm2 reload ecosystem.config.cjs --update-env
+        pm2 start ecosystem.config.cjs --fork --interpreter "${DEPLOY_NODE_BIN}"
       else
-        pm2 reload universal-shop --update-env
+        pm2 start src/server/index.js --name universal-shop --fork --interpreter "${DEPLOY_NODE_BIN}"
       fi
-    ) || echo "   ⚠️ PM2 回滚重载失败，请人工执行: pm2 reload universal-shop" >&2
+    ) || echo "   ⚠️ PM2 回滚重启失败，请人工执行: pm2 restart universal-shop" >&2
     pm2 save 2>/dev/null || true
   fi
   echo "✅ 已回滚到: ${PREV_RELEASE}" >&2

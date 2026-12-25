@@ -1,7 +1,7 @@
 import express from 'express'
 import SystemConfigController from '../controllers/systemConfigController.js'
 import { authenticateAdmin, requireSuperAdmin, logOperation } from '../middlewares/adminAuthMiddleware.js'
-import { cacheGet, clearResponseCache } from '../utils/responseCache.js'
+import { cacheGet } from '../utils/responseCache.js'
 
 const router = express.Router()
 
@@ -15,43 +15,38 @@ router.use(requireSuperAdmin)
 // 获取所有配置
 router.get('/', logOperation('view', 'system_config'), SystemConfigController.getAllConfigs)
 
-// 设置配置：写入后立刻清缓存，避免读旧值
+// 设置配置：由控制器在写入成功后清理缓存（原先前置清缓存既多余又在 Redis 异常时形成未捕获拒绝）
 router.post(
   '/',
   logOperation('update', 'system_config'),
-  async (req, res, next) => { await clearResponseCache(); next() },
   SystemConfigController.setConfig
 )
 
-// 上传首页长图：写入后清缓存，避免公开配置读到旧值
+// 上传首页长图
 router.post(
   '/upload/home-banner',
   logOperation('upload', 'home_banner'),
-  async (req, res, next) => { await clearResponseCache(); next() },
   SystemConfigController.uploadHomeBanner
 )
 
-// 上传支付二维码：写入后清缓存，避免公开配置读到旧值
+// 上传支付二维码
 router.post(
   '/upload/payment-qr',
   logOperation('upload', 'payment_qrcode'),
-  async (req, res, next) => { await clearResponseCache(); next() },
   SystemConfigController.uploadPaymentQR
 )
 
-// 删除首页长图：删除后清缓存，避免公开配置读到旧值
+// 删除首页长图
 router.delete(
   '/home-banner',
   logOperation('delete', 'home_banner'),
-  async (req, res, next) => { await clearResponseCache(); next() },
   SystemConfigController.deleteHomeBanner
 )
 
-// 删除支付二维码：删除后清缓存，避免公开配置读到旧值
+// 删除支付二维码
 router.delete(
   '/payment-qr',
   logOperation('delete', 'payment_qrcode'),
-  async (req, res, next) => { await clearResponseCache(); next() },
   SystemConfigController.deletePaymentQR
 )
 

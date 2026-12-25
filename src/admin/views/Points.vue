@@ -144,7 +144,14 @@
                 <el-button size="small" :disabled="isLoading" @click="openTransactions(scope.row)">
                   {{ t('points.viewTransactions') }}
                 </el-button>
-                <el-button size="small" type="primary" :disabled="isLoading" @click="openAdjust(scope.row)">
+                <el-button
+                  v-if="adminStore.isAdminOrAbove"
+                  size="small"
+                  type="primary"
+                  :disabled="isLoading"
+                  data-testid="points-adjust-btn"
+                  @click="openAdjust(scope.row)"
+                >
                   {{ t('points.adjust') }}
                 </el-button>
               </template>
@@ -300,7 +307,9 @@ import 'element-plus/es/components/message/style/css'
 
 import { useI18n } from 'vue-i18n'
 import { pointsAPI } from '../api/points.js'
+import { useAdminStore } from '../stores/admin.js'
 
+const adminStore = useAdminStore()
 const { t, locale } = useI18n()
 
 const isLoading = ref(false)

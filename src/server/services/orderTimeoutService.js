@@ -80,6 +80,7 @@ async function sweepRetailPendingOrders (cutoff) {
       created_at: { [Op.lt]: cutoff }
     },
     attributes: ['id'],
+    order: [['created_at', 'ASC'], ['id', 'ASC']],
     limit: SWEEP_BATCH_LIMIT
   })
 
@@ -216,6 +217,7 @@ async function sweepPartnerPendingPaymentOrders (cutoff) {
       created_at: { [Op.lt]: cutoff }
     },
     attributes: ['id'],
+    order: [['created_at', 'ASC'], ['id', 'ASC']],
     limit: SWEEP_BATCH_LIMIT
   })
 
@@ -337,11 +339,21 @@ async function sweepPartnerPendingPaymentOrders (cutoff) {
  * @returns {Promise<{ orders: number, partnerOrders: number }>}
  *   orders 为零售单清理数（沿用原返回值的语义），partnerOrders 为合作方单清理数
  */
+let sweepInProgress = false
+
 export async function sweepExpiredPendingOrders () {
-  const cutoff = new Date(Date.now() - getPendingTimeoutMinutes() * 60 * 1000)
-  const orders = await sweepRetailPendingOrders(cutoff)
-  const partnerOrders = await sweepPartnerPendingPaymentOrders(cutoff)
-  return { orders, partnerOrders }
+  // 重叠保护：上一轮未结束时本轮直接跳过。否则两轮读取同一批候选，
+  // 在订单行 FOR UPDATE 锁上互相排队，积单较多时会把连接池拖慢。
+  if (sweepInProgress) return { orders: 0, partnerOrders: 0, skipped: true }
+  sweepInProgress = true
+  try {
+    const cutoff = new Date(Date.now() - getPendingTimeoutMinutes() * 60 * 1000)
+    const orders = await sweepRetailPendingOrders(cutoff)
+    const partnerOrders = await sweepPartnerPendingPaymentOrders(cutoff)
+    return { orders, partnerOrders }
+  } finally {
+    sweepInProgress = false
+  }
 }
 
 /**

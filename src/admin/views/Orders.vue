@@ -827,9 +827,12 @@ const ORDER_STATUS_TRANSITIONS = {
   completed: [],
   cancelled: []
 }
-const allowedNextStatuses = computed(() =>
-  selectedOrder.value ? (ORDER_STATUS_TRANSITIONS[selectedOrder.value.status] || []) : []
-)
+const isAssetStatusAllowed = (s) => adminStore.isAdminOrAbove || (s !== 'cancelled' && s !== 'paid')
+const allowedNextStatuses = computed(() => {
+  const list = selectedOrder.value ? (ORDER_STATUS_TRANSITIONS[selectedOrder.value.status] || []) : []
+  // 取消/标记已支付属资损状态，后端收口到 admin/super_admin；界面同步不展示给 operator
+  return list.filter(isAssetStatusAllowed)
+})
 
 /**
  * 用户是否已经动过这两个输入框。
@@ -901,7 +904,7 @@ const bulkStatusOptions = computed(() => {
   for (const o of selectedOrders.value) {
     for (const s of (ORDER_STATUS_TRANSITIONS[o.status] || [])) set.add(s)
   }
-  return [...set]
+  return [...set].filter(isAssetStatusAllowed)
 })
 
 const onSelectionChange = (rows) => {

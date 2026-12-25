@@ -52,10 +52,16 @@ function makeFakeBin (dir, { failTimes = 0 } = {}) {
     'if [ "$n" -le "$CURL_FAIL_TIMES" ]; then',
     "  printf '{\"ready\":false}\\n503'",
     'else',
-    "  printf '{\"ready\":true}\\n200'",
+    "  printf '{\"ready\":true,\"node\":\"v22.99.99-hwtest\"}\\n200'",
     'fi'
   ].join('\n') + '\n', { mode: 0o755 })
-  return { bin: dir, countFile, failTimes }
+  const nodeBin = path.join(dir, 'fake-node')
+  fs.writeFileSync(nodeBin, [
+    '#!/bin/sh',
+    'if [ "$1" = "-p" ]; then echo "v22.99.99-hwtest"; exit 0; fi',
+    'exit 1'
+  ].join('\n') + '\n', { mode: 0o755 })
+  return { bin: dir, countFile, failTimes, nodeBin }
 }
 
 /** 在沙箱里 source 部署脚本并跑 probe_health；返回 { status, stdout, elapsedMs } */
@@ -196,6 +202,7 @@ describe('HW 宽限窗口：宽限内恢复健康 → 不回滚', () => {
         ROLLBACK_HEALTH_TIMEOUT: '2',
         PORT_TO_CHECK: '3000',
         SETUP_OK: '1',
+        DEPLOY_NODE_BIN: fake.nodeBin,
         PATH: fake.bin + ':' + process.env.PATH
       }
     })

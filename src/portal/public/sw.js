@@ -12,7 +12,12 @@ self.addEventListener('install', () => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      // 只清理本门户自己的旧版本缓存，绝不动同源其它应用（admin/partner）的 CacheStorage
+      Promise.all(
+        keys
+          .filter((k) => k.startsWith('universal-shop-portal-') && k !== CACHE_NAME)
+          .map((k) => caches.delete(k))
+      )
     ).then(() => self.clients.claim())
   )
 })

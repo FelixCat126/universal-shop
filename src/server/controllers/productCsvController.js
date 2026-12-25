@@ -26,7 +26,8 @@ import { getBusinessTimezone, localDateKey } from '../utils/businessTimezone.js'
  */
 export const csvUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_CSV_BYTES, files: 1 },
+  // 同时限制普通字段的数量与体积：否则只限 fileSize 时，攻击者可用大量文本字段撑内存。
+  limits: { fileSize: MAX_CSV_BYTES, files: 1, fields: 20, parts: 25, fieldSize: 64 * 1024 },
   fileFilter: (req, file, cb) => {
     // 只认 CSV。别的类型（尤其是 xlsx）直接拒 —— 让人明确知道要另存为 CSV，
     // 而不是"上传成功但一行没导进去"

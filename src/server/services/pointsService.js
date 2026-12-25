@@ -4,6 +4,35 @@ import PointTransaction from '../models/PointTransaction.js'
 import { notifyUser } from './notificationService.js'
 
 /**
+ * 提交成功后才执行的任务队列（每个事务对象只包一次 commit）。
+ *
+ * 为什么不用 Sequelize 的 transaction.afterCommit()：
+ * Sequelize 6.37 在 commit() 的 finally 块里执行 _afterCommitHooks ——
+ * 底层 COMMIT 语句本身失败（commit 瞬间断网/超时）时，afterCommit 照样会执行！
+ * 于是 DB 实际未提交/结果不明，用户却收到“积分到账”通知；若外层 withDeadlockRetry
+ * 重建事务重试成功，还会重复收到两条通知。
+ * 包在原始 commit() 的 Promise resolve 之后，COMMIT 失败直接 throw，任务绝不执行。
+ */
+const POST_COMMIT_QUEUE = Symbol('pointsPostCommitQueue')
+
+function runAfterRealCommit (transaction, task) {
+  if (!transaction[POST_COMMIT_QUEUE]) {
+    const queue = []
+    transaction[POST_COMMIT_QUEUE] = queue
+    const originalCommit = transaction.commit.bind(transaction)
+    transaction.commit = async (...args) => {
+      const result = await originalCommit(...args)
+      const tasks = queue.splice(0)
+      for (const fn of tasks) {
+        try { await fn() } catch { /* 通知失败不影响已提交的积分 */ }
+      }
+      return result
+    }
+  }
+  transaction[POST_COMMIT_QUEUE].push(task)
+}
+
+/**
  * 读取当前余额（无记录视为 0）
  */
 export async function getBalance (userId) {
@@ -115,7 +144,7 @@ export async function grantPurchasePoints (userId, orderId, points, options = {}
      * 高并发下持锁事务等空闲连接、其它事务等它释放行锁，会形成连接池自死锁；
      * 而且外层回滚时还会误发“积分到账”。afterCommit 才同时保证时序与真实性。
      */
-    options.transaction.afterCommit(() => notifyUser({
+    runAfterRealCommit(options.transaction, () => notifyUser({
       userId,
       type: 'points',
       data: {

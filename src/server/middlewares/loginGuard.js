@@ -16,40 +16,82 @@ import { verifyCaptcha } from '../utils/captcha.js'
 
 const FAIL_WINDOW_MS = 10 * 60 * 1000
 const FAIL_THRESHOLD = Number.parseInt(process.env.LOGIN_CAPTCHA_THRESHOLD || '5', 10)
+/** 跨 IP 纯账号维度阈值：比单 IP 阈值略高，防 NAT 误伤，同时拦住代理池密码喷洒 */
+const ACCOUNT_FAIL_THRESHOLD = Number.parseInt(process.env.LOGIN_ACCOUNT_CAPTCHA_THRESHOLD || '10', 10)
 
 const failCache = createSharedStore('login-fail')
 
-const buildKey = (req, identity) => {
-  const ip = req.ip || req.connection?.remoteAddress || 'unknown'
-  const id = (identity || '').toString().toLowerCase()
-  return `${ip}::${id}`
+/**
+ * 归一客户端 IP 维度：IPv6 聚到 /56（与 express-rate-limit 默认 ipv6Subnet=56 对齐），
+ * 否则攻击者在同一个 /64 内轮换 2^64 个 /128 地址，loginGuard 的计数永远是 1。
+ */
+function normalizeIpForKey (rawIp) {
+  const ip = String(rawIp || 'unknown').trim()
+  if (!ip.includes(':')) return ip
+  // 去 IPv6  zone id（如 %eth0）与方括号
+  const clean = ip.replace(/^\[/, '').replace(/\]$/, '').split('%')[0]
+  if (clean.toLowerCase().startsWith('::ffff:') && clean.includes('.')) {
+    return clean.slice(7)
+  }
+  let parts = []
+  if (clean.includes('::')) {
+    const [head, tail] = clean.split('::')
+    const h = head ? head.split(':').filter(Boolean) : []
+    const t = tail ? tail.split(':').filter(Boolean) : []
+    const missing = Math.max(0, 8 - h.length - t.length)
+    parts = [...h, ...Array(missing).fill('0'), ...t]
+  } else {
+    parts = clean.split(':').filter(Boolean)
+  }
+  if (parts.length < 4) return ip
+  const hex = (s) => (parseInt(s || '0', 16) || 0).toString(16).padStart(4, '0')
+  const fourth = parseInt(parts[3], 16) || 0
+  const fourth56 = (fourth & 0xff00).toString(16).padStart(4, '0')
+  return `${hex(parts[0])}:${hex(parts[1])}:${hex(parts[2])}:${fourth56}::/56`
 }
 
-const buildLooseKey = (req) => `${req.ip || 'unknown'}::*`
+const normIp = (req) => normalizeIpForKey(req.ip || req.connection?.remoteAddress || 'unknown')
+const buildKey = (req, identity) => `${normIp(req)}::${(identity || '').toString().toLowerCase()}`
+const buildLooseKey = (req) => `${normIp(req)}::*`
+const buildAccountKey = (identity) => `acct::${(identity || '').toString().trim().toLowerCase()}`
 
 export async function getFailCount (req, identity) {
   const k = buildKey(req, identity)
   const ipK = buildLooseKey(req)
-  const [exact, loose] = await Promise.all([
-    failCache.get(k),
-    failCache.get(ipK)
+  const idK = identity ? buildAccountKey(identity) : null
+  const [exact, loose, accountCount] = await Promise.all([
+    failCache.get(k).catch(() => 0),
+    failCache.get(ipK).catch(() => 0),
+    idK ? failCache.get(idK).catch(() => 0) : Promise.resolve(0)
   ])
-  return Math.max(Number(exact) || 0, Number(loose) || 0)
+  const acctVal = Number(accountCount) || 0
+  return Math.max(
+    Number(exact) || 0,
+    Number(loose) || 0,
+    acctVal >= ACCOUNT_FAIL_THRESHOLD ? acctVal : 0
+  )
 }
 
 export async function recordLoginFailure (req, identity) {
   const k = buildKey(req, identity)
   const ipK = buildLooseKey(req)
-  await Promise.all([
+  const tasks = [
     failCache.increment(k, FAIL_WINDOW_MS),
     failCache.increment(ipK, FAIL_WINDOW_MS)
-  ])
+  ]
+  if (identity && String(identity).trim()) {
+    tasks.push(failCache.increment(buildAccountKey(identity), FAIL_WINDOW_MS))
+  }
+  await Promise.all(tasks)
 }
 
-// 只删精确键 ip::identity；松散键 ip::* 保留并按 TTL 自然过期（见顶部设计取舍）
+// 只删当前 IP 的精确键与该账号维度计数；松散键 ip::* 保留并按 TTL 自然过期
 export async function clearLoginFailures (req, identity) {
   const k = buildKey(req, identity)
   await failCache.delete(k)
+  if (identity && String(identity).trim()) {
+    await failCache.delete(buildAccountKey(identity)).catch(() => {})
+  }
 }
 
 /**

@@ -45,7 +45,8 @@ const PARTNER_ADDRESS_LIMITS = {
   city: 100,
   district: 100,
   postal_code: 10,
-  label: 64
+  label: 64,
+  detail: 300
 }
 
 /** 字段名 → 中文提示（给运营看，别甩英文列名） */
@@ -56,7 +57,8 @@ const PARTNER_ADDRESS_FIELD_LABELS = {
   city: '县',
   district: '子区',
   postal_code: '邮编',
-  label: '地址标签'
+  label: '地址标签',
+  detail: '详细地址'
 }
 
 /**
@@ -253,6 +255,19 @@ class PartnerPortalController {
     } catch (e) {
       logger.error('PartnerPortalController.login', { err: e?.message, stack: e?.stack })
       return res.status(500).json({ success: false, message: '登录失败' })
+    }
+  }
+
+  /** 服务端登出：原子递增 token_version 让当前 JWT 立即失效 */
+  static async logout (req, res) {
+    try {
+      await Partner.update(
+        { token_version: sequelize.literal('token_version + 1') },
+        { where: { id: req.partner.id } }
+      )
+      return res.json({ success: true })
+    } catch (e) {
+      return res.status(500).json({ success: false, message: '登出失败' })
     }
   }
 
@@ -1003,7 +1018,7 @@ class PartnerPortalController {
       // 长度校验：超长输入是**客户端问题**，要回 400 + 一句人话，
       // 而不是撞数据库列宽后变成 500。
       const lengthError = checkPartnerAddressLengths({
-        recipient_name, phone, province, city, district, postal_code, label
+        recipient_name, phone, detail, province, city, district, postal_code, label
       })
       if (lengthError) {
         return res.status(400).json({ success: false, message: lengthError })
@@ -1096,7 +1111,8 @@ class PartnerPortalController {
           city: row.city,
           district: row.district,
           postal_code: row.postal_code,
-          label: row.label
+          label: row.label,
+          detail: row.detail
         })
         if (lengthError) {
           return { ok: false, status: 400, message: lengthError }

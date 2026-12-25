@@ -162,7 +162,8 @@ export const usePartnerStore = defineStore('partner', () => {
     const normalized = path.startsWith('/') ? path : `/${path}`
     const url = config.buildApiUrl(`/api/partner${normalized}`)
     const res = await fetch(url, { ...options, headers })
-    if ((res.status === 401 || res.status === 403) && requestToken === token.value) {
+    if ((res.status === 401 || res.status === 403) && requestToken &&
+        requestToken === token.value && localStorage.getItem(TOKEN_KEY) === requestToken) {
       /**
        * 401 = token 过期/无效；**403 = 账号被运营禁用**（partnerAuthMiddleware 返回
        * "合作方账号不可用"）。
@@ -267,6 +268,17 @@ export const usePartnerStore = defineStore('partner', () => {
   }
 
   function logout () {
+    // 服务端吊销 JWT（best-effort）：防止本标签退出后旧 token 在其它标签仍可用
+    try {
+      const activeToken = token.value || localStorage.getItem(TOKEN_KEY)
+      if (activeToken) {
+        fetch(config.buildApiUrl('/api/partner/logout'), {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${activeToken}` },
+          keepalive: true
+        }).catch(() => {})
+      }
+    } catch { /* 本地登出优先 */ }
     profileRefreshSeq++
     setToken('')
     persistProfile(null)
