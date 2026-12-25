@@ -10635,3 +10635,21 @@ PM2 切换块也正确识别出旧实例 `mode=cluster_mode` 并执行了 `pm2 d
 - 契约与静态门禁：`npm run lint` 0 错 0 警告；全部新增/变更测试文件 eslint 通过；`gen:openapi -- --check` 与 `gen:types -- --check` 一致（验证码 `y` 已从 OpenAPI 移除）；`docs:test-counts:check` 一致。
 - 本批**无新增数据库迁移**（纯代码/前端/配置默认值变更）。
 - **明确未动（用户第 2 项决定“保持现状”）**：无短信核验下 COD 游客单按手机号关联既有账号的规则保持原样；未增加短信身份核验（短信通道仍未配置）。支付链路、管理员密码、生产数据与表结构均未改动，扫面与验证全程不在生产造测试业务数据。
+
+### 84.55 决策批次正式部署（770d43b）4/4 完成与生产终验记录
+
+- 推送提交：`863c08d`（主批次）→ `770d43b`（导出目录仅生产默认持久化 + 清理误入 git 的 15 个测试导出文件并加 `.gitignore`）→ 均已推送 `origin main`，部署前工作树干净。
+  - 如实记录：初版 `EXPORT_DIR` 无条件指向 `database/exports`，导致 `test:full` 的导出测试把 15 个 `.xlsx/.csv` 测试文件写进工作目录并被 `git add -A` 提交进 `863c08d`（`package.sh` 部署本身有 `--exclude 'database/'` 不会上传线上）。发现后改为**仅 `NODE_ENV === 'production'` 默认持久目录、非生产默认仍用系统临时目录**，并从 git 移除全部 15 个测试文件、加忽略规则；修正后完整 `test:regression`（105 + 520 + 1793）与导出相关 4 文件 37 项全绿，工作目录不再产生导出文件。
+- 部署 `npm run deploy:aliyun`（Python `start_new_session` + 1800s 看门狗包装，**未设** `DEPLOY_SKIP_TESTS` / `DEPLOY_FAST` / `DEPLOY_SKIP_LINT`）**4/4 完成，退出码 0**：
+  部署门禁实跑严格 `test:regression` **2.91m**（integration + API + Vue 全绿）、eslint 与 `docs:test-counts:check` 通过；本批无新增数据库迁移，自动回滚闸门保持可用。
+- **PM2 与运行时**：线上已是 `fork_mode` 四元组一致 → 走 `pm2 reload ecosystem.config.cjs --update-env` 平滑重载成功（`[universal-shop](5) ✓`），严格健康门禁（含 Node 版本核对）第 2 次探测 3 秒通过。
+  - 实测 `exec_mode=fork_mode`、`exec_interpreter=/usr/local/bin/node`、`kill_timeout=20000`、`listen_timeout=20000`、`status=online`；`/proc/<pid>/exe` = `/opt/node-v22.23.5/bin/node`；公网 `/api/health` 返回 `ready:true, node:"v22.23.5"`。
+  - 重启基线文件写 `2`，部署后约 3 分钟复查 `restart_time` 仍为 **2（0 次崩溃重启）**，`logs/pm2-error.log` **0 字节**。
+- **release 与备份**：`current` → `releases/20261225175237-770d43b`；`.release-info` `commit=770d43b` / `commit_full=770d43bbe6ec22d79df6890d0e88b225745dcc1e` / `dirty=false` / `tests_skipped=0`；
+  部署前 PG 快照 `pg-dump.predeploy.20261225175237.sql.gz`（196,980 B，`gzip -t` 通过）。
+- **数据库与不变量**：生产 `check-data-invariants.mjs --allow-production` **退出码 0（全部通过）**；`partners=0`、`partner_orders=0`，`users=2`、`orders=9`、`products=18` 与部署前完全一致（未造任何测试业务数据）；三个 systemd 安全 timer（备份/恢复演练/巡检）均 `active`。
+- **持久导出目录落地**：服务器实测 `current/database/exports` 经软链解析为共享目录 **`/home/app/universal-shop-v1.2.0/database/exports`**（不在 `/tmp`，不被 release 清理删除；已预建目录并做旧 `/tmp/shop-exports` 非覆盖拷贝兜底）。
+- **线上增强验证码实测（只读 GET `/api/security/captcha`）**：HTTP 200，响应 **`'y' in data === false`（纵向坐标已不再下发）**；`bg` 为 `300×150` PNG，`piece` 为 `300×150` 透明画布 PNG（alpha 非空，拼图实体包围盒位于画布左侧起始区 `(9,33)-(38,71)`），`maxX=252`；拉取初始态叠加图经人工视觉核对：拼图亮边清晰、目标缺口形状匹配、异行假缺口干扰明显且互不重叠。
+- **生产运行时扫面（只读、5 分钟短期令牌、不打印令牌值、用后删除本地凭据文件）**：
+  - 桌面 1280px 门户公开 9 + 登录用户 2 + 管理端 17（含本次改动的商品/分类/促销/组合包/积分/券/用户/订单/首页/注册/资料/通知等页）= **28/28 页全部通过**（0 JS 错误、0 失败请求）。
+  - 移动 390px（`isMobile`/`hasTouch`，按 `visualViewport.width` 判溢出）9 页 = **9/9 全部通过**（0 横向溢出、0 JS 错误/失败请求）。
