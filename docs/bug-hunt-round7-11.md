@@ -10531,3 +10531,36 @@ PM2 切换块也正确识别出旧实例 `mode=cluster_mode` 并执行了 `pm2 d
   ④前向重新带 `--fork` —— **四项全部变红**，恢复后 sha256 校验一致、全 DG 文件 8/8 绿；
   7 个涉及部署脚本的既有测试文件（`deployHealthWindow`/`deployRollbackPolicy`/`deploySharedLink`/`deployScriptGuard` 等）**55/55 全绿**，
   确认函数前移与抽取方式完全兼容。
+
+### 84.53 深度扫面批次正式部署（c043765）4/4 完成与生产终验记录
+
+- 提交 `51c527a`（主体修复）+ `c043765`（PM2 6 `--fork` 与自动回滚路由修复），均已推送 `origin main`。
+- 第二次部署 `npm run deploy:aliyun` **4/4 完成（退出码 0）**，全程未设 `DEPLOY_SKIP_TESTS` / `DEPLOY_FAST` / `DEPLOY_SKIP_LINT`：
+  部署门禁实跑 `test:regression` **2.74m**（integration、Vue、API 全绿）+ eslint 通过 + `docs:test-counts:check` 一致；
+  `package.sh` 打包干净（`dirty=false`）；本地提交前最终 `test:regression` 为 integration **105/105**、Vue **492/492**、
+  API **1783/1783**（2.27m），`test:full`（含 8 片全量 E2E）在最终前端/应用代码上已跑过：E2E **299 通过 + 1 跳过**、
+  unexpected=0、flaky=0、manifest=300。
+- **PM2 平滑切换**：线上实例已是 `fork_mode` 且四元组一致 → 部署走 `pm2 reload ecosystem.config.cjs --update-env`
+  平滑重载成功（`[universal-shop](5) ✓`），严格健康门禁（含 `node` 版本核对）第 2 次探测 3 秒通过；
+  回滚函数前移后逻辑已在 DG-8 沙箱实测，本次前向未触发回滚。
+- **生产 release 与备份**：`current` → `releases/20261225143850-c043765`；`.release-info`
+  `commit=c043765` / `commit_full=c043765799dc2a2a310e1fad0f50bbe9009417a2` / `dirty=false` / `tests_skipped=0`；
+  部署前 PG 快照 `pg-dump.predeploy.20261225143850.sql.gz`（压缩 196,903 B，`gzip -t` 完整，未压缩 1,175,200 B）。
+- **PM2 与 Node 运行时（本批最大根因闭环）**：`exec_mode=fork_mode`、`exec_interpreter=/usr/local/bin/node`、
+  `kill_timeout=20000`、`listen_timeout=20000`、`status=online`、`unstable restarts=0`、部署后 `restarts=1`（即那次正常 reload，无崩溃重启）；
+  `/proc/713426/exe` = **`/opt/node-v22.23.5/bin/node`**（对比系统 `/usr/bin/node` 是 v18.20.8）；
+  公网 `/api/health` 返回 `ready:true, node:"v22.23.5"`；`/api/admin/metrics`（短时 token 内存调用）返回 `node:"v22.23.5"`，
+  `jwtSecretIsolation` 三项（admin/user、partner/user、admin/partner 互不相同）全部 `true`。
+  PM2 `logs/pm2-error.log` 为 **0 字节**，`pm2-out.log` 正常输出，基线文件已写入。
+- **迁移与数据库**：生产 `schema_migrations` 含 `025_payment_reconciliation_snapshot_text`；
+  `payment_reconciliation_records.delivery_address` 与 `notes` 实测均为 `text`（`character_maximum_length=null`）；
+  数据不变量脚本在生产执行 `--allow-production` **退出码 0（全部通过）**；
+  `partners=0`、`partner_orders=0`（未造任何合作方测试数据），`users=2`、`orders=9`、`products=18`；
+  三个 systemd timer（备份、恢复演练、巡检）均 `active`。
+- **公网安全头与缓存头**：首页只剩一组 helmet 头（`x-xss-protection: 0` 出现 **1** 次，`x-content-type-options`、`x-frame-options`、
+  `strict-transport-security`、`alt-svc` 均在）；`/portal/sw.js` 返回 `cache-control: no-cache, no-store, must-revalidate, max-age=0`。
+- **生产运行时扫面（只读、不造数据、令牌 5 分钟过期且未打印到日志、用后删除本地凭据文件）**：
+  - 桌面（1280px）门户公开 9 + 登录用户 2 + 管理端 17 = **28/28 页全部通过**（0 个 pageerror/console.error/失败请求）。
+  - 移动端（390px、`isMobile`/`hasTouch`，按 `visualViewport.width` 判溢出）门户 5 + 管理端 3 + 合作方登录页 = **9/9 页全部通过**（0 横向溢出、0 JS 错误/失败请求）。
+- 相关记忆已同步校准：生产 PM2 fork + Node 22 运行方式与 CI 手动触发事实、改密链接唯一槽位原子消费与全路径吊销、
+  E2E 8 分片隔离与片内共享规则、本地扫面工具跳过口径。
